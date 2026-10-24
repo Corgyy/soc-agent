@@ -1,3 +1,38 @@
+# Environment & Secrets (Chặn rò rỉ API Keys và Secret)
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.token
+
+# Virtual Environment
+.venv/
+venv/
+env/
+
+# Python Cache & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# IDE & Editor Settings
+.vscode/
+.idea/
+.obsidian/
+*.swp
+*.bak
+
+# OS Generated Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Runtime, Temporary & Local Logs
+logs/
+.langgraph_api/
+
+# Dataset & Generated Reports (Dung lượng lớn / Đầu ra điều tra)
 data/
 reports/

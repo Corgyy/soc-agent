@@ -1,0 +1,17 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "investigation_orchestrator": "./orchestrator/graph.py:graph"
+  },
+  "http": {
+    "cors": {
+      "allow_origins": [
+        "https://smith.langchain.com",
+        "https://eu.smith.langchain.com",
+        "*"
+      ],
+      "allow_methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+      "allow_headers": ["*"]
+    }
+  }
+}

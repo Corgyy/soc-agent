@@ -36,7 +36,7 @@ Cung cấp ngữ cảnh bên ngoài cho các cảnh báo nội bộ bằng cách
 
 ## Cú pháp Thực thi
 ```bash
-python3 ./.pi/skills/recon-analyzer/analyze_recon.py \
+python3 ./skills/recon-analyzer/analyze_recon.py \
   --ioc "EC78C938D8453739CA2A370B9C275971EC46CAF6E479DE2B2D04E97CC47FA45D" \
   --output "./reports/recon_hash_result.json"
 ```

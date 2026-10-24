@@ -30,7 +30,7 @@ Skill này đóng vai trò là **bộ điều phối chính (Bước 0)**.
 
 ## Cú pháp Thực thi
 ```bash
-python3 ./.pi/skills/alert-triage/triage_alerts.py --ioc "40.80.148.42"
+python3 ./skills/alert-triage/triage_alerts.py --ioc "40.80.148.42"
 ```
 
 ## Ràng buộc Vận hành
