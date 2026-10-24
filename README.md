@@ -1,126 +1,103 @@
-# Network Incident Response Orchestrator
+# SOC Incident Response Multi-Agent Orchestrator
 
-`Network Incident Response Orchestrator` là đồ án tự động hóa quy trình `Incident Response` theo mô hình `Multi-Agent`. Hệ thống nhận một IOC đầu vào, điều phối các agent chuyên biệt để phân tích cảnh báo, log máy chủ, lưu lượng mạng, làm giàu OSINT, liên kết bằng chứng và sinh báo cáo sự cố.
+Hệ thống tự động hóa điều tra sự cố an ninh mạng (SOC Incident Response) xây dựng trên **LangGraph StateGraph** kết hợp mô hình suy luận **DeepSeek LLM**. Hệ thống nhận đầu vào là chỉ số xâm nhập (**Target IOC**), tự động phân tích cảnh báo Suricata IDS, log Sysmon, luồng mạng (Network Streams), trinh sát OSINT và xuất báo cáo sự cố toàn diện theo chuẩn **MITRE ATT&CK**.
 
-## Mục tiêu
+Toàn bộ API Key và thông tin bảo mật được quản lý tập trung an toàn qua **Doppler** (không lưu file `.env` chứa secret trong project).
 
-- Tự động hóa quy trình điều tra sự cố an ninh mạng.
-- Giảm tải phân tích thủ công trong môi trường SOC.
-- Liên kết bằng chứng từ host log và network log.
-- Hỗ trợ lập báo cáo theo MITRE ATT&CK và Cyber Kill Chain.
+---
 
-## Kiến trúc
+## 🔐 1. Cài đặt & Cấu hình Doppler (Quản lý API Key)
 
-Hệ thống gồm một `Orchestrator Agent` và các sub-agent:
+### Bước 1: Chuẩn bị trên Doppler Cloud
+1. Truy cập [dashboard.doppler.com](https://dashboard.doppler.com/) và đăng ký/đăng nhập tài khoản.
+2. Vào môi trường **`dev`** (Development) $\rightarrow$ nhập các API key cần thiết (`DEEPSEEK_API_KEY`, `VT_API_KEY`, v.v.).
+3. *(Dành cho nhóm)*: Vào **Settings** $\rightarrow$ **Team** để mời đồng đội cùng truy cập project.
 
-- `alert-triage-agent`
-- `recon-agent`
-- `log-collector-agent`
-- `network-agent`
-- `correlation-agent`
-- `reporting-agent`
+### Bước 2: Cài đặt Doppler CLI trên máy tính
+Mở PowerShell và chạy lệnh:
+```powershell
+winget install doppler.doppler
+```
+*(Sau khi cài xong, tắt và mở lại PowerShell để hệ thống cập nhật).*
 
-Các tác vụ chính được thực thi bằng Python scripts trong `./.pi/skills/`.
+### Bước 3: Đăng nhập & Liên kết Dự án (Chỉ làm 1 lần)
+Tại thư mục gốc của project, chạy:
+```powershell
+# 1. Đăng nhập (trình duyệt sẽ tự mở để xác thực)
+doppler login
 
-## Luồng hoạt động
-
-### 1. Triage
-
-- Script: `./.pi/skills/alert-triage/triage_alerts.py`
-- Xác định `attacker_ip`, `victim_ip`, timeline và time window điều tra.
-
-### 2. Initial Recon
-
-- Script: `./.pi/skills/recon-analyzer/analyze_recon.py`
-- Truy vấn OSINT cho `IP`, `domain`, `MD5`, `SHA256`.
-- Nguồn dùng: `VirusTotal`, `AbuseIPDB`, `ThreatFox`.
-
-### 3. Deep Evidence Collection
-
-Chạy song song 2 nhánh:
-
-- Host analysis: `./.pi/skills/log-collector/collect_logs.py`
-- Network analysis: `./.pi/skills/network-analyzer/analyze_network.py`
-
-Host analysis tập trung vào:
-- Process creation
-- Network connection
-- File creation
-- Registry persistence
-- WMI persistence
-
-Network analysis tập trung vào:
-- HTTP URI
-- DNS query
-- Destination IP
-- Port distribution
-- Flow volume
-- Beaconing và anomaly detection
-
-### 4. Correlation
-
-- Script: `./.pi/skills/correlation-analyzer/correlation_analyzer.py`
-- Liên kết bằng chứng giữa host và network.
-- Xác định IOC có độ tin cậy cao để pivot tiếp.
-
-### 5. Pivot Recon
-
-- Mở rộng điều tra với các IOC mới như `IP`, `domain`, `hash`.
-- Truy vấn song song để tăng tốc độ điều tra.
-
-### 6. Reporting
-
-- Tổng hợp kết quả điều tra.
-- Ánh xạ MITRE ATT&CK.
-- Xây dựng Cyber Kill Chain.
-- Sinh báo cáo Incident Response cuối cùng.
-
-## Cấu trúc thư mục
-
-```text
-.
-├── .pi/
-│   ├── agents/
-│   ├── chains/
-│   ├── prompts/
-│   └── skills/
-├── data/
-├── reports/
-├── config.json
-└── README.md
+# 2. Liên kết thư mục với project trên cloud
+doppler setup
+# Chọn Project: soc-agent
+# Chọn Config: dev
 ```
 
-## Cách chạy
+---
 
-Yêu cầu:
+## 🚀 2. Chạy Dự án
 
-- Python `3.8+`
-- Kết nối Internet để truy vấn OSINT
-- Dữ liệu trong `./data/`
+Doppler sẽ tự động nạp toàn bộ API key trực tiếp vào bộ nhớ RAM khi chạy lệnh (thông qua tiền tố `doppler run --`).
 
-Ví dụ chạy điều tra qua orchestrator:
-
+### Cách A: Chạy bằng Docker (Khuyến nghị)
 ```bash
-pi "Dựa trên .pi/AGENT.md, hãy điều tra 40.80.148.42 bằng cách điều phối các sub-agent, lưu báo cáo vào folder reports"
+# Khởi động Máy chủ Studio giao diện trực quan:
+doppler run -- docker compose up -d soc-agent
+
+# Hoặc chạy điều tra nhanh qua dòng lệnh (CLI):
+doppler run -- docker compose run --rm soc-cli --ioc 40.80.148.42
+
+# Dừng dịch vụ khi xong:
+docker compose down
 ```
 
-Có thể chạy từng phase bằng các script trong `./.pi/skills/` nếu cần kiểm thử riêng.
+### Cách B: Chạy trực tiếp bằng Python (Local)
+```powershell
+# Tạo môi trường ảo và cài đặt thư viện (lần đầu)
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 
-## Công nghệ và dữ liệu
+# Chạy điều tra nhanh qua dòng lệnh (CLI):
+doppler run -- python main.py --ioc 40.80.148.42
 
-- Python
-- Multi-Agent Architecture
-- Sysmon logs
-- Network streams
-- Splunk BOTSv1 dataset
-- VirusTotal API
-- AbuseIPDB API
-- ThreatFox API
+# Khởi động Máy chủ Studio giao diện trực quan:
+doppler run -- python run_server.py
+```
 
-Thư mục `./data/` chứa dữ liệu thực nghiệm phục vụ điều tra, được lấy từ `Splunk Boss of the SOC v1 (BOTSv1)` challenge/dataset. Đây là bộ dữ liệu mô phỏng các kịch bản tấn công thực tế trong môi trường doanh nghiệp và cung cấp đồng thời log máy chủ cùng lưu lượng mạng, phù hợp để kiểm thử các bước triage, host forensics, network forensics và correlation của project.
+---
 
-## Hạn chế hiện tại
+## 🖥️ 3. Truy cập LangGraph Studio & Chạy Demo
 
-- Chưa hỗ trợ log thời gian thực.
-- Chưa tích hợp trực tiếp với SIEM thực tế.
-- Phụ thuộc vào nguồn OSINT bên ngoài cho phần enrichment.
+1. Sau khi khởi động máy chủ (bằng Docker hoặc Python), mở trình duyệt truy cập:  
+   👉 **[https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024](https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024)**  
+   *(Nếu Chrome báo lỗi kết nối, vào biểu tượng cài đặt bên trái thanh URL $\rightarrow$ chuyển **"Local network access"** hoặc **"Apps on device"** sang **Allow** rồi tải lại trang).*
+
+2. Tại bảng **Inputs** bên trái, nhập:
+   ```json
+   {
+     "ioc": "40.80.148.42"
+   }
+   ```
+3. Nhấn **Submit ▶️** để quan sát đồ thị LangGraph rẽ nhánh song song và tổng hợp kết quả.
+4. Báo cáo hoàn chỉnh sẽ tự động xuất ra tại thư mục `./reports/`:
+   - `./reports/IR_REPORT_40.80.148.42.md`
+   - `./reports/BAO_CAO_IR.md`
+
+---
+
+## 🔌 4. Tích hợp Wazuh Docker Local (Tùy chọn)
+
+Nếu bạn muốn kết nối Agent với cụm Wazuh Docker local:
+1. **Trên Doppler Cloud**: Thêm các biến kết nối vào môi trường `dev`:
+   - `WAZUH_API_URL=https://wazuh.manager:55000`
+   - `WAZUH_API_USER=wazuh-wui`
+   - `WAZUH_API_PASSWORD=<mat_khau_wazuh>`
+   - `WAZUH_INDEXER_URL=https://wazuh.indexer:9200`
+2. **`docker-compose.yml`**: Bỏ dấu `#` ở khối `networks:` cuối file để gia nhập mạng của Wazuh:
+   ```yaml
+   networks:
+     default:
+       name: wazuh-docker_default
+       external: true
+   ```
+3. **`config.json`**: Bật `"enabled": true` trong mục `wazuh_config`.

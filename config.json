@@ -8,5 +8,11 @@
     "sysmon": "./data/sysmon_logs_botsv1.json",
     "network": "./data/network_streams_botsv1.json",
     "reports_dir": "./reports"
+  },
+  "wazuh_config": {
+    "enabled": false,
+    "api_url": "https://wazuh.manager:55000",
+    "indexer_url": "https://wazuh.indexer:9200",
+    "verify_ssl": false
   }
 }

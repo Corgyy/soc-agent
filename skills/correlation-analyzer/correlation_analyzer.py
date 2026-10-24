@@ -298,7 +298,7 @@ class CorrelationEngine:
         
         # Build commands up to MAX_TOTAL_RECON
         for target in all_targets[:MAX_TOTAL_RECON]:
-            cmd = f"python3 ./.pi/skills/recon-analyzer/analyze_recon.py --ioc {target['value']} --output ./reports/recon_pivot_{target['type']}_{target['value'].replace(':','_').replace('/','_')}.json"
+            cmd = f"python3 ./skills/recon-analyzer/analyze_recon.py --ioc {target['value']} --output ./reports/recon_pivot_{target['type']}_{target['value'].replace(':','_').replace('/','_')}.json"
             recon_commands.append(cmd)
         
         return {

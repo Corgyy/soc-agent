@@ -33,7 +33,7 @@ Skill này là "bộ não" phân tích của hệ thống IR, chuyên trách vi�
 
 ## Cú pháp thực thi
 ```bash
-python3 ./.pi/skills/correlation-analyzer/correlation_analyzer.py \
+python3 ./skills/correlation-analyzer/correlation_analyzer.py \
   --log-file ./reports/log_collector_result.json \
   --net-file ./reports/network_analyzer_result.json \
   --triage-file ./reports/triage_context.json \

@@ -35,7 +35,7 @@ outputs:
 
 ## Cú pháp Thực thi
 ```bash
-python3 ./.pi/skills/network-analyzer/analyze_network.py \
+python3 ./skills/network-analyzer/analyze_network.py \
   --src-ip "40.80.148.42" \
   --target-timestamp "2016-08-10T15:36:48Z" \
   --window 55 \

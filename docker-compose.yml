@@ -1,0 +1,94 @@
+services:
+  # Service 1: Máy chủ LangGraph Studio API phục vụ giao diện trực quan
+  soc-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: soc-agent-server
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:2024:2024"
+    volumes:
+      # 1. Bind mount mã nguồn phục vụ Development (Sửa code ở máy host, container nhận ngay không cần build lại)
+      - ./orchestrator:/app/orchestrator
+      - ./skills:/app/skills
+      - ./config.json:/app/config.json
+      - ./main.py:/app/main.py
+      # 2. Đồng bộ dữ liệu, báo cáo và nhật ký
+      - ./reports:/app/reports
+      - ./data:/app/data:ro
+      - ./logs:/app/logs
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONIOENCODING=utf-8
+      - PYTHONUTF8=1
+      # Nhận các biến từ Doppler nạp vào môi trường host
+      - DEEPSEEK_API_KEY
+      - DEEPSEEK_BASE_URL
+      - DEEPSEEK_MODEL
+      - VT_API_KEY
+      - ABUSEIPDB_API_KEY
+      - THREATFOX_API_KEY
+      - LANGSMITH_TRACING
+      - LANGSMITH_ENDPOINT
+      - LANGSMITH_API_KEY
+      - LANGSMITH_PROJECT
+      - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
+      - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-}
+      - WAZUH_INDEXER_URL=${WAZUH_INDEXER_URL:-https://wazuh.indexer:9200}
+    command: ["python", "run_server.py"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:2024/ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Service 2: Chạy điều tra trực tiếp từ dòng lệnh (Headless CLI Investigation)
+  # Cách dùng: docker compose run --rm soc-cli --ioc 40.80.148.42
+  soc-cli:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: soc-agent-cli
+    volumes:
+      # Bind mount mã nguồn phục vụ Development
+      - ./orchestrator:/app/orchestrator
+      - ./skills:/app/skills
+      - ./config.json:/app/config.json
+      - ./main.py:/app/main.py
+      - ./reports:/app/reports
+      - ./data:/app/data:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONIOENCODING=utf-8
+      - PYTHONUTF8=1
+      # Nhận các biến từ Doppler nạp vào môi trường host
+      - DEEPSEEK_API_KEY
+      - DEEPSEEK_BASE_URL
+      - DEEPSEEK_MODEL
+      - VT_API_KEY
+      - ABUSEIPDB_API_KEY
+      - THREATFOX_API_KEY
+      - LANGSMITH_TRACING
+      - LANGSMITH_ENDPOINT
+      - LANGSMITH_API_KEY
+      - LANGSMITH_PROJECT
+      - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
+      - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-}
+      - WAZUH_INDEXER_URL=${WAZUH_INDEXER_URL:-https://wazuh.indexer:9200}
+    entrypoint: ["python", "main.py"]
+    profiles:
+      - cli
+
+# ==============================================================================
+# PLACEHOLDER KẾT NỐI VỚI WAZUH DOCKER LOCAL
+# Khi bạn của bạn chạy cụm Wazuh Docker trên cùng máy, bỏ comment khối bên dưới
+# để Agent tham gia vào cùng mạng Docker và gọi trực tiếp https://wazuh.manager:55000
+# ==============================================================================
+# networks:
+#   default:
+#     name: wazuh-docker_default    # Thay bằng tên network cụm Wazuh (kiểm tra bằng: docker network ls)
+#     external: true

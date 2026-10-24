@@ -1,0 +1,32 @@
+# Git & Version Control
+.git
+.gitignore
+
+# Environment & Secrets
+.env
+.env.*
+
+# Virtual Environment
+.venv
+venv
+
+# Python Cache & Bytecode
+__pycache__
+*.py[cod]
+*$py.class
+
+# Local IDE & Config
+.vscode
+.idea
+.obsidian
+
+# Runtime, Data, Logs & Reports (Gắn qua volume mount)
+data
+reports
+logs
+.langgraph_api
+
+# Documentation & Large Files (Không cần thiết cho Docker runtime)
+docs
+*.docx
+*.bak
