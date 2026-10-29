@@ -1,0 +1,28 @@
+playbook_id: PB-MITRE-T1505.003
+name: Playbook Điều tra Web Shell (T1505.003)
+mitre_attack:
+  tactic: TA0003 - Persistence
+  technique: T1505.003
+trigger_conditions:
+  technique_id: T1505.003
+  keywords:
+  - T1505.003
+  - web shell
+recommended_tier: dynamic_re_triage
+target_domain: all
+investigation_chain:
+- step: 1
+  hypothesis: Kiểm tra file script mới được tạo trong thư mục web root (inetpub/wwwroot,
+    /var/www)
+  d3fend_countermeasure: D3-FAA (File Access Analysis)
+  query_slot:
+    entity_type: file
+    target_field: target_filename
+    time_window_before_mins: 30
+- step: 2
+  hypothesis: Kiểm tra tiến trình cha là web server thực thi lệnh quản trị lạ
+  d3fend_countermeasure: D3-PLA (Process Lineage Analysis)
+  query_slot:
+    entity_type: process
+    target_field: parent_image
+    time_window_after_mins: 10

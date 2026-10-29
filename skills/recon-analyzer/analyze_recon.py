@@ -22,11 +22,22 @@ def load_env_file(file_path=".env"):
 
 load_env_file()
 
+def get_abuse_threshold():
+    config_path = "config.json"
+    if os.path.exists(config_path):
+        try:
+            with open(config_path, "r", encoding="utf-8") as cf:
+                return json.load(cf).get("threat_intel", {}).get("abuseipdb_malicious_threshold", 25)
+        except Exception:
+            pass
+    return 25
+
 class ReconAgent:
     def __init__(self, vt_key=None, abuseip_key=None, threatfox_key=None):
         self.vt_api_key = vt_key or os.getenv("VT_API_KEY")
         self.abuseip_api_key = abuseip_key or os.getenv("ABUSEIPDB_API_KEY")
         self.threatfox_api_key = threatfox_key or os.getenv("THREATFOX_API_KEY")
+        self.abuse_threshold = get_abuse_threshold()
 
     def detect_ioc_type(self, ioc: str) -> str:
         if re.match(r"^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$", ioc): return "ip"
@@ -100,10 +111,10 @@ class ReconAgent:
         if ioc_type == "ip": res["sources"]["abuseipdb"] = self.check_abuseipdb(ioc)
         res["sources"]["threatfox"] = self.check_threatfox(ioc, ioc_type)
         
-        # Aggregation logic
+        # Aggregation logic thống nhất (0 Hardcode magic numbers)
         is_m = False
         if res["sources"]["virustotal"].get("malicious_count", 0) > 0: is_m = True
-        if ioc_type == "ip" and res["sources"].get("abuseipdb", {}).get("abuse_score", 0) > 50: is_m = True
+        if ioc_type == "ip" and res["sources"].get("abuseipdb", {}).get("abuse_score", 0) > self.abuse_threshold: is_m = True
         if res["sources"]["threatfox"].get("malicious_count", 0) > 0: is_m = True
         res["is_malicious"] = is_m
 

@@ -1,0 +1,19 @@
+playbook_id: PB-TACTIC-TA0001
+name: Playbook Tiêu chuẩn Chiến thuật Initial Access (TA0001)
+mitre_attack:
+  tactic: TA0001 - Initial Access
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Initial Access
+  - TA0001
+recommended_tier: dynamic_re_triage
+target_domain: network
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Initial Access trên hệ thống
+  d3fend_countermeasure: D3-NTA (Network Traffic Analysis)
+  query_slot:
+    entity_type: auth
+    target_field: src_ip
+    time_window_before_mins: 10

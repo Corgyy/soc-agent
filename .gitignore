@@ -28,6 +28,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+*.png
 
 # Runtime, Temporary & Local Logs
 logs/

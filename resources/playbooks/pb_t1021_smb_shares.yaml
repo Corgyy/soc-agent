@@ -1,0 +1,20 @@
+playbook_id: PB-MITRE-T1021.002
+name: Playbook Điều tra SMB/Windows Admin Shares (T1021.002)
+mitre_attack:
+  tactic: TA0008 - Lateral Movement
+  technique: T1021.002
+trigger_conditions:
+  technique_id: T1021.002
+  keywords:
+  - T1021.002
+  - smb/windows admin shares
+recommended_tier: dynamic_re_triage
+target_domain: all
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện kết nối cổng 445 / IPC$ / ADMIN$ giữa các máy nội bộ
+  d3fend_countermeasure: D3-NTA (Network Traffic Analysis)
+  query_slot:
+    entity_type: network
+    target_field: dest_port
+    time_window_before_mins: 15

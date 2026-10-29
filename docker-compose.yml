@@ -12,8 +12,11 @@ services:
       # 1. Bind mount mã nguồn phục vụ Development (Sửa code ở máy host, container nhận ngay không cần build lại)
       - ./orchestrator:/app/orchestrator
       - ./skills:/app/skills
+      - ./resources:/app/resources
       - ./config.json:/app/config.json
       - ./main.py:/app/main.py
+      - ./langgraph.json:/app/langgraph.json
+      - ./run_server.py:/app/run_server.py
       # 2. Đồng bộ dữ liệu, báo cáo và nhật ký
       - ./reports:/app/reports
       - ./data:/app/data:ro
@@ -22,10 +25,12 @@ services:
       - PYTHONUNBUFFERED=1
       - PYTHONIOENCODING=utf-8
       - PYTHONUTF8=1
-      # Nhận các biến từ Doppler nạp vào môi trường host
+      # Nhận các biến từ Doppler nạp trực tiếp vào môi trường host
       - DEEPSEEK_API_KEY
       - DEEPSEEK_BASE_URL
       - DEEPSEEK_MODEL
+      - OPENAI_API_KEY
+      - OPENAI_MODEL_NAME
       - VT_API_KEY
       - ABUSEIPDB_API_KEY
       - THREATFOX_API_KEY
@@ -56,18 +61,23 @@ services:
       # Bind mount mã nguồn phục vụ Development
       - ./orchestrator:/app/orchestrator
       - ./skills:/app/skills
+      - ./resources:/app/resources
       - ./config.json:/app/config.json
       - ./main.py:/app/main.py
+      - ./langgraph.json:/app/langgraph.json
+      - ./run_server.py:/app/run_server.py
       - ./reports:/app/reports
       - ./data:/app/data:ro
     environment:
       - PYTHONUNBUFFERED=1
       - PYTHONIOENCODING=utf-8
       - PYTHONUTF8=1
-      # Nhận các biến từ Doppler nạp vào môi trường host
+      # Nhận các biến từ Doppler nạp trực tiếp vào môi trường host
       - DEEPSEEK_API_KEY
       - DEEPSEEK_BASE_URL
       - DEEPSEEK_MODEL
+      - OPENAI_API_KEY
+      - OPENAI_MODEL_NAME
       - VT_API_KEY
       - ABUSEIPDB_API_KEY
       - THREATFOX_API_KEY

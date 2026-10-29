@@ -1,9 +1,13 @@
 import os
 import re
 import json
+import time
 from datetime import datetime, timezone
 from typing import Dict, Any
+from orchestrator.analyst_debugger import debugger, live_trace_router_decision
 from orchestrator.state import CaseState
+from orchestrator.mitre_provider import MitreAttckProvider
+from orchestrator.playbook_engine import PlaybookEngine
 from orchestrator.adapters import (
     run_alert_triage,
     run_initial_recon,
@@ -12,7 +16,13 @@ from orchestrator.adapters import (
     run_correlation_analyzer,
     run_pivot_recon
 )
-from orchestrator.llm import generate_ai_analysis
+from orchestrator.llm import (
+    generate_ai_analysis,
+    generate_initial_hypothesis_with_llm,
+    evaluate_re_triage_evidence,
+    code_sanity_guardrail,
+    generate_mitre_technique_mapping
+)
 
 def clean_ioc(raw_ioc: Any) -> str:
     """
@@ -34,18 +44,78 @@ def clean_ioc(raw_ioc: Any) -> str:
     s = s.replace("\n", "").replace("\r", "").strip()
     return s
 
+def is_rfc1918(ip: Any) -> bool:
+    """Kiểm tra xem địa chỉ IP có thuộc dải mạng nội bộ RFC1918 hay không."""
+    if not ip or str(ip) == "Unknown":
+        return False
+    parts = str(ip).strip().split(".")
+    if len(parts) == 4:
+        try:
+            p0, p1 = int(parts[0]), int(parts[1])
+            if p0 == 10:
+                return True
+            if p0 == 172 and 16 <= p1 <= 31:
+                return True
+            if p0 == 192 and p1 == 168:
+                return True
+        except Exception:
+            pass
+    return False
+
 def triage_node(state: CaseState) -> Dict[str, Any]:
-    """Phase 0: Sàng lọc cảnh báo & xác định timeline/thực thể."""
+    """
+    Phase 0: Định danh Use Case, Sàng lọc cảnh báo ban đầu & Khởi tạo Giả thuyết (OODA Step 1).
+    Sử dụng LLM DeepSeek để nhận diện ý đồ đối thủ (Initial Hypothesis), xóa bỏ hardcode phỏng đoán.
+    """
     out_dir = state.get("output_dir", "./reports")
     triage_path = os.path.join(out_dir, "triage_context.json")
     ioc = clean_ioc(state["ioc"])
     
-    result = run_alert_triage(
-        ioc=ioc,
-        alert_file=state.get("alert_file") or "./data/alerts_trigger_botsv1.json",
-        sysmon_file=state.get("sysmon_file") or "./data/sysmon_logs_botsv1.json",
-        output_file=triage_path
-    )
+    # Mode 3: Live Wazuh SIEM REST API
+    if state.get("mode") == "wazuh_live":
+        from orchestrator.wazuh_api_client import WazuhLiveClient
+        client = WazuhLiveClient()
+        live_hits = client.search_alerts_by_ioc(ioc)
+        if live_hits:
+            temp_alerts = os.path.join(out_dir, "live_wazuh_alerts.json")
+            with open(temp_alerts, "w", encoding="utf-8") as f:
+                json.dump(live_hits, f)
+            result = run_alert_triage(
+                ioc=ioc,
+                alert_file=temp_alerts,
+                sysmon_file="nonexistent.json",
+                output_file=triage_path
+            )
+        else:
+            result = {
+                "ioc_investigated": ioc,
+                "source_data": "Live Wazuh Indexer",
+                "matched_records_count": 0,
+                "warnings": [f"No live Wazuh alerts found for IOC '{ioc}'."],
+                "inferred_entities": {"attacker_ip": ioc, "victim_ip": "Unknown"},
+                "timeline": {"first_seen": "Unknown", "duration_minutes": 0, "recommended_window_minutes": 10}
+            }
+            with open(triage_path, "w", encoding="utf-8") as f:
+                json.dump(result, f, indent=2)
+    else:
+        alert_f = state.get("alert_file") or "./data/alerts_trigger_botsv1.json"
+        sysmon_f = state.get("sysmon_file") or "./data/sysmon_logs_botsv1.json"
+        debugger.record_file_access(alert_f, "READ", f"Đọc tệp cảnh báo IDS để lọc các sự kiện liên quan đến IOC {ioc}", actor="triage_node")
+        debugger.record_file_access(sysmon_f, "READ", "Đối chiếu bước đầu log Sysmon máy chủ nếu có", actor="triage_node")
+        t0 = time.perf_counter()
+        result = run_alert_triage(
+            ioc=ioc,
+            alert_file=alert_f,
+            sysmon_file=sysmon_f,
+            output_file=triage_path
+        )
+        triage_dur = (time.perf_counter() - t0) * 1000
+        inferred = result.get("inferred_entities", {})
+        attacker_ip = inferred.get("attacker_ip") or ioc
+        victim_ip = inferred.get("victim_ip") or "Unknown"
+        matched_count = result.get("matched_records_count", 0)
+        debugger.record_skill_execution("alert-triage", f"python ./skills/alert-triage/triage_alerts.py --ioc {ioc}", "Xác định vai trò IP và phân tầng điều tra ban đầu", 0, triage_dur, triage_path, result_summary=f"Attacker: {attacker_ip}, Victim: {victim_ip} ({matched_count} alerts)")
+        debugger.record_file_access(triage_path, "WRITE", "Lưu ngữ cảnh Triage có cấu trúc vào reports/triage_context.json", actor="triage_node")
     
     inferred = result.get("inferred_entities", {})
     timeline = result.get("timeline", {})
@@ -53,16 +123,97 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     victim_ip = inferred.get("victim_ip") or "Unknown"
     target_ts = timeline.get("first_seen") or inferred.get("target_timestamp") or "Unknown"
     window = timeline.get("recommended_window_minutes") or inferred.get("recommended_window_minutes", 10)
+    top_signatures = result.get("top_signatures", [])
+    matched_count = result.get("matched_records_count", 0)
     
+    # =========================================================================
+    # ĐIỂM CHẠM 1: Sinh Giả thuyết Điều tra Ban đầu (LLM Initial Hypothesis)
+    # Triệt tiêu hoàn toàn lỗi suy đoán chuỗi 'scan' hardcoded trước đây!
+    # =========================================================================
+    is_victim_internal = is_rfc1918(victim_ip)
+    initial_hypothesis = generate_initial_hypothesis_with_llm(
+        ioc=ioc,
+        attacker_ip=attacker_ip,
+        victim_ip=victim_ip,
+        is_victim_internal=is_victim_internal,
+        top_signatures=top_signatures,
+        matched_count=matched_count
+    )
+    
+    tech_id = initial_hypothesis.get("mitre_technique_hypothesis") or "T1190"
+    threat_level = initial_hypothesis.get("threat_level", "MEDIUM")
+    
+    mitre_provider = MitreAttckProvider()
+    tech = mitre_provider.get_technique(tech_id)
+    playbook_res = PlaybookEngine().resolve_playbook(tech_id)
+    active_pb = playbook_res.get("playbook", {})
+    
+    mitre_context = {
+        "technique": tech.to_dict() if tech else {"id": tech_id, "tactics": ["Execution"]},
+        "playbook_id": active_pb.get("playbook_id"),
+        "playbook_name": active_pb.get("name"),
+        "resolution_level": playbook_res.get("resolution_level"),
+        "investigation_chain": active_pb.get("investigation_chain", [])
+    }
+
+    # =========================================================================
+    # PHÂN TẦNG THÍCH ỨNG DỰA TRÊN THỰC THỂ & PLAYBOOK SOP (Adaptive Tier Matrix)
+    # Không hardcode bất kỳ Technique ID nào (kể cả T1595 Reconnaissance).
+    # Mọi quyết định đóng/tiếp tục điều tra đều phải thông qua chu trình Re-Triage
+    # dựa trên bằng chứng thực tế từ telemetry (Drop vs Pass, open ports).
+    # =========================================================================
+    pb_target_domain = active_pb.get("target_domain", "all")
+    if pb_target_domain == "host":
+        target_domains = ["host"]
+        investigation_tier = "single_domain"
+    elif pb_target_domain == "network":
+        target_domains = ["network"]
+        investigation_tier = "single_domain"
+    elif victim_ip != "Unknown" and (attacker_ip == "Unknown" or attacker_ip == victim_ip):
+        investigation_tier = "single_domain"
+        target_domains = ["host"]
+    elif victim_ip == "Unknown" and attacker_ip != "Unknown":
+        investigation_tier = "single_domain"
+        target_domains = ["network"]
+    else:
+        investigation_tier = "full_ir"
+        target_domains = ["host", "network"]
+
+    # Xuất tệp trace kiểm chứng nhận thức riêng biệt (Cognitive XAI Trace): reports/llm_triage_trace.json
+    trace_path = os.path.join(out_dir, "llm_triage_trace.json")
+    trace_payload = {
+        "timestamp": str(datetime.now(timezone.utc)),
+        "target_ioc": ioc,
+        "attacker_ip": attacker_ip,
+        "victim_ip": victim_ip,
+        "is_victim_internal": is_victim_internal,
+        "matched_count": matched_count,
+        "llm_provider": initial_hypothesis.get("llm_provider", "unknown"),
+        "sigs_text": initial_hypothesis.get("sigs_text", ""),
+        "raw_prompt": initial_hypothesis.get("raw_prompt", ""),
+        "initial_hypothesis": initial_hypothesis
+    }
+    try:
+        with open(trace_path, "w", encoding="utf-8") as tf:
+            json.dump(trace_payload, tf, indent=2, ensure_ascii=False)
+    except Exception as e:
+        print(f"[Triage Trace] Không thể lưu file trace: {e}")
+
     audit_entry = {
-        "phase": "Phase 0 - Triage",
-        "tool": "triage_alerts.py",
+        "phase": "Phase 0 - Initial Triage & Hypothesis",
+        "tool": "generate_initial_hypothesis_with_llm",
         "timestamp": str(datetime.now(timezone.utc)),
         "ioc": ioc,
         "attacker_ip": attacker_ip,
         "victim_ip": victim_ip,
         "target_timestamp": target_ts,
         "window_minutes": window,
+        "investigation_tier": investigation_tier,
+        "mitre_technique_hypothesis": tech_id,
+        "suspected_intent": initial_hypothesis.get("suspected_intent"),
+        "threat_level": threat_level,
+        "llm_provider": initial_hypothesis.get("llm_provider", "unknown"),
+        "raw_prompt": initial_hypothesis.get("raw_prompt", ""),
         "status": "SUCCESS" if "error" not in result else "ERROR"
     }
     
@@ -72,9 +223,349 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         "target_timestamp": target_ts,
         "time_window_minutes": window,
         "triage_context": result,
+        "investigation_tier": investigation_tier,
+        "target_domains": target_domains,
+        "mitre_context": mitre_context,
+        "initial_hypothesis": initial_hypothesis,
+        "current_step_index": 0,
+        "investigation_budget": 4,
+        "re_triage_verdict": "INCONCLUSIVE",
+        "re_triage_action": "CONTINUE_NEXT_STEP",
+        "re_triage_reasoning": initial_hypothesis.get("suspected_intent", ""),
+        "re_triage_history": [],
+        "pivot_count": 0,
+        "needs_pivot": False,
+        "queries_history": [],
         "verification_chain": [audit_entry],
         "errors": [result["error"]] if "error" in result else []
     }
+
+def close_benign_node(state: CaseState) -> Dict[str, Any]:
+    """
+    Điểm dừng Re-Triage: Đóng case Báo động giả / Hành vi Hợp lệ (False Positive).
+    Tiết kiệm 100% token LLM và thời gian điều tra đa nguồn khi bằng chứng đã chứng minh
+    hành vi là của phần mềm bảo mật (Antivirus), tác vụ sao lưu hoặc quản trị hợp lệ.
+    """
+    out_dir = state.get("output_dir", "./reports")
+    os.makedirs(out_dir, exist_ok=True)
+    report_file = os.path.join(out_dir, "benign_case_summary.md")
+    ioc = clean_ioc(state.get("ioc", "UNKNOWN"))
+    
+    hypothesis = state.get("initial_hypothesis") or {}
+    tech = state.get("mitre_context", {}).get("technique", {})
+    verdict = state.get("re_triage_verdict", "BENIGN")
+    reasoning = state.get("re_triage_reasoning", "Bằng chứng viễn trắc chứng minh đây là hoạt động hợp lệ hoặc quét định kỳ của phần mềm an ninh.")
+    
+    summary_content = (
+        f"# BÁO CÁO THẨM ĐỊNH BÁO ĐỘNG GIẢ (BENIGN / FALSE POSITIVE TRIAGE REPORT)\n\n"
+        f"- **Mục tiêu IOC:** `{ioc}`\n"
+        f"- **Mốc thời gian:** `{state.get('target_timestamp', 'N/A')}`\n"
+        f"- **Kỹ thuật MITRE nghi vấn:** `{tech.get('id', 'N/A')} - {tech.get('name', 'N/A')}`\n"
+        f"- **Giả thuyết ban đầu:** `{hypothesis.get('suspected_intent', 'N/A')}`\n"
+        f"- **Phán quyết Re-Triage (Arbiter Verdict):** `{verdict}`\n"
+        f"- **Lý giải chuyên môn từ LLM & Guardrails:** {reasoning}\n"
+        f"- **Đánh giá rủi ro:** Không phát hiện mã độc thực thi, không có file dump nguy hiểm, tiến trình thuộc danh mục hệ thống/Antivirus tin cậy.\n"
+        f"- **Kết luận điều tra:** Vụ việc được phân loại là **Báo động giả (False Positive)** và đóng an toàn qua State Machine Re-Triage Loop.\n"
+        f"- **Trạng thái:** `closed_false_positive`\n"
+    )
+    
+    with open(report_file, "w", encoding="utf-8") as f:
+        f.write(summary_content)
+    debugger.record_file_access(report_file, "WRITE", "Lưu báo cáo thẩm định đóng case False Positive")
+    debugger.export_debug_reports(output_dir=out_dir, ioc=ioc)
+        
+    audit_entry = {
+        "phase": "Re-Triage - Benign Closure",
+        "tool": "close_benign_node",
+        "timestamp": str(datetime.now(timezone.utc)),
+        "ioc": ioc,
+        "status": "SUCCESS",
+        "verdict": verdict,
+        "action": "CLOSE_FALSE_POSITIVE"
+    }
+    
+    return {
+        "final_report_path": report_file,
+        "final_report_md": summary_content,
+        "status": "closed_false_positive",
+        "verification_chain": [audit_entry]
+    }
+
+def step_executor_node(state: CaseState) -> Dict[str, Any]:
+    """
+    OODA Loop Step: Thực thi bước điều tra trong Playbook SOP (0 Token Python SIEM / Log Retrieval).
+    Sau khi thu được bằng chứng, gọi Điểm chạm 2 (LLM Re-Triage Arbiter) + Code Sanity Guardrail
+    để cập nhật phán quyết và trạng thái case.
+    """
+    out_dir = state.get("output_dir", "./reports")
+    os.makedirs(out_dir, exist_ok=True)
+    
+    cur_step = state.get("current_step_index", 0) or 0
+    chain = state.get("mitre_context", {}).get("investigation_chain", [])
+    step_spec = chain[cur_step] if cur_step < len(chain) else {
+        "step": cur_step + 1,
+        "hypothesis": "Thu thập viễn trắc bổ sung để kiểm chứng sự cố",
+        "query_slot": {"entity_type": "host", "target_field": "command_line"}
+    }
+    
+    slot = step_spec.get("query_slot", {})
+    entity_type = slot.get("entity_type", "host")
+    target_field = slot.get("target_field", "")
+    evaluation_criteria = step_spec.get("evaluation_criteria", {})
+    victim_ip = state.get("victim_ip", "Unknown")
+    attacker_ip = state.get("attacker_ip") or state.get("ioc", "Unknown")
+    
+    # 1. Thu thập bằng chứng theo loại thực thể và tiêu chí query_slot
+    step_evidence = {}
+    host_summary = state.get("host_evidence")
+    net_summary = state.get("network_evidence")
+    
+    if entity_type in ["process", "host"]:
+        if not host_summary or not host_summary.get("suspicious_processes"):
+            host_res = host_node(state)
+            host_summary = host_res.get("host_evidence", {})
+        
+        procs = host_summary.get("suspicious_processes", [])
+        crit_inds = [str(x).lower() for x in evaluation_criteria.get("critical_indicators", [])] if evaluation_criteria else []
+        benign_inds = [str(x).lower() for x in evaluation_criteria.get("benign_indicators", [])] if evaluation_criteria else []
+        
+        # Lọc và xếp hạng tiến trình theo tiêu chí query_slot và evaluation_criteria
+        matching_procs = []
+        for p in procs:
+            f_val = str(p.get(target_field, "")).lower() if target_field in p else ""
+            cmd_val = str(p.get("command_line", "")).lower()
+            img_val = str(p.get("image", "")).lower()
+            parent_val = str(p.get("parent_image", "")).lower()
+            combined = f"{img_val} {cmd_val} {parent_val} {f_val}"
+            
+            if crit_inds and any(c in combined for c in crit_inds):
+                matching_procs.append(p)
+            elif benign_inds and any(b in combined for b in benign_inds):
+                matching_procs.append(p)
+            elif target_field == "parent_image" and any(srv in parent_val for srv in ["w3wp", "nginx", "apache", "httpd", "tomcat", "node", "php"]):
+                matching_procs.append(p)
+        
+        selected_proc = matching_procs[0] if matching_procs else (procs[0] if procs else None)
+        if selected_proc:
+            step_evidence = {
+                "entity_type": "process",
+                "target_field_queried": target_field,
+                "image": selected_proc.get("image", "Unknown"),
+                "command_line": selected_proc.get("command_line", "Unknown"),
+                "parent_image": selected_proc.get("parent_image", "Unknown"),
+                "decoded_command": selected_proc.get("decoded_command"),
+                "total_suspicious": len(procs),
+                "matching_count": len(matching_procs),
+                "sample_processes": [f"{p.get('image')} | {p.get('command_line')}" for p in (matching_procs or procs)[:3]]
+            }
+        else:
+            step_evidence = {
+                "entity_type": "process",
+                "target_field_queried": target_field,
+                "image": "None",
+                "command_line": "None",
+                "total_suspicious": 0
+            }
+
+    elif entity_type == "file":
+        if not host_summary or not host_summary.get("file_creation_events"):
+            host_res = host_node(state)
+            host_summary = host_res.get("host_evidence", {})
+            
+        files = host_summary.get("file_creation_events", [])
+        step_evidence = {
+            "entity_type": "file",
+            "target_field_queried": target_field,
+            "total_files_created": len(files),
+            "file_creation_events": files[:5],
+            "sample_files": [f.get("target_filename") for f in files[:3]]
+        }
+
+    elif entity_type == "auth":
+        if not host_summary or not host_summary.get("auth_anomalies"):
+            host_res = host_node(state)
+            host_summary = host_res.get("host_evidence", {})
+            
+        auths = host_summary.get("auth_anomalies", [])
+        step_evidence = {
+            "entity_type": "auth",
+            "target_field_queried": target_field,
+            "total_auth_events": len(auths),
+            "sample_events": auths[:5]
+        }
+
+    elif entity_type in ["network", "c2", "flow", "waf"]:
+        if not net_summary or not net_summary.get("total_flows_analyzed"):
+            net_res = network_node(state)
+            net_summary = net_res.get("network_evidence", {})
+            
+        crit = net_summary.get("critical_findings_sample", [])
+        uris = net_summary.get("suspicious_uris", [])
+        total_f = net_summary.get("total_flows_analyzed", 0)
+        fw_blocks = net_summary.get("feature_vector", {}).get("firewall_blocks_count", 0)
+        step_evidence = {
+            "entity_type": "network",
+            "target_field_queried": target_field,
+            "src_ip": attacker_ip,
+            "dest_ips": net_summary.get("distinct_dest_ips", []),
+            "critical_findings": crit[:5],
+            "suspicious_uris": uris[:5],
+            "total_flows": total_f,
+            "firewall_blocks_count": fw_blocks,
+            "flow_status": "0 flows" if total_f == 0 else ("blocked" if fw_blocks > 0 and len(crit) == 0 else "active")
+        }
+    else:
+        step_evidence = {
+            "entity_type": entity_type,
+            "target_field": target_field,
+            "status": "Queried"
+        }
+
+    # 2. Điểm chạm 2: Gọi LLM Re-Triage Arbiter + Code Sanity Guardrail
+    hypothesis = state.get("initial_hypothesis") or {
+        "suspected_intent": "Kiểm tra viễn trắc an ninh",
+        "mitre_technique_hypothesis": state.get("mitre_context", {}).get("technique", {}).get("id", "UNKNOWN")
+    }
+    
+    decision = evaluate_re_triage_evidence(
+        hypothesis,
+        step_evidence,
+        step_index=cur_step + 1,
+        evaluation_criteria=evaluation_criteria
+    )
+    
+    verdict = decision.get("verdict", "INCONCLUSIVE")
+    action = decision.get("action", "CONTINUE_NEXT_STEP")
+    reasoning = decision.get("reasoning", "")
+    code_sanity = decision.get("code_sanity_check", "PASSED")
+    
+    history_entry = {
+        "step": cur_step + 1,
+        "hypothesis": step_spec.get("hypothesis", "Xác minh bằng chứng"),
+        "evidence_analyzed": step_evidence,
+        "verdict": verdict,
+        "action": action,
+        "code_sanity_check": code_sanity,
+        "reasoning": reasoning,
+        "timestamp": str(datetime.now(timezone.utc))
+    }
+    
+    audit_entry = {
+        "phase": f"Re-Triage Loop - Step {cur_step + 1}",
+        "tool": "step_executor_node",
+        "timestamp": str(datetime.now(timezone.utc)),
+        "step": cur_step + 1,
+        "verdict": verdict,
+        "action": action,
+        "code_sanity_check": code_sanity,
+        "status": "SUCCESS"
+    }
+
+    tier = state.get("investigation_tier", "full_ir")
+    if action == "ESCALATE_FULL_IR":
+        tier = "full_ir"
+
+    return {
+        "current_step_index": cur_step + 1,
+        "re_triage_verdict": verdict,
+        "re_triage_action": action,
+        "re_triage_reasoning": reasoning,
+        "re_triage_history": [history_entry],
+        "investigation_tier": tier,
+        "host_evidence": host_summary,
+        "network_evidence": net_summary,
+        "verification_chain": [audit_entry]
+    }
+
+def fast_path_node(state: CaseState) -> Dict[str, Any]:
+    """
+    Tier 1: Sàng lọc nhanh ngoại biên (Fast-Path Triage), 0 Token LLM, hoàn thành trong <1s.
+    Bảo đảm hợp đồng dữ liệu đầy đủ cho main.py (final_report_path, status, verification_chain).
+    """
+    out_dir = state.get("output_dir", "./reports")
+    os.makedirs(out_dir, exist_ok=True)
+    report_file = os.path.join(out_dir, "fast_path_summary.md")
+    ioc = clean_ioc(state.get("ioc", "UNKNOWN"))
+    
+    tech = state.get("mitre_context", {}).get("technique", {})
+    tech_id = tech.get("id", "T1595")
+    tech_name = tech.get("name", "Active Scanning")
+    tactic = tech.get("tactics", ["Reconnaissance"])[0] if tech.get("tactics") else "Reconnaissance"
+    
+    summary_content = (
+        f"# BÁO CÁO SÀNG LỌC NGOẠI BIÊN NHANH (TIER 1 FAST-PATH TRIAGE)\n\n"
+        f"- **Mục tiêu IOC:** `{ioc}`\n"
+        f"- **Mốc thời gian:** `{state.get('target_timestamp', 'N/A')}`\n"
+        f"- **Kỹ thuật MITRE:** `{tactic} - {tech_id} ({tech_name})`\n"
+        f"- **Trạng thái phòng thủ:** Lưu lượng thăm dò/quét cổng ngoại biên đã bị Tường lửa/IDS phát hiện và chặn đứng (Drop/Block/Reject).\n"
+        f"- **Đánh giá rủi ro:** Không phát hiện dấu hiệu xâm nhập sâu vào máy trạm nội bộ (False Alarm / Noise Reduction).\n"
+        f"- **Kết luận điều tra:** Vụ việc được phân loại là rác cảnh báo và đóng tự động trong <1 giây.\n"
+        f"- **Trạng thái:** `closed_noise`\n"
+    )
+    
+    with open(report_file, "w", encoding="utf-8") as f:
+        f.write(summary_content)
+    debugger.record_file_access(report_file, "WRITE", "Lưu báo cáo sàng lọc nhanh ngoại vi Fast-Path")
+    debugger.export_debug_reports(output_dir=out_dir, ioc=ioc)
+        
+    audit_entry = {
+        "phase": "Tier 1 - Fast-Path",
+        "tool": "fast_path_node",
+        "timestamp": str(datetime.now(timezone.utc)),
+        "ioc": ioc,
+        "status": "SUCCESS",
+        "verdict": "CLOSED_NOISE"
+    }
+    
+    return {
+        "final_report_path": report_file,
+        "final_report_md": summary_content,
+        "status": "closed_noise",
+        "verification_chain": [audit_entry]
+    }
+
+def re_triage_router(state: CaseState) -> str:
+    """
+    Router điều khiển chu trình Re-Triage trong LangGraph StateGraph (State Machine OODA):
+    - Đọc phán quyết re_triage_action và re_triage_verdict.
+    - Phân nhánh linh hoạt dựa trên bằng chứng thực nghiệm và stream trực tiếp lên LangSmith:
+      + 'close_benign': Hành vi vô hại / Antivirus quét -> đóng False Positive ngay.
+      + 'step_executor': Chưa đủ dữ liệu khẳng định và còn step trong ngân sách -> lặp tiếp.
+      + 'recon': Bằng chứng xác thực độc hại -> nâng cấp điều tra đa nguồn (Tier 3 Full-IR).
+      + 'reporting': Đã hết step và ngân sách -> tổng hợp báo cáo.
+    """
+    action = state.get("re_triage_action")
+    verdict = state.get("re_triage_verdict")
+    chain = state.get("mitre_context", {}).get("investigation_chain", [])
+    budget = state.get("investigation_budget", 4) or 4
+    cur_step = state.get("current_step_index", 0) or 0
+    
+    selected_branch = "reporting"
+    reason = "Kết thúc chu trình Re-Triage"
+
+    if action == "CLOSE_FALSE_POSITIVE" or verdict == "BENIGN":
+        selected_branch = "close_benign"
+        reason = f"Phán quyết {verdict}: Bằng chứng viễn trắc chứng minh vô hại/Antivirus -> Đóng case False Positive"
+    elif action == "ESCALATE_FULL_IR" or verdict == "CONFIRMED_MALICIOUS":
+        selected_branch = "recon"
+        reason = f"Phán quyết {verdict}: Bằng chứng xác thực độc hại -> Leo thang điều tra đa nguồn (Tier 3 Full-IR)"
+    elif cur_step < len(chain) and cur_step < budget:
+        selected_branch = "step_executor"
+        reason = f"Phán quyết {verdict}: Chưa đủ bằng chứng và còn bước điều tra (Bước {cur_step + 1}/{len(chain)}) -> Tiếp tục thẩm định"
+    elif state.get("investigation_tier") == "full_ir":
+        selected_branch = "recon"
+        reason = "Hết bước thẩm định nhưng phân tầng vụ việc là Full-IR -> Chuyển sang trinh sát đa nguồn"
+    else:
+        selected_branch = "reporting"
+        reason = "Hết bước thẩm định và ngân sách -> Chuyển sang tổng hợp báo cáo"
+        
+    live_trace_router_decision(
+        router_name="re_triage_router",
+        decision=selected_branch,
+        reason=reason,
+        criteria={"verdict": verdict, "action": action, "cur_step": cur_step, "tier": state.get("investigation_tier")}
+    )
+    return selected_branch
 
 def recon_node(state: CaseState) -> Dict[str, Any]:
     """Phase 1: Trinh sát OSINT ban đầu cho IP tấn công."""
@@ -82,7 +573,25 @@ def recon_node(state: CaseState) -> Dict[str, Any]:
     recon_path = os.path.join(out_dir, "recon_result.json")
     target_ip = state.get("attacker_ip") or state["ioc"]
     
+    # Ở chế độ single_domain chỉ có Host: Bỏ qua OSINT mạng ngoại vi nhưng vẫn ghi vết kiểm toán
+    if state.get("target_domains") == ["host"]:
+        audit_entry = {
+            "phase": "Phase 1 - Initial Recon",
+            "tool": "analyze_recon.py",
+            "timestamp": str(datetime.now(timezone.utc)),
+            "status": "SKIPPED",
+            "note": "Single-domain Host investigation - external OSINT not required"
+        }
+        return {
+            "initial_recon": {"status": "SKIPPED"},
+            "verification_chain": [audit_entry]
+        }
+
+    t0 = time.perf_counter()
     result = run_initial_recon(ioc=target_ip, output_file=recon_path)
+    recon_dur = (time.perf_counter() - t0) * 1000
+    debugger.record_skill_execution("recon-analyzer", f"python ./skills/recon-analyzer/analyze_recon.py --ioc {target_ip}", "Truy vấn danh tiếng IP nguồn qua VirusTotal & AbuseIPDB", 0, recon_dur, recon_path, result_summary=f"OSINT IP {target_ip}")
+    debugger.record_file_access(recon_path, "WRITE", "Lưu báo cáo trinh sát ban đầu", actor="recon_node")
     
     audit_entry = {
         "phase": "Phase 1 - Initial Recon",
@@ -105,15 +614,57 @@ def host_node(state: CaseState) -> Dict[str, Any]:
     log_path = os.path.join(out_dir, "log_collector_result.json")
     victim_ip = state.get("victim_ip", "Unknown")
     target_ts = state.get("target_timestamp", "Unknown")
+    
+    # Ở chế độ single_domain chỉ có Network: Bỏ qua thu thập Host nhưng vẫn ghi vết kiểm toán
+    if state.get("target_domains") == ["network"]:
+        audit_entry = {
+            "phase": "Phase 2 - Host Evidence Collection",
+            "tool": "collect_logs.py",
+            "timestamp": str(datetime.now(timezone.utc)),
+            "status": "SKIPPED",
+            "note": "Single-domain Network investigation - host telemetry not required"
+        }
+        return {
+            "host_evidence": {"status": "SKIPPED"},
+            "verification_chain": [audit_entry]
+        }
+    
+    # Ở chế độ lab_isolated: bỏ bộ lọc thời gian để không làm mất bản ghi do lệch năm giữa các tệp mẫu
+    if state.get("dataset_mode") == "lab_isolated":
+        target_ts = ""
+        
     window = state.get("time_window_minutes", 10)
     
-    result = run_log_collector(
-        dest_ip=victim_ip,
-        target_timestamp=target_ts,
-        window_minutes=window,
-        sysmon_file=state.get("sysmon_file") or "./data/sysmon_logs_botsv1.json",
-        output_file=log_path
-    )
+    # Mode 3: Live Wazuh SIEM
+    if state.get("mode") == "wazuh_live":
+        from orchestrator.wazuh_api_client import WazuhLiveClient
+        client = WazuhLiveClient()
+        live_sysmon = client.search_sysmon_events(victim_ip)
+        temp_sysmon = os.path.join(out_dir, "live_wazuh_sysmon.json")
+        with open(temp_sysmon, "w", encoding="utf-8") as f:
+            json.dump(live_sysmon, f)
+        result = run_log_collector(
+            dest_ip=victim_ip,
+            target_timestamp="None",
+            window_minutes=window,
+            sysmon_file=temp_sysmon,
+            output_file=log_path
+        )
+    else:
+        sysmon_f = state.get("sysmon_file") or "./data/sysmon_logs_botsv1.json"
+        debugger.record_file_access(sysmon_f, "READ", f"Nạp log Sysmon máy chủ để lọc tiến trình và mạng của máy nạn nhân {victim_ip}", actor="host_node")
+        t0 = time.perf_counter()
+        result = run_log_collector(
+            dest_ip=victim_ip,
+            target_timestamp=target_ts,
+            window_minutes=window,
+            sysmon_file=sysmon_f,
+            output_file=log_path
+        )
+        host_dur = (time.perf_counter() - t0) * 1000
+        proc_count = len(result.get("suspicious_processes", [])) if isinstance(result, dict) else 0
+        debugger.record_skill_execution("log-collector", f"python ./skills/log-collector/collect_logs.py --dest-ip {victim_ip}", "Trích xuất tiến trình đáng ngờ EID 1, mạng EID 3, file EID 11 từ Sysmon", 0, host_dur, log_path, result_summary=f"Trích xuất {proc_count} tiến trình nghi vấn")
+        debugger.record_file_access(log_path, "WRITE", "Lưu kết quả trích xuất Sysmon", actor="host_node")
     
     proc_count = len(result.get("suspicious_processes", [])) if isinstance(result, dict) else 0
     audit_entry = {
@@ -132,7 +683,8 @@ def host_node(state: CaseState) -> Dict[str, Any]:
         "victim_ip": victim_ip,
         "total_suspicious_processes": proc_count,
         "suspicious_processes": result.get("suspicious_processes", [])[:10] if isinstance(result, dict) else [],
-        "file_creation_events": result.get("file_creation_events", [])[:5] if isinstance(result, dict) else []
+        "file_creation_events": result.get("file_creation_events", [])[:5] if isinstance(result, dict) else [],
+        "auth_anomalies": result.get("auth_anomalies", []) if isinstance(result, dict) else []
     }
     
     return {
@@ -147,17 +699,63 @@ def network_node(state: CaseState) -> Dict[str, Any]:
     net_path = os.path.join(out_dir, "network_analyzer_result.json")
     attacker_ip = state.get("attacker_ip") or state["ioc"]
     target_ts = state.get("target_timestamp", "Unknown")
+    
+    # Ở chế độ single_domain chỉ có Host: Bỏ qua thu thập Network nhưng vẫn ghi vết kiểm toán
+    if state.get("target_domains") == ["host"]:
+        audit_entry = {
+            "phase": "Phase 2 - Network Evidence Collection",
+            "tool": "analyze_network.py",
+            "timestamp": str(datetime.now(timezone.utc)),
+            "status": "SKIPPED",
+            "note": "Single-domain Host investigation - network telemetry not required"
+        }
+        return {
+            "network_evidence": {"status": "SKIPPED"},
+            "verification_chain": [audit_entry]
+        }
+    
+    # Ở chế độ lab_isolated: bỏ bộ lọc thời gian để không làm mất bản ghi do lệch năm giữa các tệp mẫu
+    if state.get("dataset_mode") == "lab_isolated":
+        target_ts = ""
+        
     window = state.get("time_window_minutes", 10)
     
-    result = run_network_analyzer(
-        src_ip=attacker_ip,
-        target_timestamp=target_ts,
-        window_minutes=window,
-        network_file=state.get("network_file") or "./data/network_streams_botsv1.json",
-        output_file=net_path
-    )
+    # Mode 3: Live Wazuh SIEM
+    if state.get("mode") == "wazuh_live":
+        from orchestrator.wazuh_api_client import WazuhLiveClient
+        client = WazuhLiveClient()
+        live_net = client.search_network_events(attacker_ip)
+        temp_net = os.path.join(out_dir, "live_wazuh_network.json")
+        with open(temp_net, "w", encoding="utf-8") as f:
+            json.dump(live_net, f)
+        t_net = time.perf_counter()
+        result = run_network_analyzer(
+            src_ip=attacker_ip,
+            target_timestamp="None",
+            window_minutes=window,
+            network_file=temp_net,
+            output_file=net_path
+        )
+        net_dur = (time.perf_counter() - t_net) * 1000
+        debugger.record_skill_execution("network-analyzer", f"python ./skills/network-analyzer/analyze_network.py --src-ip {attacker_ip} --live", "Phát hiện dị thường lưu lượng mạng và C2 Beaconing (Wazuh Live)", 0, net_dur, net_path, result_summary="Phân tích lưu lượng mạng Wazuh Live")
+        debugger.record_file_access(net_path, "WRITE", "Lưu kết quả phân tích mạng", actor="network_node")
+    else:
+        net_f = state.get("network_file") or "./data/network_streams_botsv1.json"
+        debugger.record_file_access(net_f, "READ", f"Nạp log luồng mạng để phân tích lưu lượng liên quan đến {attacker_ip}", actor="network_node")
+        t_net = time.perf_counter()
+        result = run_network_analyzer(
+            src_ip=attacker_ip,
+            target_timestamp=target_ts,
+            window_minutes=window,
+            network_file=net_f,
+            output_file=net_path
+        )
+        net_dur = (time.perf_counter() - t_net) * 1000
+        flows = result.get("feature_vector", {}).get("flow_count", result.get("total_flows", 0)) if isinstance(result, dict) else 0
+        debugger.record_skill_execution("network-analyzer", f"python ./skills/network-analyzer/analyze_network.py --src-ip {attacker_ip}", "Phát hiện dị thường lưu lượng mạng và C2 Beaconing", 0, net_dur, net_path, result_summary=f"Phân tích {flows} luồng mạng")
+        debugger.record_file_access(net_path, "WRITE", "Lưu kết quả phân tích mạng", actor="network_node")
     
-    flows = result.get("total_flows", 0) if isinstance(result, dict) else 0
+    flows = result.get("feature_vector", {}).get("flow_count", result.get("total_flows", 0)) if isinstance(result, dict) else 0
     audit_entry = {
         "phase": "Phase 2 - Network Evidence Collection",
         "tool": "analyze_network.py",
@@ -168,7 +766,6 @@ def network_node(state: CaseState) -> Dict[str, Any]:
         "status": "SUCCESS" if "error" not in result else "ERROR"
     }
     
-    # Rút gọn dữ liệu lưu trong State để tránh gửi 3,400 luồng mạng qua WebSocket gây lag Studio UI
     net_summary = {
         "output_file": net_path,
         "src_ip": attacker_ip,
@@ -177,6 +774,7 @@ def network_node(state: CaseState) -> Dict[str, Any]:
         "distinct_dest_ips": result.get("distinct_dest_ips", []) if isinstance(result, dict) else [],
         "total_critical_findings": len(result.get("critical_findings", [])) if isinstance(result, dict) else 0,
         "critical_findings_sample": result.get("critical_findings", [])[:10] if isinstance(result, dict) else [],
+        "contextual_findings_sample": result.get("contextual_findings", [])[:10] if isinstance(result, dict) else [],
         "suspicious_uris": result.get("suspicious_uris", [])[:10] if isinstance(result, dict) else []
     }
     
@@ -194,12 +792,20 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
     net_path = os.path.join(out_dir, "network_analyzer_result.json")
     triage_path = os.path.join(out_dir, "triage_context.json")
     
+    debugger.record_file_access(log_path, "READ", "Nạp bằng chứng host cho tương quan chéo", actor="correlation_node")
+    debugger.record_file_access(net_path, "READ", "Nạp bằng chứng mạng cho tương quan chéo", actor="correlation_node")
+    debugger.record_file_access(triage_path, "READ", "Nạp ngữ cảnh triage cho tương quan chéo", actor="correlation_node")
+    t_corr = time.perf_counter()
     result = run_correlation_analyzer(
         log_file=log_path,
         net_file=net_path,
         triage_file=triage_path,
         output_file=manifest_path
     )
+    corr_dur = (time.perf_counter() - t_corr) * 1000
+    cmd_count = len(result.get("commands", [])) if isinstance(result, dict) else 0
+    debugger.record_skill_execution("correlation-analyzer", "python ./skills/correlation-analyzer/correlation_analyzer.py", "Tương quan chéo Host và Network, xếp hạng điểm rủi ro thuật toán", 0, corr_dur, manifest_path, result_summary=f"Tương quan đa nguồn, sinh {cmd_count} lệnh điều tra mở rộng")
+    debugger.record_file_access(manifest_path, "WRITE", "Lưu manifest chứa các IOC có độ tin cậy cao", actor="correlation_node")
     
     cmd_count = len(result.get("commands", [])) if isinstance(result, dict) else 0
     audit_entry = {
@@ -211,18 +817,24 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
         "status": "SUCCESS" if "error" not in result else "ERROR"
     }
     
-    # Rút gọn dữ liệu lưu trong State để tránh gửi 3,100 IOC qua WebSocket gây lag Studio UI
     corr_summary = {
         "output_file": manifest_path,
         "metadata": result.get("metadata", {}) if isinstance(result, dict) else {},
         "pivot_commands": result.get("commands", []) if isinstance(result, dict) else [],
         "total_iocs_found": len(result.get("iocs", [])) if isinstance(result, dict) else 0,
-        "sample_iocs": result.get("iocs", [])[:10] if isinstance(result, dict) else []
+        "sample_iocs": result.get("iocs", [])[:10] if isinstance(result, dict) else [],
+        "single_domain_normalized": (state.get("investigation_tier") == "single_domain")
     }
     
+    # Bounded Pivot Logic (Vòng lặp có kiểm soát, max 1 vòng):
+    has_new_iocs = len(result.get("iocs", [])) > 0 if isinstance(result, dict) else False
+    pivot_cnt = state.get("pivot_count") or 0
+    needs_pivot = has_new_iocs and (pivot_cnt < 1) and (state.get("investigation_tier") == "full_ir")
+
     return {
         "correlation_results": corr_summary,
         "pivot_manifest": corr_summary,
+        "needs_pivot": needs_pivot,
         "verification_chain": [audit_entry],
         "errors": [result["error"]] if "error" in result else []
     }
@@ -232,7 +844,33 @@ def pivot_node(state: CaseState) -> Dict[str, Any]:
     out_dir = state.get("output_dir", "./reports")
     manifest_path = os.path.join(out_dir, "pivot_manifest.json")
     
+    # Nếu không có cờ needs_pivot hoặc đã hoàn thành pivot: Bỏ qua an toàn nhưng vẫn ghi vết kiểm toán
+    if not state.get("needs_pivot", False) or (state.get("pivot_count", 0) or 0) >= 1:
+        audit_entry = {
+            "phase": "Phase 4 - Pivot Recon",
+            "tool": "run_pivot_recon",
+            "timestamp": str(datetime.now(timezone.utc)),
+            "status": "SKIPPED",
+            "note": "No new IOCs detected during correlation - bounded pivot not required"
+        }
+        return {
+            "pivot_summary": {
+                "output_file": os.path.join(out_dir, "pivot_summary.json"),
+                "total_malicious_iocs": 0,
+                "malicious_iocs_found": [],
+                "status": "SKIPPED"
+            },
+            "pivot_count": state.get("pivot_count", 0),
+            "needs_pivot": False,
+            "verification_chain": [audit_entry]
+        }
+
+    t_piv = time.perf_counter()
     result = run_pivot_recon(pivot_manifest_file=manifest_path, output_dir=out_dir)
+    pivot_dur = (time.perf_counter() - t_piv) * 1000
+    mal_count = len(result.get("malicious_iocs_found", [])) if isinstance(result, dict) else 0
+    debugger.record_skill_execution("recon-analyzer (pivot)", "python ./skills/recon-analyzer/recon_analyzer.py --pivot", "Trinh sát mở rộng các IOC phát hiện từ tương quan chéo", 0, pivot_dur, os.path.join(out_dir, "pivot_summary.json"), result_summary=f"Phát hiện {mal_count} IOC độc hại qua Pivot")
+    debugger.record_file_access(os.path.join(out_dir, "pivot_summary.json"), "WRITE", "Lưu kết quả trinh sát mở rộng Pivot", actor="pivot_node")
     
     mal_count = len(result.get("malicious_iocs_found", [])) if isinstance(result, dict) else 0
     audit_entry = {
@@ -251,6 +889,8 @@ def pivot_node(state: CaseState) -> Dict[str, Any]:
     
     return {
         "pivot_summary": pivot_summary,
+        "pivot_count": (state.get("pivot_count") or 0) + 1,
+        "needs_pivot": False,
         "verification_chain": [audit_entry],
         "errors": [result["error"]] if "error" in result else []
     }
@@ -263,7 +903,6 @@ def report_node(state: CaseState) -> Dict[str, Any]:
     out_dir = state.get("output_dir", "./reports")
     ioc = clean_ioc(state["ioc"])
     
-    # 1. Đọc đúng 6 file JSON theo chuẩn SOP
     def _read_json(filename):
         p = os.path.join(out_dir, filename)
         if os.path.exists(p):
@@ -306,7 +945,7 @@ def report_node(state: CaseState) -> Dict[str, Any]:
         decoded = proc.get("decoded_command")
         desc = f"Tiến trình `{img}` thực thi: `{cmd}`"
         if decoded:
-            desc += f" (Decoded PowerShell: `{decoded}`)"
+            desc += f" (Decoded command: `{decoded}`)"
         if t:
             timeline_events.append({
                 "timestamp": t,
@@ -335,6 +974,19 @@ def report_node(state: CaseState) -> Dict[str, Any]:
 
     timeline_events.sort(key=lambda x: str(x.get("timestamp", "")))
 
+    hypothesis = state.get("initial_hypothesis") or {}
+    threat_level = hypothesis.get("threat_level", "HIGH")
+    threat_level_display = {
+        "CRITICAL": "**CRITICAL (Rất nghiêm trọng)**",
+        "HIGH": "**HIGH (Cao)**",
+        "MEDIUM": "**MEDIUM (Trung bình)**",
+        "LOW": "**LOW (Thấp)**",
+        "INFORMATIONAL": "**INFORMATIONAL (Thông tin)**"
+    }.get(threat_level, f"**{threat_level}**")
+    
+    suspected_intent = hypothesis.get("suspected_intent", "Phát hiện chuỗi hoạt động bất thường cần điều tra chuyên sâu.")
+    source_name = triage_data.get("source_data", "Hệ thống Cảnh báo IDS / SIEM")
+
     # 3. Định hình Báo cáo theo Cyber Kill Chain & MITRE ATT&CK
     lines = [
         f"# BÁO CÁO ĐIỀU TRA SỰ CỐ AN NINH MẠNG (INCIDENT RESPONSE REPORT)",
@@ -347,8 +999,8 @@ def report_node(state: CaseState) -> Dict[str, Any]:
         "## 1. TÓM TẮT ĐIỀU HÀNH (EXECUTIVE SUMMARY)",
         f"- **Đối tượng điều tra chính:** Kẻ tấn công mang IP `{attacker_ip}`, mục tiêu là máy chủ nội bộ `{victim_ip}`.",
         f"- **Mốc thời gian phát hiện:** Khoảng `{time_window}`.",
-        f"- **Mức độ nghiêm trọng:** **CRITICAL / CAO**.",
-        f"- **Bản chất sự cố:** Phát hiện chuỗi tấn công hoàn chỉnh từ dò quét web, khai thác từ xa, tải lên mã độc (`3791.exe`), thực thi tiến trình lệnh trái phép và thiết lập kết nối điều khiển (C2).",
+        f"- **Mức độ nghiêm trọng:** {threat_level_display}.",
+        f"- **Bản chất sự cố:** {suspected_intent}.",
         "",
         "## 2. HỒ SƠ KẺ TẤN CÔNG & TÌNH BÁO MỐI ĐE DỌA (THREAT INTELLIGENCE)",
         f"- **Địa chỉ IP kẻ tấn công:** `{attacker_ip}`",
@@ -366,7 +1018,7 @@ def report_node(state: CaseState) -> Dict[str, Any]:
         "## 3. PHÂN TÍCH THEO PHƯƠNG PHÁP LUẬN CYBER KILL CHAIN",
         "",
         "### 3.1. Trinh sát (Reconnaissance) & Tiếp cận ban đầu (Initial Access)",
-        f"- Cảnh báo Suricata IDS ghi nhận các nỗ lực thăm dò và tấn công từ `{attacker_ip}` vào máy chủ web `{victim_ip}`.",
+        f"- {source_name} ghi nhận các tín hiệu cảnh báo liên quan đến `{attacker_ip}` và máy chủ mục tiêu `{victim_ip}`.",
         f"- Các mẫu chữ ký cảnh báo hàng đầu:",
     ])
 
@@ -385,7 +1037,7 @@ def report_node(state: CaseState) -> Dict[str, Any]:
         lines.append(f"  - **Tiến trình:** `{img}`")
         lines.append(f"    - **Command Line:** `{cmd}`")
         if proc.get("decoded_command"):
-            lines.append(f"    - **PowerShell Decoded:** `{proc.get('decoded_command')}`")
+            lines.append(f"    - **Decoded Command:** `{proc.get('decoded_command')}`")
 
     lines.extend([
         "",
@@ -399,11 +1051,20 @@ def report_node(state: CaseState) -> Dict[str, Any]:
     lines.extend([
         "",
         "### 3.4. Điều khiển từ xa (Command & Control) & Hành động trên mục tiêu",
-        f"- Dữ liệu luồng mạng ghi nhận các phiên kết nối C2 và các URI bất thường:",
+        f"- Dữ liệu luồng mạng ghi nhận các phiên kết nối C2 và các phát hiện bất thường:",
     ])
 
-    for uri_item in net_data.get("suspicious_uris", [])[:6]:
-        lines.append(f"  - URI: `{uri_item.get('uri')}` (Số lần: {uri_item.get('count')}, Entropy: {uri_item.get('entropy')})")
+    findings = net_data.get("critical_findings", []) + net_data.get("contextual_findings", [])
+    if findings:
+        for f_item in findings[:6]:
+            lines.append(f"  - [{f_item.get('type')}] `{f_item.get('value')}`: {f_item.get('context')} (Score: {f_item.get('score')})")
+    elif net_data.get("suspicious_uris"):
+        for uri_item in net_data.get("suspicious_uris", [])[:6]:
+            lines.append(f"  - URI: `{uri_item.get('uri')}` (Số lần: {uri_item.get('count')}, Entropy: {uri_item.get('entropy')})")
+
+    fw_blocks = net_data.get("feature_vector", {}).get("firewall_blocks_count", 0)
+    if fw_blocks > 0:
+        lines.append(f"  - **Tường lửa (pfSense Firewall):** Ghi nhận {fw_blocks} gói tin vi phạm bị chặn bởi chính sách bảo mật.")
 
     lines.extend([
         "",
@@ -415,28 +1076,67 @@ def report_node(state: CaseState) -> Dict[str, Any]:
     for ev in timeline_events:
         lines.append(f"| {ev.get('timestamp')} | {ev.get('stage')} | {ev.get('source')} | {ev.get('description')} |")
 
+    # 5. Ánh xạ Kỹ thuật MITRE ATT&CK Động qua LLM Reasoning & Tri thức STIX (0 Hardcode)
+    mitre_provider = MitreAttckProvider()
+    mitre_rows = generate_mitre_technique_mapping(
+        initial_hypothesis=state.get("initial_hypothesis") or {},
+        top_signatures=triage_data.get("top_signatures", []),
+        suspicious_processes=log_data.get("suspicious_processes", []),
+        file_events=log_data.get("file_creation_events", []),
+        critical_network=net_data.get("critical_findings", []) + net_data.get("contextual_findings", []),
+        mitre_provider=mitre_provider
+    )
+
     lines.extend([
         "",
-        "## 5. ÁNH XẠ KỸ THUẬT MITRE ATT&CK",
+        "## 5. ÁNH XẠ KỸ THUẬT MITRE ATT&CK (EVIDENCE MAPPING)",
         "| Tactic | Technique ID | Tên kỹ thuật | Bằng chứng quan sát |",
         "| :--- | :--- | :--- | :--- |",
-        "| Initial Access | T1190 | Exploit Public-Facing Application | Suricata Alert khai thác dịch vụ Web |",
-        "| Execution | T1059.001 | PowerShell Execution | Sysmon EID 1 thực thi lệnh PowerShell |",
-        "| Execution | T1059.003 | Windows Command Shell | cmd.exe sinh ra từ tiến trình web |",
-        "| Persistence | T1505.003 | Web Shell | Mã độc được tải lên thư mục web service |",
-        "| Command & Control | T1071.001 | Web Protocols (HTTP/HTTPS) | Lưu lượng kết nối tới C2 port 80/443 |",
+    ])
+    for item in mitre_rows:
+        lines.append(f"| {item.get('tactic', 'General')} | {item.get('technique_id', 'N/A')} | {item.get('technique_name', 'N/A')} | {item.get('observed_evidence', 'N/A')} |")
+
+    # 6. Lịch sử Thẩm định Re-Triage (Cognitive XAI Audit)
+    lines.extend([
         "",
-        "## 6. KHUYẾN NGHỊ NGĂN CHẶN & ỨNG PHÓ TỨC THỜI (CONTAINMENT & REMEDIATION)",
+        "## 6. LỊCH SỬ THẨM ĐỊNH TỰ ĐỘNG & QUYẾT ĐỊNH RE-TRIAGE (STATE MACHINE OODA AUDIT)",
+        "| Bước | Giả thuyết điều tra | Phán quyết (Verdict) | Hành động điều phối | Code Sanity Check | Lý do chuyên môn |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- |",
+    ])
+    re_triage_hist = state.get("re_triage_history", [])
+    if re_triage_hist:
+        for h in re_triage_hist:
+            lines.append(f"| Bước {h.get('step', 1)} | {h.get('hypothesis', 'Xác minh')} | **{h.get('verdict', 'N/A')}** | `{h.get('action', 'N/A')}` | {h.get('code_sanity_check', 'PASSED')} | {h.get('reasoning', '')} |")
+    else:
+        init_intent = state.get("initial_hypothesis", {}).get("suspected_intent", "Phân loại trực tiếp sang trục Full-IR")
+        lines.append(f"| Khởi tạo | {init_intent} | **CONFIRMED_MALICIOUS** | `ESCALATE_FULL_IR` | PASSED | Phát hiện chuỗi cảnh báo xâm nhập nguy cấp. |")
+
+    created_files = [f.get("target_filename") for f in log_data.get("file_creation_events", []) if f.get("target_filename")]
+    file_cleanup_note = f"Xóa bỏ các tệp tin mã độc đã được định danh ({', '.join(created_files[:3]) if created_files else 'mã độc, tệp tin lạ'}) và quét toàn bộ thư mục hệ thống liên quan."
+    
+    susp_procs = log_data.get("suspicious_processes", [])
+    proc_names = sorted(list(set(
+        p.get("image", "").replace("\\", "/").split("/")[-1]
+        for p in susp_procs
+        if p.get("image")
+    )))
+    if proc_names:
+        proc_remediation = f"Dừng và cách ly các tiến trình đáng ngờ được ghi nhận ({', '.join(proc_names[:5])}) và thu hồi phiên xác thực của service account liên quan."
+    else:
+        proc_remediation = "Rà soát và chấm dứt các phiên kết nối / tiến trình lạ đang chạy dưới quyền tài khoản liên quan."
+
+    lines.extend([
+        "",
+        "## 7. KHUYẾN NGHỊ NGĂN CHẶN & ỨNG PHÓ TỨC THỜI (CONTAINMENT & REMEDIATION)",
         f"1. **Cô lập máy chủ:** Ngắt kết nối mạng máy chủ `{victim_ip}` để ngăn chặn mã độc lây lan sang các vùng mạng khác.",
         f"2. **Chặn IP độc hại:** Cấu hình tường lửa chặn ngay toàn bộ lưu lượng vào/ra đối với địa chỉ IP kẻ tấn công `{attacker_ip}`.",
-        "3. **Tiêu diệt tiến trình & Khóa tài khoản:** Dừng tất cả các tiến trình cmd.exe/powershell.exe đang chạy dưới quyền service account liên quan.",
-        "4. **Kiểm tra tính toàn vẹn:** Xóa bỏ các tệp tin mã độc đã được định danh (`3791.exe`, web shell) và quét toàn bộ thư mục web root.",
+        f"3. **Tiêu diệt tiến trình & Khóa tài khoản:** {proc_remediation}",
+        f"4. **Kiểm tra tính toàn vẹn:** {file_cleanup_note}",
         "",
         "---",
         "*(Báo cáo được khởi tạo tự động bởi hệ thống LangGraph StateGraph Incident Response Orchestrator)*"
     ])
 
-    # 4. Tích hợp AI Synthesis qua DeepSeek LLM (nếu có cấu hình API Key)
     ai_audit = None
     ai_analysis = generate_ai_analysis(
         ioc=ioc,
@@ -455,7 +1155,7 @@ def report_node(state: CaseState) -> Dict[str, Any]:
             "",
             "---",
             "",
-            "## 5. ĐÁNH GIÁ CHUYÊN SÂU & ĐỀ XUẤT ỨNG PHÓ TỪ AI (DEEPSEEK LLM)",
+            "## 7. ĐÁNH GIÁ CHUYÊN SÂU & ĐỀ XUẤT ỨNG PHÓ TỪ AI (DEEPSEEK LLM)",
             "",
             ai_analysis,
             ""
@@ -469,7 +1169,6 @@ def report_node(state: CaseState) -> Dict[str, Any]:
 
     report_content = "\n".join(lines)
     
-    # Lưu báo cáo vào 2 tệp theo đúng cam kết của playbook (làm sạch tên tệp Windows)
     safe_ioc_filename = re.sub(r'[^\w\.-]', '_', ioc)
     main_report_file = os.path.join(out_dir, f"IR_REPORT_{safe_ioc_filename}.md")
     backup_report_file = os.path.join(out_dir, "BAO_CAO_IR.md")
@@ -478,6 +1177,10 @@ def report_node(state: CaseState) -> Dict[str, Any]:
         f.write(report_content)
     with open(backup_report_file, 'w', encoding='utf-8') as f:
         f.write(report_content)
+
+    debugger.record_file_access(main_report_file, "WRITE", "Lưu báo cáo Incident Response chính thức bằng Markdown", actor="report_node")
+    debugger.record_file_access(backup_report_file, "WRITE", "Lưu báo cáo Incident Response dự phòng bằng Markdown", actor="report_node")
+    debug_files = debugger.export_debug_reports(output_dir=out_dir, ioc=ioc)
 
     audit_entry = {
         "phase": "Phase 5 - Incident Reporting",
@@ -501,3 +1204,44 @@ def report_node(state: CaseState) -> Dict[str, Any]:
         "status": "COMPLETED",
         "verification_chain": chain
     }
+
+def benchmark_node(state: CaseState) -> Dict[str, Any]:
+    """
+    Mode 1: Benchmark Node tích hợp trong LangGraph StateGraph.
+    Thực thi đánh giá độc lập từng skill trên kho dữ liệu data/logs_json/
+    và cập nhật bảng điểm năng lực trực tiếp vào trạng thái vụ việc.
+    """
+    out_dir = state.get("output_dir") or "./reports"
+    os.makedirs(out_dir, exist_ok=True)
+    
+    from orchestrator.benchmark_runner import run_benchmark
+    bench_result = run_benchmark(skill="all", output_dir=out_dir)
+    
+    scorecard_path = bench_result.get("report_file") or os.path.join(out_dir, "BENCHMARK_SCORECARD.md")
+    scorecard_md = ""
+    if os.path.exists(scorecard_path):
+        with open(scorecard_path, "r", encoding="utf-8") as f:
+            scorecard_md = f.read()
+    else:
+        scorecard_md = "# BÁO CÁO BENCHMARK\nKhông tìm thấy file scorecard."
+
+    audit_entry = {
+        "phase": "Mode 1 - Skill Benchmark Evaluation",
+        "tool": "benchmark_runner.py",
+        "timestamp": str(datetime.now(timezone.utc)),
+        "scorecard_path": scorecard_path,
+        "total_elapsed_seconds": bench_result.get("total_elapsed_seconds", 0),
+        "status": "BENCHMARK_COMPLETED"
+    }
+
+    return {
+        "ioc": state.get("ioc") or "BENCHMARK_ALL",
+        "attacker_ip": "Benchmark-N/A",
+        "victim_ip": "Benchmark-N/A",
+        "target_timestamp": str(datetime.now(timezone.utc)),
+        "final_report_path": scorecard_path,
+        "final_report_md": scorecard_md,
+        "status": "BENCHMARK_COMPLETED",
+        "verification_chain": [audit_entry]
+    }
+

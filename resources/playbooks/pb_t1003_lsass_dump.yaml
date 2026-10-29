@@ -1,0 +1,33 @@
+playbook_id: PB-MITRE-T1003.001
+name: 'Playbook Điều tra OS Credential Dumping: LSASS Memory (T1003.001)'
+mitre_attack:
+  tactic: TA0006 - Credential Access
+  technique: T1003.001
+trigger_conditions:
+  technique_id: T1003.001
+  keywords:
+  - T1003.001
+  - 'os credential dumping: lsass memory'
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện mimikatz, procdump hoặc taskmgr dump bộ nhớ tiến trình lsass.exe
+  d3fend_countermeasure: D3-PMA (Process Memory Analysis)
+  query_slot:
+    entity_type: process
+    target_field: command_line
+    time_window_before_mins: 10
+  evaluation_criteria:
+    critical_indicators:
+    - mimikatz
+    - procdump
+    - comsvcs.dll
+    - MiniDump
+    - lsass.dmp
+    - sekurlsa
+    - privilege::debug
+    benign_indicators:
+    - MsMpEng.exe
+    - svchost.exe
+    - taskmgr.exe

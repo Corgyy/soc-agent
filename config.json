@@ -1,18 +1,46 @@
 {
+  "severity_threshold": 7,
   "suspicious_keywords": [
     "powershell", "cmd.exe", "certutil", "rundll32", "regsvr32", "wscript", 
     "schtasks", "wmic", "bitsadmin", "net.exe", "whoami", "tasklist", "vssadmin"
   ],
+  "whitelist": {
+    "domains": [
+      "microsoft.com", "google.com", "windows.com", "localhost",
+      "wpad", "local", "internal"
+    ]
+  },
+  "threat_intel": {
+    "abuseipdb_malicious_threshold": 25,
+    "virustotal_min_engines": 1
+  },
+  "correlation_weights": {
+    "process_network_match": 5000,
+    "command_dropper_match": 3000,
+    "decoded_payload_match": 8000
+  },
   "default_paths": {
     "alerts": "./data/alerts_trigger_botsv1.json",
     "sysmon": "./data/sysmon_logs_botsv1.json",
     "network": "./data/network_streams_botsv1.json",
     "reports_dir": "./reports"
   },
+  "benchmark_paths": {
+    "alerts": "./data/logs_json/suricata_alerts_standard.json",
+    "sysmon": "./data/logs_json/mordor_sysmon_standard.json",
+    "network": "./data/logs_json/zeek_flows_standard.json",
+    "firewall": "./data/logs_json/pfsense_standard.json",
+    "auth": "./data/logs_json/linux_auth_standard.json",
+    "reports_dir": "./reports"
+  },
   "wazuh_config": {
-    "enabled": false,
-    "api_url": "https://wazuh.manager:55000",
-    "indexer_url": "https://wazuh.indexer:9200",
+    "enabled": true,
+    "api_url": "https://localhost:55000",
+    "api_user": "wazuh-wui",
+    "api_password": "MyS3cr37P450r.*-",
+    "indexer_url": "https://localhost:9200",
+    "indexer_user": "admin",
+    "indexer_password": "SecretPassword",
     "verify_ssl": false
   }
 }

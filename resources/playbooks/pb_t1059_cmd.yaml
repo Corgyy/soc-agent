@@ -1,0 +1,20 @@
+playbook_id: PB-MITRE-T1059.003
+name: Playbook Điều tra Windows Command Shell (T1059.003)
+mitre_attack:
+  tactic: TA0002 - Execution
+  technique: T1059.003
+trigger_conditions:
+  technique_id: T1059.003
+  keywords:
+  - T1059.003
+  - windows command shell
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Xác định tiến trình cha và dòng lệnh thực thi của cmd.exe
+  d3fend_countermeasure: D3-PLA (Process Lineage Analysis)
+  query_slot:
+    entity_type: process
+    target_field: parent_image
+    time_window_before_mins: 5

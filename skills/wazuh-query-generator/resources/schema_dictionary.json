@@ -1,0 +1,30 @@
+{
+  "process": {
+    "image": "data.win.eventdata.image",
+    "command_line": "data.win.eventdata.commandLine",
+    "parent_image": "data.win.eventdata.parentImage",
+    "parent_pid": "data.win.eventdata.parentProcessId",
+    "process_id": "data.win.eventdata.processId",
+    "user": "data.win.eventdata.user",
+    "hash": "data.win.eventdata.hashes"
+  },
+  "network": {
+    "src_ip": "data.srcip",
+    "dest_ip": "data.win.eventdata.destinationIp",
+    "dest_port": "data.win.eventdata.destinationPort",
+    "src_port": "data.srcport",
+    "protocol": "data.proto",
+    "action": "data.action"
+  },
+  "file": {
+    "target_filename": "data.win.eventdata.targetFilename",
+    "hash": "data.win.eventdata.hashes",
+    "image": "data.win.eventdata.image"
+  },
+  "auth": {
+    "target_user": "data.win.eventdata.targetUserName",
+    "src_ip": "data.win.eventdata.ipAddress",
+    "logon_type": "data.win.eventdata.logonType",
+    "dstuser": "data.dstuser"
+  }
+}

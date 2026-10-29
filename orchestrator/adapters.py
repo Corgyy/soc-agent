@@ -83,10 +83,12 @@ def run_log_collector(
     os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
     script_path = os.path.normpath("./skills/log-collector/collect_logs.py")
     
+    ts_str = str(target_timestamp) if target_timestamp else "None"
+    dest_ip_str = str(dest_ip) if dest_ip else "all"
     cmd = [
         PYTHON_EXE, script_path,
-        "--dest-ip", dest_ip,
-        "--target-timestamp", target_timestamp,
+        "--dest-ip", dest_ip_str,
+        "--target-timestamp", ts_str,
         "--window", str(window_minutes),
         "--input-file", sysmon_file,
         "--output-file", output_file
@@ -113,10 +115,11 @@ def run_network_analyzer(
     os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
     script_path = os.path.normpath("./skills/network-analyzer/analyze_network.py")
     
+    ts_str = str(target_timestamp) if target_timestamp else "None"
     cmd = [
         PYTHON_EXE, script_path,
         "--src-ip", src_ip,
-        "--target-timestamp", target_timestamp,
+        "--target-timestamp", ts_str,
         "--window", str(window_minutes),
         "--input-file", network_file,
         "--output-file", output_file
@@ -178,31 +181,48 @@ def run_pivot_recon(
         return {"error": f"Không thể đọc manifest: {str(e)}"}
 
     commands = manifest_data.get("commands", [])
+    iocs = manifest_data.get("iocs", [])
     executed_commands = []
     
-    for raw_cmd in commands:
-        # Chuẩn hóa lệnh để chạy đúng Python trong .venv
-        # raw_cmd có dạng: python3 ./skills/recon-analyzer/analyze_recon.py --ioc <val> --output <path>
-        parts = raw_cmd.strip().split()
-        if not parts:
-            continue
-        
-        # Thay thế python3 bằng PYTHON_EXE
-        if parts[0] in ["python3", "python"]:
-            parts[0] = PYTHON_EXE
-        else:
-            parts.insert(0, PYTHON_EXE)
-            
-        # Chuẩn hóa đường dẫn nếu còn sót tham chiếu .pi cũ
-        parts = [p.replace("./.pi/skills/", "./skills/").replace(".pi/skills/", "skills/") for p in parts]
-            
-        code, out, err = _run_subprocess(parts)
-        executed_commands.append({"cmd": " ".join(parts), "exit_code": code})
+    # 1. Thực thi Pivot Recon trực tiếp từ iocs có cấu trúc (0 hardcode shell strings)
+    if iocs:
+        for ioc_item in iocs[:12]:
+            val = ioc_item.get("value")
+            itype = ioc_item.get("type", "ip")
+            if not val:
+                continue
+            clean_val = str(val).replace(":", "_").replace("/", "_").replace("\\", "_")
+            out_target = os.path.join(output_dir, f"recon_pivot_{itype}_{clean_val}.json")
+            script_path = os.path.join("skills", "recon-analyzer", "analyze_recon.py")
+            cmd_parts = [PYTHON_EXE, script_path, "--ioc", str(val), "--output", out_target]
+            code, out, err = _run_subprocess(cmd_parts)
+            executed_commands.append({"cmd": " ".join(cmd_parts), "exit_code": code})
+    elif commands:
+        for raw_cmd in commands:
+            parts = raw_cmd.strip().split()
+            if not parts:
+                continue
+            if parts[0] in ["python3", "python"]:
+                parts[0] = PYTHON_EXE
+            else:
+                parts.insert(0, PYTHON_EXE)
+            parts = [p.replace("./.pi/skills/", "./skills/").replace(".pi/skills/", "skills/") for p in parts]
+            code, out, err = _run_subprocess(parts)
+            executed_commands.append({"cmd": " ".join(parts), "exit_code": code})
 
     # Tổng hợp tất cả các file recon_pivot_*.json trong reports/
     pivot_files = glob.glob(os.path.join(output_dir, "recon_pivot_*.json"))
     aggregated_results = []
     malicious_iocs = []
+    
+    # Đọc ngưỡng thống nhất từ config.json (Tránh split-brain policy)
+    abuse_thresh = 25
+    if os.path.exists("config.json"):
+        try:
+            with open("config.json", "r", encoding="utf-8") as cf:
+                abuse_thresh = json.load(cf).get("threat_intel", {}).get("abuseipdb_malicious_threshold", 25)
+        except Exception:
+            pass
 
     for pf in pivot_files:
         try:
@@ -216,7 +236,7 @@ def run_pivot_recon(
                 abuse_score = sources.get("abuseipdb", {}).get("abuse_score", 0)
                 tf_mal = sources.get("threatfox", {}).get("malicious_count", 0)
                 
-                if (vt_mal > 0) or (abuse_score > 20) or (tf_mal > 0):
+                if (vt_mal > 0) or (abuse_score > abuse_thresh) or (tf_mal > 0):
                     malicious_iocs.append({
                         "ioc": data.get("ioc"),
                         "type": data.get("type"),

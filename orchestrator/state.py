@@ -1,19 +1,46 @@
 import operator
-from typing import TypedDict, List, Dict, Any, Optional, Annotated
+from typing_extensions import TypedDict
+from typing import List, Dict, Any, Optional, Annotated, Literal
+
+# Định nghĩa các chế độ chạy được hỗ trợ (tự động render dropdown menu trên LangGraph Studio)
+InvestigateMode = Literal["benchmark", "botsv1_offline", "wazuh_live"]
+DatasetMode = Literal["standard", "lab_isolated"]
+InvestigationTier = Literal["fast_path", "single_domain", "full_ir"]
+ReTriageVerdict = Literal["BENIGN", "INCONCLUSIVE", "CONFIRMED_MALICIOUS"]
+ReTriageAction = Literal["CLOSE_FALSE_POSITIVE", "CONTINUE_NEXT_STEP", "ESCALATE_FULL_IR"]
 
 class CaseState(TypedDict):
     """
     CaseState: Quản lý trạng thái vụ việc (LangGraph State) cho toàn bộ quy trình điều tra.
-    Tuân thủ Mục 1.4.4 trong tài liệu Báo cáo tiến độ:
+    Hỗ trợ State Machine Re-Triage Loop, Adaptive Tiering và MITRE Playbook.
     Lưu vết toàn bộ Alert, Entities, Threat Intel, Host/Network Evidence, Timeline,
     và Verification Chain (chuỗi kiểm chứng Alert -> Query -> Tool -> Evidence -> Finding).
     """
-    # 1. Đầu vào kích hoạt
-    ioc: str                                            # Chỉ số xâm nhập mục tiêu (ví dụ 40.80.148.42)
-    alert_file: Optional[str]                           # Đường dẫn log Suricata alerts (mặc định ./data/alerts_trigger_botsv1.json)
-    sysmon_file: Optional[str]                          # Đường dẫn log Sysmon (mặc định ./data/sysmon_logs_botsv1.json)
-    network_file: Optional[str]                         # Đường dẫn log Network streams (mặc định ./data/network_streams_botsv1.json)
+    # 1. Đầu vào kích hoạt (Hỗ trợ Dropdown UI trên LangGraph Studio)
+    ioc: str                                            # Chỉ số xâm nhập mục tiêu (ví dụ 40.80.148.42 hoặc BENCHMARK_ALL)
+    mode: Optional[InvestigateMode]                     # Chế độ chạy: botsv1_offline (mặc định), wazuh_live, hoặc benchmark
+    dataset_mode: Optional[DatasetMode]                 # Chế độ dataset: standard hoặc lab_isolated
+    alert_file: Optional[str]                           # Đường dẫn log Suricata alerts
+    sysmon_file: Optional[str]                          # Đường dẫn log Sysmon
+    network_file: Optional[str]                         # Đường dẫn log Network streams
     output_dir: Optional[str]                           # Thư mục lưu kết quả (mặc định ./reports)
+
+    # BỔ SUNG: State Machine Re-Triage Loop & Cognitive Observability
+    current_step_index: Optional[int]                   # Vị trí bước trong investigation_chain của Playbook
+    investigation_budget: Optional[int]                 # Ngân sách bước tối đa (chống infinite loop, mặc định 4)
+    initial_hypothesis: Optional[Dict[str, Any]]        # Giả thuyết điều tra ban đầu từ LLM (Touchpoint 1)
+    re_triage_verdict: Optional[ReTriageVerdict]        # Phán quyết: BENIGN, INCONCLUSIVE, CONFIRMED_MALICIOUS
+    re_triage_action: Optional[ReTriageAction]          # Hành động: CLOSE_FALSE_POSITIVE, CONTINUE_NEXT_STEP, ESCALATE_FULL_IR
+    re_triage_reasoning: Optional[str]                  # Diễn giải lý luận của LLM (CoT)
+    re_triage_history: Annotated[List[Dict[str, Any]], operator.add] # Lịch sử thẩm định qua từng bước
+
+    # Phân tầng thích ứng & MITRE Context
+    investigation_tier: Optional[InvestigationTier]     # fast_path, single_domain, hoặc full_ir
+    target_domains: Optional[List[str]]                 # ["host"], ["network"], hoặc ["host", "network"]
+    mitre_context: Optional[Dict[str, Any]]             # Tactic, Technique ID, Playbook metadata
+    pivot_count: Optional[int]                          # Đếm số lần lặp pivot (chặn loop vô hạn, max=1)
+    needs_pivot: Optional[bool]                         # Cờ báo hiệu phát hiện IOC mới cần truy vấn tiếp
+    queries_history: Annotated[List[Dict[str, Any]], operator.add] # Lịch sử query OpenSearch đã chạy (Case-First)
 
     # 2. Dữ liệu ngữ cảnh Triage (Phase 0)
     attacker_ip: Optional[str]                # IP kẻ tấn công

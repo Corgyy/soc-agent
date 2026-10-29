@@ -1,0 +1,21 @@
+playbook_id: PB-MITRE-T1071.001
+name: Playbook Điều tra Web Protocols (HTTP/HTTPS C2) (T1071.001)
+mitre_attack:
+  tactic: TA0011 - Command and Control
+  technique: T1071.001
+trigger_conditions:
+  technique_id: T1071.001
+  keywords:
+  - T1071.001
+  - web protocols (http/https c2)
+recommended_tier: dynamic_re_triage
+target_domain: network
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện lưu lượng beaconing hoặc kết nối định kỳ ra địa chỉ IP/domain
+    C2 ngoại biên
+  d3fend_countermeasure: D3-NTA (Network Beaconing Analysis)
+  query_slot:
+    entity_type: network
+    target_field: dest_ip
+    time_window_before_mins: 30

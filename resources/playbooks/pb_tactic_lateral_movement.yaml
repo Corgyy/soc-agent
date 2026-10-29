@@ -1,0 +1,19 @@
+playbook_id: PB-TACTIC-TA0008
+name: Playbook Tiêu chuẩn Chiến thuật Lateral Movement (TA0008)
+mitre_attack:
+  tactic: TA0008 - Lateral Movement
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Lateral Movement
+  - TA0008
+recommended_tier: dynamic_re_triage
+target_domain: all
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Lateral Movement trên hệ thống
+  d3fend_countermeasure: D3-NTA (Network Protocol Analysis)
+  query_slot:
+    entity_type: network
+    target_field: dest_ip
+    time_window_before_mins: 10
