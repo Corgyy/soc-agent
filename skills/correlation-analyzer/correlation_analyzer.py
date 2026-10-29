@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import ipaddress
 import argparse
 import math
@@ -26,6 +27,23 @@ class CorrelationEngine:
         # Frequency baseline trackers
         self.domain_frequency = Counter()
         self.total_domain_extractions = 0
+        
+        # Correlation weights (Đọc từ config.json, 0 Hardcode magic numbers)
+        self.weights = {
+            "process_network_match": 5000,
+            "command_dropper_match": 3000,
+            "decoded_payload_match": 8000
+        }
+        self.reports_dir = "./reports"
+        if os.path.exists("config.json"):
+            try:
+                with open("config.json", "r", encoding="utf-8") as cf:
+                    cfg = json.load(cf)
+                    self.reports_dir = cfg.get("default_paths", {}).get("reports_dir", "./reports")
+                    cfg_w = cfg.get("correlation_weights", {})
+                    self.weights.update(cfg_w)
+            except Exception:
+                pass
 
     def parse_time(self, ts_str):
         if not ts_str: return None
@@ -34,7 +52,6 @@ class CorrelationEngine:
             return datetime.fromisoformat(ts_str).astimezone(timezone.utc)
         except Exception:
             try:
-                # Fallback for Splunk-style or other formats
                 return datetime.strptime(ts_str[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
             except: return None
 
@@ -82,17 +99,12 @@ class CorrelationEngine:
         domains = re.findall(self.domain_pattern, text)
         for dom in domains:
             dom_low = dom.lower()
-            # Strict filtering: must not be a known noise domain or file fragment
             if any(dom_low.endswith(ext) for ext in self.noise_exts): continue
-            
-            # Avoid matching parts of Windows paths
             if "\\" in text and dom in text.split("\\"): continue
             
             if not re.match(self.ip_pattern, dom):
-                # Always exclude localhost as a generic baseline
                 if dom_low != "localhost":
                     found["domain"].append(dom)
-                    # Track frequency for algorithmic baseline filtering
                     self.domain_frequency[dom_low] += 1
                     self.total_domain_extractions += 1
         
@@ -119,7 +131,7 @@ class CorrelationEngine:
             for h_type, h_val in hashes.items():
                 self.add_ioc("hash", h_val, 200, f"Executed via {img_name}", f"host_log_{h_type}")
             
-            # Extract IPs and domains for baseline profiling
+            # Extract IPs, domains and files for baseline profiling
             current_extractions = []
             for text_source, src_tag in [(cmd, "host_cmd"), (decoded, "host_decoded")]:
                 if not text_source: continue
@@ -153,6 +165,8 @@ class CorrelationEngine:
                     if dom.lower() in environmental_noise: continue # Algorithmic whitelist
                     ent = self.calculate_entropy(dom)
                     self.add_ioc("domain", dom, 150 + (ent * 40), f"Found in {src_tag} of {img_name} (Entropy: {ent})", f"{src_tag}_regex")
+                for f in dynamic.get("file", []):
+                    self.add_ioc("domain", f, 100, f"Found in {src_tag} of {img_name}", f"{src_tag}_regex")
 
         # 2. Store Network Connections (EventID 3)
         self.host_net_conns = host_data.get("network_connections", [])
@@ -170,6 +184,14 @@ class CorrelationEngine:
             fname = os.path.basename(fce.get("target_filename", ""))
             if fname:
                 self.add_ioc("domain", fname, 50, f"File created by {os.path.basename(fce.get('image',''))}", "host_event_id_11")
+
+        # 4. Store Authentication Anomalies (Linux SSH Brute Force / Credential Stuffing)
+        for auth in host_data.get("auth_anomalies", []):
+            src_ip = auth.get("srcip")
+            if src_ip and self.is_public_ip(src_ip):
+                score = auth.get("score", 150)
+                u_cnt = auth.get("unique_users_count", 0)
+                self.add_ioc("ip", src_ip, score, f"Authentication anomaly: {u_cnt} distinct usernames targeted", "auth_anomaly")
 
     def process_network_data(self, net_data):
         if not net_data: return
@@ -209,25 +231,24 @@ class CorrelationEngine:
                 # Exclude broadcast/multicast from critical boost
                 if dest_ip.endswith(".255") or dest_ip.startswith("224."): continue
 
-                if dest_ip in self.pools["ip"]:
+                if dest_ip.lower() in self.pools["ip"]:
                     data = self.pools["ip"][dest_ip.lower()]
-                    data["score"] += 5000
+                    data["score"] += self.weights.get("process_network_match", 5000)
                     data["correlation_confirmed"] = True
                     data["contexts"].add(f"MATCH: {proc_name} -> {dest_ip}:{dest_port} (Anomalous Flow)")
 
-        # 2. Command-File Creation Linkage (Simplified implementation)
-        # This identifies droppers by matching strings in command lines with files created shortly after.
+        # 2. Command-File Creation Linkage (Droppers)
         created_files = {os.path.basename(f.get("target_filename", "")).lower() for f in self.host_file_creations}
         for val_low, data in self.pools["domain"].items():
             if val_low in created_files and "host_cmd_regex" in data["sources"]:
-                data["score"] += 3000
+                data["score"] += self.weights.get("command_dropper_match", 3000)
                 data["correlation_confirmed"] = True
                 data["contexts"].add(f"MATCH: Command-referenced file '{val_low}' was created on disk")
 
         # 3. Decoded Payload Match
         for val_low, data in self.pools["ip"].items():
             if "host_decoded_regex" in data["sources"] and ("net_anomaly" in data["sources"] or "host_event_id_3" in data["sources"]):
-                data["score"] += 8000
+                data["score"] += self.weights.get("decoded_payload_match", 8000)
                 data["correlation_confirmed"] = True
                 data["contexts"].add("MATCH: IOC in Decoded Payload + Network Activity")
 
@@ -237,7 +258,6 @@ class CorrelationEngine:
         MAX_RECON_PER_TYPE = 4
         MAX_TOTAL_RECON = 12
         
-        # Categorized targets for smart selection
         categorized_targets = {"ip": [], "hash": [], "domain": []}
 
         for itype in ["ip", "hash", "domain"]:
@@ -245,7 +265,6 @@ class CorrelationEngine:
                 data = self.pools[itype][val_low]
                 unique_contexts = []
                 seen_base_ctx = set()
-                # Prioritize MATCH: contexts
                 sorted_raw_contexts = sorted(list(data["contexts"]), key=lambda x: not x.startswith("MATCH:"))
                 for ctx in sorted_raw_contexts:
                     base = ctx.split(' (')[0].split(' linked to')[0].split(' Found in')[0]
@@ -258,7 +277,6 @@ class CorrelationEngine:
             
             # Step 1: Dynamic Thresholding for Manifest
             for item in sorted_items:
-                # Include ONLY if confirmed OR score is significantly high (e.g., >= 150)
                 if not (item["correlation_confirmed"] or item["score"] >= 150):
                     continue
                     
@@ -275,7 +293,6 @@ class CorrelationEngine:
                 if len(categorized_targets[itype]) < MAX_RECON_PER_TYPE:
                     val = item["orig"]
                     if itype == "ip":
-                        # Never recon internal/private IPs
                         if not self.is_public_ip(val) or val.endswith(".255"):
                             continue
                     categorized_targets[itype].append({
@@ -286,19 +303,19 @@ class CorrelationEngine:
 
         # Step 3: Final Command Compilation (Priority first)
         all_targets = []
-        # First add all confirmed targets
         for itype in categorized_targets:
             confirmed = [t for t in categorized_targets[itype] if t["confirmed"]]
             all_targets.extend(confirmed)
             categorized_targets[itype] = [t for t in categorized_targets[itype] if not t["confirmed"]]
         
-        # Then fill remaining budget with top scored non-confirmed targets
         for itype in categorized_targets:
             all_targets.extend(categorized_targets[itype])
         
-        # Build commands up to MAX_TOTAL_RECON
+        script_path = os.path.join("skills", "recon-analyzer", "analyze_recon.py")
         for target in all_targets[:MAX_TOTAL_RECON]:
-            cmd = f"python3 ./skills/recon-analyzer/analyze_recon.py --ioc {target['value']} --output ./reports/recon_pivot_{target['type']}_{target['value'].replace(':','_').replace('/','_')}.json"
+            val_clean = str(target['value']).replace(':', '_').replace('/', '_')
+            out_file = os.path.join(self.reports_dir, f"recon_pivot_{target['type']}_{val_clean}.json")
+            cmd = f'"{sys.executable}" "{script_path}" --ioc {target["value"]} --output "{out_file}"'
             recon_commands.append(cmd)
         
         return {
@@ -314,11 +331,19 @@ class CorrelationEngine:
         }
 
 def main():
+    default_reports = "./reports"
+    if os.path.exists("config.json"):
+        try:
+            with open("config.json", "r", encoding="utf-8") as f:
+                default_reports = json.load(f).get("default_paths", {}).get("reports_dir", "./reports")
+        except Exception:
+            pass
+            
     parser = argparse.ArgumentParser(description="Correlate Host and Network Evidence (Algorithmic)")
     parser.add_argument("--log-file", required=True)
     parser.add_argument("--net-file", required=True)
     parser.add_argument("--triage-file", required=True)
-    parser.add_argument("--output", default="./reports/pivot_manifest.json")
+    parser.add_argument("--output", default=os.path.join(default_reports, "pivot_manifest.json"))
     args = parser.parse_args()
 
     victim_ip, attacker_ip = None, None

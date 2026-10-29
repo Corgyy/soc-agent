@@ -1,0 +1,20 @@
+playbook_id: PB-MITRE-T1136.001
+name: Playbook Điều tra Create Local Account (T1136.001)
+mitre_attack:
+  tactic: TA0003 - Persistence
+  technique: T1136.001
+trigger_conditions:
+  technique_id: T1136.001
+  keywords:
+  - T1136.001
+  - create local account
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện lệnh net user /add hoặc sự kiện EventID 4720
+  d3fend_countermeasure: D3-UAA (User Account Analysis)
+  query_slot:
+    entity_type: auth
+    target_field: target_user
+    time_window_before_mins: 10

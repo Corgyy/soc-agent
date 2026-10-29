@@ -1,7 +1,8 @@
 {
   "dependencies": ["."],
   "graphs": {
-    "investigation_orchestrator": "./orchestrator/graph.py:graph"
+    "investigation_orchestrator": "./orchestrator/graph.py:graph",
+    "benchmark_runner": "./orchestrator/graph.py:benchmark_graph"
   },
   "http": {
     "cors": {

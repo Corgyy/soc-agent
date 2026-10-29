@@ -35,7 +35,12 @@ def parse_splunk_time(time_str):
         if dt.tzinfo: return dt.astimezone(timezone.utc).replace(tzinfo=None)
         return dt.replace(tzinfo=None)
     except Exception:
-        return datetime.strptime(t_str[:19], "%Y-%m-%dT%H:%M:%S")
+        for fmt in ["%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S"]:
+            try:
+                return datetime.strptime(t_str[:26] if '.' in t_str else t_str[:19], fmt)
+            except ValueError:
+                continue
+        return None
 
 def get_filtered_lines(file_path, ioc):
     try:
@@ -48,6 +53,42 @@ def get_filtered_lines(file_path, ioc):
         for line in proc.stdout: yield line
         proc.wait()
     except Exception: pass
+
+def get_records(file_path, ioc):
+    """
+    Hỗ trợ Hybrid Ingestion: Standard JSON Array (<50MB) và NDJSON / Tệp lớn (>50MB).
+    Duy trì 100% tính tương thích ngược với BOTSv1 và Wazuh Standard JSON.
+    """
+    if not os.path.exists(file_path):
+        return
+
+    first_char = ""
+    file_size_mb = os.path.getsize(file_path) / (1024 * 1024)
+    with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+        for line in f:
+            s = line.strip()
+            if s:
+                first_char = s[0]
+                break
+
+    # Nếu là Standard JSON Array (< 50MB)
+    if first_char == '[' and file_size_mb < 50:
+        try:
+            with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+                docs = json.load(f)
+                if isinstance(docs, list):
+                    for doc in docs:
+                        yield doc
+                    return
+        except Exception:
+            pass
+
+    # NDJSON hoặc File lớn (> 50MB): Dùng findstr/grep streaming
+    for line in get_filtered_lines(file_path, ioc):
+        try:
+            yield json.loads(line)
+        except Exception:
+            continue
 
 def get_iqr_threshold(data):
     """Tính ngưỡng Outlier dựa trên Interquartile Range (IQR)."""
@@ -89,9 +130,12 @@ PORT_MAP = {
 
 def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_streams_botsv1.json", window_minutes=5):
     if not os.path.exists(input_file): return {"error": f"File {input_file} not found"}
+    
     target_time = parse_splunk_time(target_timestamp_str)
-    start_window = target_time - timedelta(minutes=window_minutes)
-    end_window = target_time + timedelta(minutes=window_minutes)
+    time_filtering = target_time is not None
+    if time_filtering:
+        start_window = target_time - timedelta(minutes=window_minutes)
+        end_window = target_time + timedelta(minutes=window_minutes)
     
     # Pools for analysis
     all_flows = []
@@ -101,11 +145,11 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
     port_stats = Counter()
     proto_data = {} # {proto: [bytes_out_list]}
     ip_history = {} # {dest_ip: {"times": [], "statuses": [], "bytes_out": []}}
+    firewall_blocks_count = 0
     
     # First Pass: Collection
-    for line in get_filtered_lines(input_file, src_ip):
+    for record in get_records(input_file, src_ip):
         try:
-            record = json.loads(line)
             data = record.get('result', record)
             raw = data.get('_raw')
             if raw and isinstance(raw, str) and raw.strip().startswith('{'):
@@ -114,16 +158,29 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
                     data.update(raw_data)
                 except Exception: pass
             
-            if data.get('src_ip') != src_ip and data.get('dest_ip') != src_ip: continue
+            wazuh_data = data.get('data', {}) if isinstance(data.get('data'), dict) else {}
             
-            ts_str = data.get('timestamp') or data.get('_time')
-            if not ts_str: continue
-            current_time = parse_splunk_time(ts_str)
-            if not (start_window <= current_time <= end_window): continue
+            s_ip = data.get('src_ip') or data.get('srcip') or wazuh_data.get('srcip') or wazuh_data.get('src_ip')
+            d_ip = data.get('dest_ip') or data.get('dstip') or data.get('dst_ip') or wazuh_data.get('dstip') or wazuh_data.get('dest_ip') or wazuh_data.get('dst_ip')
             
-            dest_ip = data.get('dest_ip')
-            proto = data.get('app', data.get('protocol', 'unknown'))
-            b_out = int(data.get('bytes_out', 0))
+            if s_ip != src_ip and d_ip != src_ip: continue
+            
+            ts_str = data.get('timestamp') or data.get('_time') or data.get('@timestamp') or wazuh_data.get('timestamp')
+            current_time = parse_splunk_time(ts_str) if ts_str else None
+            
+            if time_filtering:
+                if not current_time or not (start_window <= current_time <= end_window):
+                    continue
+            
+            dest_ip = d_ip if s_ip == src_ip else (s_ip if d_ip == src_ip else (d_ip or s_ip))
+            proto = data.get('app') or data.get('protocol') or wazuh_data.get('service') or wazuh_data.get('protocol') or 'unknown'
+            b_out = int(data.get('bytes_out') or wazuh_data.get('bytes_out') or wazuh_data.get('orig_bytes') or 0)
+            
+            dest_port = data.get('dest_port') or data.get('dstport') or wazuh_data.get('dstport') or wazuh_data.get('dest_port')
+            
+            action = str(wazuh_data.get('action') or data.get('action') or '').lower()
+            if action in ['block', 'drop', 'deny', 'reject']:
+                firewall_blocks_count += 1
             
             # Nested HTTP object support
             http_info = data.get('http', {})
@@ -131,24 +188,27 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
                 try: http_info = json.loads(http_info)
                 except: http_info = {}
 
+            w_http = wazuh_data.get('http', {}) if isinstance(wazuh_data.get('http'), dict) else {}
+
             def get_single(val):
                 if isinstance(val, list) and len(val) > 0: return str(val[0])
                 return str(val) if val is not None else None
 
-            status = get_single(data.get('status') or data.get('http_status') or http_info.get('status'))
-            uri = get_single(data.get('uri') or data.get('url') or http_info.get('url') or http_info.get('uri'))
-            query = get_single(data.get('query') or data.get('dns_query'))
+            status = get_single(data.get('status') or data.get('http_status') or http_info.get('status') or wazuh_data.get('status') or w_http.get('status'))
+            uri = get_single(data.get('uri') or data.get('url') or http_info.get('url') or http_info.get('uri') or wazuh_data.get('uri') or wazuh_data.get('url'))
+            query = get_single(data.get('query') or data.get('dns_query') or wazuh_data.get('query'))
             
             flow_item = {
-                "time": ts_str, "dt": current_time, "dest": dest_ip, "port": data.get('dest_port'),
+                "time": ts_str, "dt": current_time, "dest": dest_ip, "port": dest_port,
                 "app": proto, "bytes_out": b_out, "status": status, "uri": uri, "query": query
             }
             
             all_flows.append(flow_item)
-            if dest_ip not in ip_history: ip_history[dest_ip] = {"times": [], "statuses": [], "bytes_out": []}
-            ip_history[dest_ip]["times"].append(current_time)
-            ip_history[dest_ip]["bytes_out"].append(b_out)
-            if status: ip_history[dest_ip]["statuses"].append(status)
+            if dest_ip:
+                if dest_ip not in ip_history: ip_history[dest_ip] = {"times": [], "statuses": [], "bytes_out": []}
+                if current_time: ip_history[dest_ip]["times"].append(current_time)
+                ip_history[dest_ip]["bytes_out"].append(b_out)
+                if status: ip_history[dest_ip]["statuses"].append(status)
             
             if proto not in proto_data: proto_data[proto] = []
             proto_data[proto].append(b_out)
@@ -221,7 +281,7 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
             })
 
         # Idea 4: Rare Port (Frequency based)
-        port_prob = port_stats[str(f["port"])] / total_flows
+        port_prob = port_stats[str(f["port"])] / total_flows if total_flows > 0 else 1.0
         if port_prob < 0.01: # Xuất hiện ít hơn 1%
             p_name = PORT_MAP.get(str(f["port"]), "Unknown")
             score = 50 + (1.0 / (port_prob + 0.001))
@@ -311,19 +371,37 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
             "total_volume_mb": round(sum(f["bytes_out"] for f in all_flows) / (1024*1024), 4),
             "critical_artifact_count": len(critical_artifacts),
             "contextual_artifact_count": len(contextual_artifacts),
-            "max_suspicion_score": sorted_artifacts[0]["score"] if sorted_artifacts else 0
+            "max_suspicion_score": sorted_artifacts[0]["score"] if sorted_artifacts else 0,
+            "firewall_blocks_count": firewall_blocks_count
         },
         "critical_findings": critical_artifacts,
         "contextual_findings": contextual_artifacts,
         "distinct_dest_ips": list(set(f["dest"] for f in all_flows if f["dest"]))
     }
 
+def load_config():
+    config_path = "config.json"
+    defaults = {"network": "./data/network_streams_botsv1.json", "output": "./reports/network_analyzer_result.json"}
+    if os.path.exists(config_path):
+        try:
+            with open(config_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+                paths = cfg.get("default_paths", {})
+                return {
+                    "network": paths.get("network", defaults["network"]),
+                    "output": os.path.join(paths.get("reports_dir", "./reports"), "network_analyzer_result.json")
+                }
+        except Exception:
+            pass
+    return defaults
+
 if __name__ == "__main__":
+    cfg = load_config()
     parser = argparse.ArgumentParser(description="100% Statistical Network Anomaly Analyzer")
     parser.add_argument("--src-ip", required=True)
-    parser.add_argument("--target-timestamp", required=True)
-    parser.add_argument("--input-file", default="./data/network_streams_botsv1.json")
-    parser.add_argument("--output-file", default="./reports/network_analyzer_result.json")
+    parser.add_argument("--target-timestamp", default="None")
+    parser.add_argument("--input-file", default=cfg["network"])
+    parser.add_argument("--output-file", default=cfg["output"])
     parser.add_argument("--window", type=int, default=5)
     
     args = parser.parse_args()

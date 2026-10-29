@@ -1,0 +1,21 @@
+playbook_id: PB-MITRE-T1027
+name: Playbook Điều tra Obfuscated Files or Information (T1027)
+mitre_attack:
+  tactic: TA0005 - Defense Evasion
+  technique: T1027
+trigger_conditions:
+  technique_id: T1027
+  keywords:
+  - T1027
+  - obfuscated files or information
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện dòng lệnh chứa chuỗi base64 hoặc ký tự đặc biệt lẩn trốn (^,
+    %, -enc)
+  d3fend_countermeasure: D3-PLA (Process Lineage Analysis)
+  query_slot:
+    entity_type: process
+    target_field: command_line
+    time_window_before_mins: 10

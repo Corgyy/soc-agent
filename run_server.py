@@ -3,6 +3,12 @@ import os
 import signal
 import subprocess
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except Exception:
+    pass
+
 def main():
     """
     Wrapper khởi động máy chủ LangGraph Studio Server trong Docker.
@@ -13,7 +19,7 @@ def main():
     - Script này tự động chuẩn hóa URL hiển thị trên terminal thành http://127.0.0.1:2024,
       giúp người dùng click hoặc copy link là mở được ngay giao diện Studio trên trình duyệt.
     """
-    cmd = ["langgraph", "dev", "--host", "0.0.0.0", "--port", "2024", "--no-browser", "--no-reload"]
+    cmd = ["langgraph", "dev", "--host", "0.0.0.0", "--port", "2024", "--no-browser"]
     if len(sys.argv) > 1:
         cmd.extend(sys.argv[1:])
 

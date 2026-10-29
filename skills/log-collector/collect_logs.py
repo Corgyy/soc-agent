@@ -7,21 +7,41 @@ import base64
 from datetime import datetime, timedelta, timezone
 from collections import Counter
 
+import sys
+
+# Khởi tạo LolbasProvider từ tri thức chuẩn hóa
+try:
+    from orchestrator.lolbas_provider import LolbasProvider
+    _lolbas_provider = LolbasProvider()
+except Exception:
+    _lolbas_provider = None
+
 def load_config():
     config_path = "config.json"
-    default_keywords = [
-        "powershell", "cmd.exe", "certutil", "rundll32", "regsvr32", "wscript", 
-        "schtasks", "wmic", "bitsadmin", "net.exe", "whoami", "tasklist", "vssadmin"
-    ]
+    defaults = {
+        "suspicious_keywords": [
+            "powershell", "cmd.exe", "certutil", "rundll32", "regsvr32", "wscript", 
+            "schtasks", "wmic", "bitsadmin", "net.exe", "whoami", "tasklist", "vssadmin"
+        ],
+        "default_sysmon": "./data/sysmon_logs_botsv1.json",
+        "default_output": "./reports/log_collector_result.json"
+    }
     if os.path.exists(config_path):
         try:
-            with open(config_path, 'r') as f:
-                return json.load(f).get("suspicious_keywords", default_keywords)
+            with open(config_path, 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+                rdir = cfg.get("default_paths", {}).get("reports_dir", "./reports")
+                return {
+                    "suspicious_keywords": cfg.get("suspicious_keywords", defaults["suspicious_keywords"]),
+                    "default_sysmon": cfg.get("default_paths", {}).get("sysmon", defaults["default_sysmon"]),
+                    "default_output": os.path.join(rdir, "log_collector_result.json")
+                }
         except Exception:
-            return default_keywords
-    return default_keywords
+            return defaults
+    return defaults
 
-SUSPICIOUS_KEYWORDS = load_config()
+_CONFIG = load_config()
+SUSPICIOUS_KEYWORDS = _CONFIG.get("suspicious_keywords", [])
 
 def decode_powershell(command):
     """Phát hiện và giải mã PowerShell Base64 EncodedCommand."""
@@ -42,7 +62,7 @@ def decode_powershell(command):
 
 def parse_time(value):
     if not value: return None
-    value = str(value).strip().replace("Z", "+0000")
+    value = str(value).strip().replace("Z", "+00:00")
     if len(value) > 5 and (value[-5] in ['+', '-']) and value[-3] != ':':
         value = value[:-2] + ":" + value[-2:]
     try:
@@ -87,17 +107,57 @@ def get_filtered_lines(file_path, keywords):
             for line in f:
                 if any(k.lower() in line.lower() for k in keywords): yield line
 
+def get_records(file_path, keywords):
+    """
+    Nạp dữ liệu hỗ trợ cả Standard JSON Array lẫn NDJSON.
+    Giữ 100% khả năng lọc nhanh cho tệp lớn.
+    """
+    if not os.path.exists(file_path):
+        return
+
+    first_char = ""
+    file_size_mb = os.path.getsize(file_path) / (1024 * 1024)
+    with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+        for line in f:
+            s = line.strip()
+            if s:
+                first_char = s[0]
+                break
+
+    # Nếu là Standard JSON Array (< 50MB)
+    if first_char == '[' and file_size_mb < 50:
+        try:
+            with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+                docs = json.load(f)
+                if isinstance(docs, list):
+                    for doc in docs:
+                        yield doc
+                    return
+        except Exception:
+            pass
+
+    # NDJSON hoặc File lớn: Dùng get_filtered_lines nguyên bản
+    for line in get_filtered_lines(file_path, keywords):
+        try:
+            yield json.loads(line)
+        except Exception:
+            continue
+
 def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data/sysmon_logs_botsv1.json"):
     if not os.path.exists(input_file): return {"error": f"File {input_file} not found"}
 
     target_time = parse_time(target_timestamp)
-    if not target_time: return {"error": "Invalid target timestamp"}
-    start_window = target_time - timedelta(minutes=window_minutes)
-    end_window = target_time + timedelta(minutes=window_minutes)
+    time_filtering = target_time is not None
+    if time_filtering:
+        start_window = target_time - timedelta(minutes=window_minutes)
+        end_window = target_time + timedelta(minutes=window_minutes)
+        time_win_str = f"{start_window} to {end_window}"
+    else:
+        time_win_str = "All Time"
 
     result = {
         "victim_ip": dest_ip,
-        "time_window": f"{start_window} to {end_window}",
+        "time_window": time_win_str,
         "event_id_counter": Counter(),
         "suspicious_processes": [],
         "suspicious_commands": [],
@@ -105,6 +165,7 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
         "file_creation_events": [],
         "registry_persistence": [],
         "wmi_persistence": [],
+        "auth_anomalies": [],
         "hash_evidence": [],
         "unique_external_ips": set(),
         "all_hashes": set()
@@ -114,13 +175,19 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
     PERSISTENCE_KWS = ["CurrentVersion\\Run", "CurrentVersion\\Windows\\AppInit_DLLs", "WmiEvent", "ActiveScriptEventConsumer", "CommandLineEventConsumer"]
     SEARCH_KWS = list(set([dest_ip] + SUSPICIOUS_KEYWORDS + PERSISTENCE_KWS))
 
-    for line in get_filtered_lines(input_file, SEARCH_KWS):
+    for record in get_records(input_file, SEARCH_KWS):
         try:
-            record = json.loads(line)
             data = record.get('result', record)
-            raw = data.get('_raw')
+            # Hỗ trợ cấu trúc lồng của Wazuh
+            if isinstance(record, dict) and 'data' in record and isinstance(record['data'], dict):
+                data = dict(record['data'])
             
-            # Extract fields from XML if necessary
+            win_data = data.get('win', {}) if isinstance(data, dict) else {}
+            win_evdata = win_data.get('eventdata', {}) if isinstance(win_data, dict) else {}
+            win_sys = win_data.get('system', {}) if isinstance(win_data, dict) else {}
+
+            # Extract fields from XML if necessary (Splunk BOTSv1 Fallback)
+            raw = data.get('_raw') if isinstance(data, dict) else None
             if raw and isinstance(raw, str):
                 if raw.strip().startswith('{'):
                     try: data.update(json.loads(raw))
@@ -141,13 +208,39 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
                         f_match = re.search(f"<Data Name='{field}'>(.*?)</Data>", raw_norm)
                         if f_match: data[field] = f_match.group(1)
 
-            ts_str = data.get('UtcTime') or data.get('timestamp') or data.get('_time')
+            # Map trường Wazuh vào data nếu thiếu
+            if win_evdata and isinstance(win_evdata, dict):
+                for k, v in win_evdata.items():
+                    if k not in data or not data[k]:
+                        data[k] = v
+            if win_sys.get('eventID') and ('EventID' not in data or not data['EventID']):
+                data['EventID'] = str(win_sys['eventID'])
+
+            ts_str = (
+                data.get('UtcTime') or data.get('TimeCreated') or 
+                data.get('timestamp') or data.get('_time') or record.get('timestamp')
+            )
             if not ts_str: continue
             curr_time = parse_time(ts_str)
-            if not curr_time or not (start_window <= curr_time <= end_window): continue
+            if time_filtering:
+                if not curr_time or not (start_window <= curr_time <= end_window): continue
+
+            # Linux Host Auth / SSH Anomaly (Zero-Hardcode: Generic User + Metric-driven severity)
+            user_val = data.get('srcuser') or data.get('dstuser') or data.get('user')
+            srcip_val = data.get('srcip')
+            rule_level = record.get('rule', {}).get('level', 0) if isinstance(record.get('rule'), dict) else 0
+            if user_val and (rule_level >= 4 or data.get('action') in ['failed', 'block']):
+                result["auth_anomalies"].append({
+                    "time": ts_str,
+                    "user": user_val,
+                    "src_ip": srcip_val,
+                    "rule_level": rule_level,
+                    "description": record.get('rule', {}).get('description', '') if isinstance(record.get('rule'), dict) else ''
+                })
 
             eid = str(data.get('EventID') or data.get('EventCode', ''))
-            result["event_id_counter"][eid] += 1
+            if eid:
+                result["event_id_counter"][eid] += 1
 
             # Common hash extraction for all events
             hashes = data.get('Hashes', '')
@@ -157,12 +250,23 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
                     result["all_hashes"].add(h_val)
 
             if eid == '1':
-                cmd_line = data.get('CommandLine', '').lower()
-                image = data.get('Image', '').lower()
-                parent_image = data.get('ParentImage', '').lower()
+                cmd_line = data.get('CommandLine', '')
+                cmd_line_low = cmd_line.lower()
+                image = data.get('Image', '')
+                image_low = image.lower()
+                parent_image = data.get('ParentImage', '')
+                parent_image_low = parent_image.lower()
                 parent_cmd = data.get('ParentCommandLine', '').lower()
                 
-                if any(kw in cmd_line or kw in image or kw in parent_image or kw in parent_cmd for kw in SUSPICIOUS_KEYWORDS):
+                # 1. Đối soát tri thức LOLBAS để trích xuất ngữ cảnh chi tiết (Category, MitreID, Usecase)
+                lol_info = _lolbas_provider.lookup(image, cmd_line) if _lolbas_provider else None
+                
+                # 2. Phát hiện theo Hành vi: Cha là Web/Service, Thư mục thực thi nhạy cảm, hoặc Cờ giải mã
+                is_web_parent = any(srv in parent_image_low for srv in ["w3wp", "nginx", "apache", "httpd", "php", "tomcat", "sqlservr"])
+                is_temp_path = any(tp in image_low for tp in ["\\temp\\", "\\appdata\\", "\\users\\public\\"])
+                has_suspicious_kw = any(kw in cmd_line_low or kw in image_low or kw in parent_image_low or kw in parent_cmd for kw in SUSPICIOUS_KEYWORDS)
+                
+                if lol_info or is_web_parent or is_temp_path or has_suspicious_kw:
                     # Smart PowerShell Decoding
                     decoded = decode_powershell(data.get('CommandLine'))
                     
@@ -180,6 +284,13 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
                         "decoded_command": decoded,
                         "hashes": h_dict
                     }
+                    if lol_info:
+                        ev["is_lolbin"] = True
+                        ev["lolbas_category"] = lol_info.get("primary_category")
+                        ev["mitre_id"] = lol_info.get("primary_mitre_id")
+                        ev["lolbas_usecase"] = lol_info.get("primary_usecase")
+                        ev["lolbas_hypothesis"] = lol_info.get("hypothesis")
+                        
                     result["suspicious_processes"].append(ev)
                     result["suspicious_commands"].append(ev)
                     if h_dict:
@@ -188,9 +299,15 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
             elif eid == '3':
                 src_ip = data.get('SourceIp')
                 dst_ip_val = data.get('DestinationIp')
-                if src_ip == dest_ip or dst_ip_val == dest_ip:
-                    result["network_connections"].append({"time": ts_str, "image": data.get('Image'), "destination_ip": dst_ip_val, "destination_port": data.get('DestinationPort')})
-                    other_ip = dst_ip_val if src_ip == dest_ip else src_ip
+                agent_ip = record.get('agent', {}).get('ip')
+                if src_ip == dest_ip or dst_ip_val == dest_ip or agent_ip == dest_ip or not dest_ip:
+                    result["network_connections"].append({
+                        "time": ts_str, 
+                        "image": data.get('Image'), 
+                        "destination_ip": dst_ip_val, 
+                        "destination_port": data.get('DestinationPort')
+                    })
+                    other_ip = dst_ip_val if dst_ip_val != dest_ip else src_ip
                     if other_ip and other_ip != dest_ip:
                         result["unique_external_ips"].add(other_ip)
 
@@ -218,19 +335,19 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
     result["event_id_counter"] = dict(result["event_id_counter"])
     result["unique_external_ips"] = [ip for ip in result["unique_external_ips"]]
     result["all_hashes"] = [h for h in result["all_hashes"]]
-    result["risk_level"] = "high" if result["suspicious_commands"] or result["file_creation_events"] or result["registry_persistence"] or result["wmi_persistence"] else "low"
+    result["risk_level"] = "high" if result["suspicious_commands"] or result["file_creation_events"] or result["registry_persistence"] or result["wmi_persistence"] or result["auth_anomalies"] else "low"
     return result
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Collect Log Evidence (Grep-First)")
+    parser = argparse.ArgumentParser(description="Collect Log Evidence (Grep-First & Wazuh JSON)")
     parser.add_argument("--dest-ip", required=True)
-    parser.add_argument("--target-timestamp", required=True)
+    parser.add_argument("--target-timestamp", default="None")
     parser.add_argument("--window", type=int, default=5)
-    parser.add_argument("--input-file", default="./data/sysmon_logs_botsv1.json")
-    parser.add_argument("--output-file", default="./reports/log_collector_result.json")
+    parser.add_argument("--input-file", default=_CONFIG.get("default_sysmon", "./data/sysmon_logs_botsv1.json"))
+    parser.add_argument("--output-file", default=_CONFIG.get("default_output", "./reports/log_collector_result.json"))
     
     args = parser.parse_args()
     res = collect_logs(args.dest_ip, args.target_timestamp, args.window, args.input_file)
     os.makedirs(os.path.dirname(os.path.abspath(args.output_file)), exist_ok=True)
-    with open(args.output_file, 'w') as f: json.dump(res, f, indent=2)
+    with open(args.output_file, 'w', encoding='utf-8') as f: json.dump(res, f, indent=2)
     print(f"Log collection complete. Results saved to {args.output_file}")

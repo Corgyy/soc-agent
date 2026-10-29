@@ -1,0 +1,27 @@
+playbook_id: "PB-MITRE-T1059-POWERSHELL"
+name: "Điều tra thực thi mã lệnh PowerShell bất thường"
+mitre_attack:
+  tactic: "TA0002 - Execution"
+  technique: "T1059.001"
+trigger_conditions:
+  wazuh_rule_groups: ["sysmon_process_creation", "powershell"]
+  keywords: ["powershell.exe", "-enc", "-bypass", "downloadstring", "invoke-expression"]
+recommended_tier: dynamic_re_triage
+target_domain: "host"
+
+investigation_chain:
+  - step: 1
+    hypothesis: "Xác định tiến trình cha (Parent Process) đã kích hoạt PowerShell"
+    d3fend_countermeasure: "D3-PLA (Process Lineage Analysis)"
+    query_slot:
+      entity_type: "process"
+      target_field: "parent_image"
+      time_window_before_mins: 5
+
+  - step: 2
+    hypothesis: "Kiểm tra xem PowerShell có tạo kết nối mạng ra ngoài Internet (C2) không"
+    d3fend_countermeasure: "D3-NTA (Network Traffic Analysis)"
+    query_slot:
+      entity_type: "network"
+      target_field: "dest_ip"
+      pivot_condition: "destination_ip NOT IN private_networks"

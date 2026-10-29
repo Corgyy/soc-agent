@@ -23,6 +23,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Sao chép mã nguồn ứng dụng
 COPY skills/ ./skills/
 COPY orchestrator/ ./orchestrator/
+COPY resources/ ./resources/
 COPY config.json .
 COPY langgraph.json .
 COPY main.py .

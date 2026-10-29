@@ -1,0 +1,19 @@
+playbook_id: PB-TACTIC-TA0003
+name: Playbook Tiêu chuẩn Chiến thuật Persistence (TA0003)
+mitre_attack:
+  tactic: TA0003 - Persistence
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Persistence
+  - TA0003
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Persistence trên hệ thống
+  d3fend_countermeasure: D3-FAA (File and Registry Analysis)
+  query_slot:
+    entity_type: process
+    target_field: command_line
+    time_window_before_mins: 10

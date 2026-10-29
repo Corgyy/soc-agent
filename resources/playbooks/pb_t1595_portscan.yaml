@@ -1,0 +1,32 @@
+playbook_id: "PB-MITRE-T1595-PORTSCAN"
+name: "Điều tra và sàng lọc hoạt động dò quét cổng (T1595)"
+mitre_attack:
+  tactic: "TA0043 - Reconnaissance"
+  technique: "T1595"
+trigger_conditions:
+  technique_id: "T1595"
+  wazuh_rule_groups: ["firewall_drop", "pfsense", "suricata_scan"]
+  keywords: ["port scan", "syn flood", "blocked", "dropped", "denied"]
+recommended_tier: dynamic_re_triage
+target_domain: "network"
+
+investigation_chain:
+  - step: 1
+    hypothesis: "Xác minh trạng thái gói tin quét cổng: Đã bị tường lửa chặn đứng (Drop/Reject) hay lọt vào máy chủ?"
+    d3fend_countermeasure: "D3-NTA (Network Traffic Analysis)"
+    query_slot:
+      entity_type: "network"
+      target_field: "src_ip"
+      action_expected: "drop"
+    evaluation_criteria:
+      critical_indicators:
+        - "pass"
+        - "accepted"
+        - "established"
+        - "inbound success"
+      benign_indicators:
+        - "drop"
+        - "blocked"
+        - "rejected"
+        - "0 flows"
+        - "0 inbound connections"

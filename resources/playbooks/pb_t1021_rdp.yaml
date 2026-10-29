@@ -1,0 +1,20 @@
+playbook_id: PB-MITRE-T1021.001
+name: Playbook Điều tra Remote Desktop Protocol (T1021.001)
+mitre_attack:
+  tactic: TA0008 - Lateral Movement
+  technique: T1021.001
+trigger_conditions:
+  technique_id: T1021.001
+  keywords:
+  - T1021.001
+  - remote desktop protocol
+recommended_tier: dynamic_re_triage
+target_domain: all
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện phiên kết nối RDP cổng 3389 bất thường giữa các endpoint
+  d3fend_countermeasure: D3-NTA (Network Traffic Analysis)
+  query_slot:
+    entity_type: network
+    target_field: dest_port
+    time_window_before_mins: 15
