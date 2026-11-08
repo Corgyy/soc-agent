@@ -1,0 +1,3505 @@
+GET /_cat/indices/wazuh-alerts-*,wazuh-archives-*?format=json&h=index,health,status,docs.count,store.size&s=index
+
+GET /wazuh-alerts-*,wazuh-archives-*/_field_caps?fields=timestamp,agent.*,data.win.*,data.srcip,data.dstip,data.*port,syscheck.*,full_log,rule.*,predecoder.*,location&include_unmapped=true
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 0,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q01_pham_vi_log_14_ngay_theo_index_agent_nguon",
+      "filter": [{"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}}]
+    }
+  },
+  "aggs": {
+    "indices": {"terms": {"field": "_index", "size": 100}},
+    "agents": {
+      "terms": {"field": "agent.id", "size": 100},
+      "aggs": {"names": {"terms": {"field": "agent.name", "size": 200}}, "ips": {"terms": {"field": "agent.ip", "size": 200}}}
+    },
+    "sources": {"terms": {"field": "location", "size": 200}},
+    "days": {"date_histogram": {"field": "timestamp", "calendar_interval": "day", "time_zone": "+07:00"}}
+  }
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 0,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q02_windows01_005_kiem_tra_thu_thap_kenh_va_event_id",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}}
+      ]
+    }
+  },
+  "aggs": {
+    "event_ids": {"terms": {"field": "data.win.system.eventID", "size": 200}},
+    "providers": {"terms": {"field": "data.win.system.providerName", "size": 200}},
+    "channels": {"terms": {"field": "data.win.system.channel", "size": 200}},
+    "sources": {"terms": {"field": "location", "size": 200}},
+    "first_ingest": {"min": {"field": "timestamp"}},
+    "last_ingest": {"max": {"field": "timestamp"}}
+  }
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q03_toan_cum_IP_dich_chinh_xac_10_10_50_25",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+              {"term": {"data.dstip": "10.10.50.25"}},
+              {"term": {"data.dest_ip": "10.10.50.25"}},
+              {"term": {"data.destip": "10.10.50.25"}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q04_toan_cum_IP_trong_noi_dung_can_xac_minh_ranh_gioi",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "10.10.50.25", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*10.10.50.25*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q05_xac_dinh_host_tu_tep_dinh_kem_va_payload",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991.zip", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991.zip*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991.zip*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991.zip*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991.zip*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991.hta", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991.hta*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991.hta*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991.hta*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991.hta*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 0,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q06_doi_chieu_IP_topology_va_NAT_khong_tu_dong_dong_nhat",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {"term": {"agent.ip": "10.10.40.10"}},
+              {"term": {"agent.ip": "10.10.10.11"}},
+              {"term": {"agent.ip": "192.168.204.131"}},
+              {"term": {"agent.ip": "10.10.50.1"}},
+              {"term": {"data.win.eventdata.sourceIp": "10.10.40.10"}},
+              {"term": {"data.win.eventdata.sourceIp": "10.10.10.11"}},
+              {"term": {"data.win.eventdata.sourceIp": "192.168.204.131"}},
+              {"term": {"data.win.eventdata.sourceIp": "10.10.50.1"}},
+              {"term": {"data.win.eventdata.destinationIp": "10.10.40.10"}},
+              {"term": {"data.win.eventdata.destinationIp": "10.10.10.11"}},
+              {"term": {"data.win.eventdata.destinationIp": "192.168.204.131"}},
+              {"term": {"data.win.eventdata.destinationIp": "10.10.50.1"}},
+              {"term": {"data.srcip": "10.10.40.10"}},
+              {"term": {"data.srcip": "10.10.10.11"}},
+              {"term": {"data.srcip": "192.168.204.131"}},
+              {"term": {"data.srcip": "10.10.50.1"}},
+              {"term": {"data.dstip": "10.10.40.10"}},
+              {"term": {"data.dstip": "10.10.10.11"}},
+              {"term": {"data.dstip": "192.168.204.131"}},
+              {"term": {"data.dstip": "10.10.50.1"}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "aggs": {
+    "agents": {
+      "terms": {"field": "agent.id", "size": 100},
+      "aggs": {
+        "names": {"terms": {"field": "agent.name", "size": 200}},
+        "agent_ips": {"terms": {"field": "agent.ip", "size": 200}},
+        "network_source_ips": {"terms": {"field": "data.win.eventdata.sourceIp", "size": 200}},
+        "network_dest_ips": {"terms": {"field": "data.win.eventdata.destinationIp", "size": 200}}
+      }
+    }
+  }
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q07_email_tai_khoan_nhan_infrastructure_admin",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "infrastructure_admin", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*infrastructure_admin*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*infrastructure_admin*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*infrastructure_admin*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*infrastructure_admin*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q08_email_attachment_ZIP_HTA_tren_nguon_mail",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "smtp", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*smtp*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*smtp*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*smtp*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*smtp*", "case_insensitive": true}}},
+              {"multi_match": {"query": "postfix", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*postfix*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*postfix*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*postfix*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*postfix*", "case_insensitive": true}}},
+              {"multi_match": {"query": "exim", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*exim*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*exim*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*exim*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*exim*", "case_insensitive": true}}},
+              {"multi_match": {"query": "mail", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*mail*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*mail*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*mail*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*mail*", "case_insensitive": true}}},
+              {"multi_match": {"query": "message-id", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*message-id*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*message-id*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*message-id*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*message-id*", "case_insensitive": true}}},
+              {"multi_match": {"query": "attachment", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*attachment*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*attachment*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*attachment*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*attachment*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q09_SMTP_10_10_50_13_hoac_port_25_465_587",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.13"}},
+                    {"term": {"data.dstip": "10.10.50.13"}},
+                    {"term": {"data.dest_ip": "10.10.50.13"}},
+                    {"term": {"data.destip": "10.10.50.13"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {"term": {"agent.ip": "10.10.50.13"}},
+              {"term": {"data.srcip": "10.10.50.13"}},
+              {"term": {"data.win.eventdata.destinationPort": "25"}},
+              {"term": {"data.win.eventdata.destinationPort": "465"}},
+              {"term": {"data.win.eventdata.destinationPort": "587"}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q10_mail_delivery_status_message_id_recipient",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "infrastructure_admin", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*infrastructure_admin*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*infrastructure_admin*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*infrastructure_admin*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*infrastructure_admin*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "delivered", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*delivered*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*delivered*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*delivered*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*delivered*", "case_insensitive": true}}},
+              {"multi_match": {"query": "status=sent", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*status=sent*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*status=sent*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*status=sent*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*status=sent*", "case_insensitive": true}}},
+              {"multi_match": {"query": "queued", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*queued*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*queued*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*queued*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*queued*", "case_insensitive": true}}},
+              {"multi_match": {"query": "recipient", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*recipient*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*recipient*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*recipient*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*recipient*", "case_insensitive": true}}},
+              {"multi_match": {"query": "message-id", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*message-id*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*message-id*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*message-id*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*message-id*", "case_insensitive": true}}},
+              {"multi_match": {"query": "rejected", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*rejected*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*rejected*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*rejected*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*rejected*", "case_insensitive": true}}},
+              {"multi_match": {"query": "deferred", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*deferred*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*deferred*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*deferred*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*deferred*", "case_insensitive": true}}},
+              {"multi_match": {"query": "bounced", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*bounced*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*bounced*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*bounced*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*bounced*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q11_tai_ZIP_va_tao_HTA_README_tren_endpoint",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["11", "15", "23", "26"]}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}},
+              {"multi_match": {"query": "Readme.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*Readme.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Readme.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*Readme.txt*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*Readme.txt*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q12_browser_va_giai_nen_ZIP_command_line",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?explorer\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?powershell\\.exe", "case_insensitive": true}}
+              },
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?7z\\.exe", "case_insensitive": true}}},
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?7zG\\.exe", "case_insensitive": true}}},
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?WinRAR\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?chrome\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?msedge\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?firefox\\.exe", "case_insensitive": true}}
+              },
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {"query": "Expand-Archive", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*Expand-Archive*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Expand-Archive*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*Expand-Archive*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*Expand-Archive*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "ExtractToDirectory", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*ExtractToDirectory*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ExtractToDirectory*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*ExtractToDirectory*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*ExtractToDirectory*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q13_HTA_Zone_Identifier_va_Mark_of_the_Web",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "Zone.Identifier", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*Zone.Identifier*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Zone.Identifier*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*Zone.Identifier*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*Zone.Identifier*", "case_insensitive": true}}},
+              {"multi_match": {"query": "ZoneId", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*ZoneId*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ZoneId*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*ZoneId*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*ZoneId*", "case_insensitive": true}}},
+              {"multi_match": {"query": "HostUrl", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*HostUrl*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*HostUrl*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*HostUrl*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*HostUrl*", "case_insensitive": true}}},
+              {"multi_match": {"query": "ReferrerUrl", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*ReferrerUrl*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ReferrerUrl*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*ReferrerUrl*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*ReferrerUrl*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q14_thuc_thi_mshta_va_HTA_giu_parent_GUID_user",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {
+          "bool": {
+            "should": [
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?mshta\\.exe", "case_insensitive": true}}},
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {
+                        "query": "SecurityPatch_KB504991.hta",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991.hta*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991.hta*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991.hta*", "case_insensitive": true}
+                      }
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991.hta*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q15_HTA_noi_dung_script_va_dau_vet_loi",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {"terms": {"data.win.system.eventID": ["4103", "4104", "1116", "1117"]}},
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {"query": "VBScript", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*VBScript*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*VBScript*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*VBScript*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*VBScript*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "JScript", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*JScript*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*JScript*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*JScript*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*JScript*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "WScript.Shell", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*WScript.Shell*", "case_insensitive": true}}},
+                    {
+                      "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*WScript.Shell*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*WScript.Shell*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*WScript.Shell*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "ActiveXObject", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*ActiveXObject*", "case_insensitive": true}}},
+                    {
+                      "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ActiveXObject*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*ActiveXObject*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*ActiveXObject*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "blocked", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*blocked*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*blocked*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*blocked*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*blocked*", "case_insensitive": true}}},
+                    {"multi_match": {"query": "error", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*error*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*error*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*error*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*error*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "failed", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*failed*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*failed*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*failed*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*failed*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q16_tao_update_cs_va_update_exe_Sysmon_file_create",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["11", "15", "23", "26"]}},
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "update.cs", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"multi_match": {"query": "update.exe", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*update.exe*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*update.exe*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*update.exe*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*update.exe*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q17_bien_dich_CSharp_csc_command_line_parent",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {
+          "bool": {
+            "should": [
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?csc\\.exe", "case_insensitive": true}}},
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {"query": "update.cs", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*update.cs*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q18_payload_update_exe_chinh_xac_khong_gop_gpupdate",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}}
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q19_con_truc_tiep_cua_mshta_csc_update",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {
+          "bool": {
+            "should": [
+              {
+                "regexp": {"data.win.eventdata.parentImage": {"value": "(.*[^A-Za-z0-9_])?mshta\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.parentImage": {"value": "(.*[^A-Za-z0-9_])?csc\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.parentImage": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q20_bang_process_GUID_parent_GUID_de_dung_attack_path",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1"]}},
+        {
+          "bool": {
+            "should": [
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?mshta\\.exe", "case_insensitive": true}}},
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?csc\\.exe", "case_insensitive": true}}},
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.parentImage": {"value": "(.*[^A-Za-z0-9_])?mshta\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.parentImage": {"value": "(.*[^A-Za-z0-9_])?csc\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.parentImage": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}],
+  "aggs": {
+    "processes": {
+      "terms": {"field": "data.win.eventdata.processGuid", "size": 1000},
+      "aggs": {
+        "parent_guids": {"terms": {"field": "data.win.eventdata.parentProcessGuid", "size": 10}},
+        "images": {"terms": {"field": "data.win.eventdata.image", "size": 10}},
+        "commands": {"terms": {"field": "data.win.eventdata.commandLine", "size": 10}},
+        "event_times": {"terms": {"field": "data.win.eventdata.utcTime", "size": 10}}
+      }
+    }
+  }
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q21_Sysmon_3_shell_den_Kali_4444",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["3"]}},
+        {
+          "bool": {
+            "filter": [
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationPort": "4444"}},
+                    {"term": {"data.dstport": "4444"}},
+                    {"term": {"data.dest_port": 4444}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q22_network_4444_firewall_IDS_va_nguon_khac",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "filter": [
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationPort": "4444"}},
+                    {"term": {"data.dstport": "4444"}},
+                    {"term": {"data.dest_port": 4444}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q23_payload_update_moi_ket_noi_mang_va_DNS",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["3", "22"]}},
+        {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}}
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q24_whoami_lenh_nhan_dien_tai_khoan",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {
+          "bool": {
+            "should": [
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?whoami\\.exe", "case_insensitive": true}}
+              },
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {"query": "whoami", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*whoami*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*whoami*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*whoami*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*whoami*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q25_whoami_groups_lenh_chua_phai_ket_qua_thanh_vien",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "whoami", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*whoami*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*whoami*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*whoami*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*whoami*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "/groups", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*/groups*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*/groups*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*/groups*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*/groups*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q26_whoami_priv_lenh_chua_chung_minh_nang_quyen",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "whoami", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*whoami*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*whoami*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*whoami*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*whoami*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "/priv", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*/priv*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*/priv*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*/priv*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*/priv*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 0,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q27_danh_tinh_user_LogonGUID_integrity_token",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1"]}},
+        {
+          "bool": {
+            "should": [
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?mshta\\.exe", "case_insensitive": true}}},
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?whoami\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?powershell\\.exe", "case_insensitive": true}}
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "aggs": {
+    "users": {
+      "terms": {"field": "data.win.eventdata.user", "size": 100},
+      "aggs": {
+        "integrity": {"terms": {"field": "data.win.eventdata.integrityLevel", "size": 20}},
+        "logon_guids": {"terms": {"field": "data.win.eventdata.logonGuid", "size": 100}},
+        "logon_ids": {"terms": {"field": "data.win.eventdata.logonId", "size": 100}}
+      }
+    }
+  }
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q28_Security_4624_4672_4688_dang_nhap_token_va_process",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["4624", "4672", "4688"]}}
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q29_Security_thay_doi_thanh_vien_nhom_4728_4732_4756",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["4728", "4729", "4732", "4733", "4756", "4757"]}}
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q30_ung_vien_bang_chung_Administrators_SID_quyen_can_doc_noi_dung",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"exists": {"field": "data.win.system.eventID"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "S-1-5-32-544", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*S-1-5-32-544*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*S-1-5-32-544*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*S-1-5-32-544*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*S-1-5-32-544*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "Administrators", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*Administrators*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Administrators*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*Administrators*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*Administrators*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "SeDebugPrivilege", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*SeDebugPrivilege*", "case_insensitive": true}}},
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SeDebugPrivilege*", "case_insensitive": true}}
+              },
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*SeDebugPrivilege*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*SeDebugPrivilege*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "SeImpersonatePrivilege", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SeImpersonatePrivilege*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SeImpersonatePrivilege*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SeImpersonatePrivilege*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SeImpersonatePrivilege*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "SeBackupPrivilege", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*SeBackupPrivilege*", "case_insensitive": true}}},
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SeBackupPrivilege*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SeBackupPrivilege*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SeBackupPrivilege*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q31_systeminfo_va_lenh_kham_pha_he_thong",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {
+          "bool": {
+            "should": [
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?systeminfo\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?hostname\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?ipconfig\\.exe", "case_insensitive": true}}
+              },
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?net\\.exe", "case_insensitive": true}}},
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?net1\\.exe", "case_insensitive": true}}},
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {"query": "Get-ComputerInfo", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*Get-ComputerInfo*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Get-ComputerInfo*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*Get-ComputerInfo*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*Get-ComputerInfo*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "Get-CimInstance", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*Get-CimInstance*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Get-CimInstance*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*Get-CimInstance*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*Get-CimInstance*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {
+                        "query": "Win32_OperatingSystem",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*Win32_OperatingSystem*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Win32_OperatingSystem*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*Win32_OperatingSystem*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*Win32_OperatingSystem*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q32_tim_file_dir_GetChildItem_where_forfiles",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688", "4103", "4104"]}},
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "dir ", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*dir *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*dir *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*dir *", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*dir *", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "Get-ChildItem", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*Get-ChildItem*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Get-ChildItem*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*Get-ChildItem*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*Get-ChildItem*", "case_insensitive": true}}},
+              {"multi_match": {"query": "where.exe", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*where.exe*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*where.exe*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*where.exe*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*where.exe*", "case_insensitive": true}}},
+              {"multi_match": {"query": "forfiles", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*forfiles*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*forfiles*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*forfiles*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*forfiles*", "case_insensitive": true}}},
+              {"multi_match": {"query": "Get-Content", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*Get-Content*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Get-Content*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*Get-Content*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*Get-Content*", "case_insensitive": true}}},
+              {"multi_match": {"query": "type ", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*type *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*type *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*type *", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*type *", "case_insensitive": true}}},
+              {"multi_match": {"query": "findstr", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*findstr*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*findstr*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*findstr*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*findstr*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "*.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "**.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "**.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "**.txt*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "**.txt*", "case_insensitive": true}}},
+              {"multi_match": {"query": "*.doc", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "**.doc*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "**.doc*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "**.doc*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "**.doc*", "case_insensitive": true}}},
+              {"multi_match": {"query": "*.xls", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "**.xls*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "**.xls*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "**.xls*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "**.xls*", "case_insensitive": true}}},
+              {"multi_match": {"query": "quan trong", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*quan trong*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*quan trong*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*quan trong*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*quan trong*", "case_insensitive": true}}},
+              {"multi_match": {"query": "thoong", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thoong*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*thoong*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*thoong*", "case_insensitive": true}}},
+              {"multi_match": {"query": "thong tin", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong tin*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong tin*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*thong tin*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q33_moi_dau_vet_file_muc_tieu_va_cac_bien_the_ten",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "thoong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thông tin quan trọng.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q34_doc_file_type_GetContent_ReadAllBytes",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "thoong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thông tin quan trọng.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "ReadAllBytes", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"multi_match": {"query": "Get-Content", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*Get-Content*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Get-Content*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*Get-Content*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*Get-Content*", "case_insensitive": true}}},
+              {"multi_match": {"query": "type ", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*type *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*type *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*type *", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*type *", "case_insensitive": true}}},
+              {"multi_match": {"query": "ReadAllText", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*ReadAllText*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ReadAllText*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*ReadAllText*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*ReadAllText*", "case_insensitive": true}}},
+              {"multi_match": {"query": "OpenRead", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*OpenRead*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*OpenRead*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*OpenRead*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*OpenRead*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q35_Security_4663_4656_truy_cap_file_neu_co_SACL",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["4656", "4663", "4658"]}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "thoong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thông tin quan trọng.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q36_FIM_file_muc_tieu_hash_thay_doi_khong_phai_doc_file",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "thoong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thông tin quan trọng.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thông tin quan trọng.txt*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [{"exists": {"field": "syscheck.path"}}, {"term": {"decoder.name": "syscheck"}}],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q37_PowerShell_scriptblock_4104_chuyen_du_lieu",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["4104"]}},
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "TcpClient", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "ReadAllBytes", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "stream.Write", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*stream.Write*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*stream.Write*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*stream.Write*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*stream.Write*", "case_insensitive": true}}},
+              {"multi_match": {"query": "10.10.50.25", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"multi_match": {"query": "9999", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*9999*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*9999*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*9999*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*9999*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q38_PowerShell_module_4103_chuyen_du_lieu",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["4103"]}},
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "TcpClient", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "ReadAllBytes", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"multi_match": {"query": "10.10.50.25", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"multi_match": {"query": "9999", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*9999*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*9999*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*9999*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*9999*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q39_process_cmd_PowerShell_chua_lenh_doc_va_gui_file",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "4688"]}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "ReadAllBytes", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*ReadAllBytes*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*ReadAllBytes*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "TcpClient", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*TcpClient*", "case_insensitive": true}}},
+              {"multi_match": {"query": "Sockets", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*Sockets*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Sockets*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*Sockets*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*Sockets*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "thoong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q40_network_Sysmon_3_den_Kali_9999_chua_xac_nhan_nhan_file",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["3"]}},
+        {
+          "bool": {
+            "filter": [
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationPort": "9999"}},
+                    {"term": {"data.dstport": "9999"}},
+                    {"term": {"data.dest_port": 9999}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q41_network_9999_tat_ca_nguon_firewall_IDS_bytes_status",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "filter": [
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationPort": "9999"}},
+                    {"term": {"data.dstport": "9999"}},
+                    {"term": {"data.dest_port": 9999}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 0,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q42_cac_ket_noi_den_Kali_theo_process_GUID_port",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["3"]}},
+        {
+          "bool": {
+            "should": [
+              {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+              {"term": {"data.dstip": "10.10.50.25"}},
+              {"term": {"data.dest_ip": "10.10.50.25"}},
+              {"term": {"data.destip": "10.10.50.25"}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "aggs": {
+    "ports": {
+      "terms": {"field": "data.win.eventdata.destinationPort", "size": 100},
+      "aggs": {
+        "images": {"terms": {"field": "data.win.eventdata.image", "size": 100}},
+        "process_guids": {"terms": {"field": "data.win.eventdata.processGuid", "size": 1000}},
+        "source_ips": {"terms": {"field": "data.win.eventdata.sourceIp", "size": 100}},
+        "initiated": {"terms": {"field": "data.win.eventdata.initiated", "size": 10}}
+      }
+    }
+  }
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q43_mo_rong_dau_vet_nguon_Kali_receiver",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {"term": {"agent.ip": "10.10.50.25"}},
+              {"wildcard": {"agent.name": {"value": "*kali*", "case_insensitive": true}}},
+              {"wildcard": {"predecoder.hostname": {"value": "*kali*", "case_insensitive": true}}},
+              {"term": {"data.dstip": "10.10.50.25"}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q44_receiver_nc_ncat_listener_va_tep_thong_tin",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "thong_tin.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*thong_tin.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong_tin.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong_tin.txt*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*thong_tin.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thong tin.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong tin.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong tin.txt*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*thong tin.txt*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {"multi_match": {"query": "nc ", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*nc *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*nc *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*nc *", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*nc *", "case_insensitive": true}}},
+              {"multi_match": {"query": "ncat", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*ncat*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*ncat*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*ncat*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*ncat*", "case_insensitive": true}}},
+              {"multi_match": {"query": "netcat", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*netcat*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*netcat*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*netcat*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*netcat*", "case_insensitive": true}}},
+              {"multi_match": {"query": "9999", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*9999*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*9999*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*9999*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*9999*", "case_insensitive": true}}},
+              {"multi_match": {"query": "cat ", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*cat *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*cat *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*cat *", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*cat *", "case_insensitive": true}}},
+              {"multi_match": {"query": "type ", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*type *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*type *", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*type *", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*type *", "case_insensitive": true}}},
+              {"multi_match": {"query": "sha256", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*sha256*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*sha256*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*sha256*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*sha256*", "case_insensitive": true}}},
+              {"multi_match": {"query": "syscheck", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*syscheck*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*syscheck*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*syscheck*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*syscheck*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q45_receiver_FIM_tep_va_hash_neu_co_log_Kali",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "thong_tin.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*thong_tin.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong_tin.txt*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong_tin.txt*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*thong_tin.txt*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {"exists": {"field": "syscheck.path"}},
+              {"term": {"decoder.name": "syscheck"}},
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {"query": "sha256", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*sha256*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*sha256*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*sha256*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*sha256*", "case_insensitive": true}}},
+                    {"multi_match": {"query": "sha1", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*sha1*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*sha1*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*sha1*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*sha1*", "case_insensitive": true}}},
+                    {"multi_match": {"query": "md5", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*md5*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*md5*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*md5*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*md5*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q46_loi_doc_file_loi_ket_noi_chan_payload_Defender",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}},
+              {"multi_match": {"query": "update.cs", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*update.cs*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thoong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "thong tin quan trong.txt", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}},
+              {"multi_match": {"query": "10.10.50.25", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*10.10.50.25*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*10.10.50.25*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "Access is denied", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*Access is denied*", "case_insensitive": true}}},
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*Access is denied*", "case_insensitive": true}}
+              },
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*Access is denied*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*Access is denied*", "case_insensitive": true}}},
+              {
+                "multi_match": {
+                  "query": "UnauthorizedAccessException",
+                  "type": "phrase",
+                  "fields": ["full_log", "data.win.system.message"]
+                }
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*UnauthorizedAccessException*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*UnauthorizedAccessException*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*UnauthorizedAccessException*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*UnauthorizedAccessException*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "FileNotFoundException", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*FileNotFoundException*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*FileNotFoundException*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*FileNotFoundException*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*FileNotFoundException*", "case_insensitive": true}}},
+              {"multi_match": {"query": "cannot find", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*cannot find*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*cannot find*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*cannot find*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*cannot find*", "case_insensitive": true}}},
+              {
+                "multi_match": {"query": "connection refused", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*connection refused*", "case_insensitive": true}}},
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*connection refused*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*connection refused*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*connection refused*", "case_insensitive": true}}},
+              {"multi_match": {"query": "timed out", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*timed out*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*timed out*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*timed out*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*timed out*", "case_insensitive": true}}},
+              {"multi_match": {"query": "blocked", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*blocked*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*blocked*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*blocked*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*blocked*", "case_insensitive": true}}},
+              {"multi_match": {"query": "quarantine", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*quarantine*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*quarantine*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*quarantine*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*quarantine*", "case_insensitive": true}}},
+              {"multi_match": {"query": "failed", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*failed*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*failed*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*failed*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*failed*", "case_insensitive": true}}},
+              {"multi_match": {"query": "error", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*error*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*error*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*error*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*error*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q47_Defender_AppLocker_CodeIntegrity_va_Sysmon_error",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {"terms": {"data.win.system.eventID": ["1116", "1117", "1121", "1122", "8004", "8007", "3077", "255"]}},
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {
+                        "query": "Microsoft-Windows-Windows Defender",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.commandLine": {"value": "*Microsoft-Windows-Windows Defender*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*Microsoft-Windows-Windows Defender*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*Microsoft-Windows-Windows Defender*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {"syscheck.path": {"value": "*Microsoft-Windows-Windows Defender*", "case_insensitive": true}}
+                    },
+                    {
+                      "multi_match": {
+                        "query": "Microsoft-Windows-AppLocker",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.commandLine": {"value": "*Microsoft-Windows-AppLocker*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*Microsoft-Windows-AppLocker*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*Microsoft-Windows-AppLocker*", "case_insensitive": true}
+                      }
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*Microsoft-Windows-AppLocker*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {
+                        "query": "Microsoft-Windows-CodeIntegrity",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.commandLine": {"value": "*Microsoft-Windows-CodeIntegrity*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*Microsoft-Windows-CodeIntegrity*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*Microsoft-Windows-CodeIntegrity*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {"syscheck.path": {"value": "*Microsoft-Windows-CodeIntegrity*", "case_insensitive": true}}
+                    }
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        },
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "SecurityPatch_KB504991", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {
+                "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {
+                "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+              },
+              {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}},
+              {"multi_match": {"query": "mshta", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*mshta*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*mshta*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*mshta*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*mshta*", "case_insensitive": true}}},
+              {"multi_match": {"query": "update.exe", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*update.exe*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*update.exe*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*update.exe*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*update.exe*", "case_insensitive": true}}},
+              {"multi_match": {"query": "update.cs", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*update.cs*", "case_insensitive": true}}},
+              {"multi_match": {"query": "powershell", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}},
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*powershell*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*powershell*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*powershell*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*powershell*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q48_timeline_day_du_host_theo_thoi_diem_Wazuh_luu",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}}
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q49_timeline_tan_cong_co_chon_loc_tat_ca_buoc",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {
+                        "query": "SecurityPatch_KB504991",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "update.cs", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {
+                        "query": "thoong tin quan trong.txt",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {
+                        "query": "thong tin quan trong.txt",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.parentImage": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              },
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?mshta\\.exe", "case_insensitive": true}}},
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?csc\\.exe", "case_insensitive": true}}},
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?whoami\\.exe", "case_insensitive": true}}
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?systeminfo\\.exe", "case_insensitive": true}}
+              },
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q50_doi_chieu_event_time_utcTime_va_ingest_timestamp",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              },
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?mshta\\.exe", "case_insensitive": true}}},
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [
+    {"data.win.eventdata.utcTime": {"order": "asc", "unmapped_type": "keyword"}},
+    {"timestamp": {"order": "asc", "unmapped_type": "date"}}
+  ]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q51_event_time_14_ngay_ke_ca_ingest_nam_ngoai_cua_so",
+      "filter": [
+        {"term": {"agent.id": "005"}},
+        {"range": {"data.win.eventdata.utcTime": {"gte": "2026-10-25 13:52:55.147", "lte": "2026-11-08 13:52:55.147"}}},
+        {
+          "bool": {
+            "should": [
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              },
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?mshta\\.exe", "case_insensitive": true}}},
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {
+                        "query": "SecurityPatch_KB504991",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q52_chi_alerts_so_sanh_muc_do_rule_va_MITRE",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {
+                        "query": "SecurityPatch_KB504991",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "update.cs", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {
+                        "query": "thoong tin quan trong.txt",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {
+                        "query": "thong tin quan trong.txt",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              },
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}],
+  "aggs": {"rules": {"terms": {"field": "rule.id", "size": 200}}, "mitre": {"terms": {"field": "rule.mitre.id", "size": 100}}}
+}
+
+GET /wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q53_chi_archives_tim_hanh_vi_khong_sinh_alert",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {
+                        "query": "SecurityPatch_KB504991",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {"query": "update.cs", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+                    },
+                    {"wildcard": {"data.win.eventdata.commandLine": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {"wildcard": {"syscheck.path": {"value": "*update.cs*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {
+                        "query": "thoong tin quan trong.txt",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {
+                        "query": "thong tin quan trong.txt",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*thong tin quan trong.txt*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              },
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 0,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q54_kiem_tra_EventRecordID_trung_giua_alert_va_archive",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {"terms": {"data.win.system.eventID": ["1", "3", "11", "4104"]}},
+        {
+          "bool": {
+            "should": [
+              {
+                "regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?update\\.exe", "case_insensitive": true}}
+              },
+              {"regexp": {"data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?mshta\\.exe", "case_insensitive": true}}},
+              {
+                "bool": {
+                  "should": [
+                    {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                    {"term": {"data.dstip": "10.10.50.25"}},
+                    {"term": {"data.dest_ip": "10.10.50.25"}},
+                    {"term": {"data.destip": "10.10.50.25"}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              },
+              {
+                "bool": {
+                  "should": [
+                    {
+                      "multi_match": {
+                        "query": "SecurityPatch_KB504991",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.targetFilename": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*SecurityPatch_KB504991*", "case_insensitive": true}}},
+                    {
+                      "multi_match": {
+                        "query": "thoong tin quan trong.txt",
+                        "type": "phrase",
+                        "fields": ["full_log", "data.win.system.message"]
+                      }
+                    },
+                    {
+                      "wildcard": {"data.win.eventdata.commandLine": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.scriptBlockText": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {
+                      "wildcard": {
+                        "data.win.eventdata.targetFilename": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}
+                      }
+                    },
+                    {"wildcard": {"syscheck.path": {"value": "*thoong tin quan trong.txt*", "case_insensitive": true}}}
+                  ],
+                  "minimum_should_match": 1
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "aggs": {
+    "channels": {
+      "terms": {"field": "data.win.system.channel", "size": 30},
+      "aggs": {
+        "records": {
+          "terms": {"field": "data.win.system.eventRecordID", "size": 1000},
+          "aggs": {
+            "indices": {"terms": {"field": "_index", "size": 30}},
+            "computer": {"terms": {"field": "data.win.system.computer", "size": 10}},
+            "event_id": {"terms": {"field": "data.win.system.eventID", "size": 10}}
+          }
+        }
+      }
+    }
+  }
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q55_process_guid_mang_9999_va_ban_ghi_create_terminate",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {
+                "bool": {
+                  "filter": [
+                    {"terms": {"data.win.system.eventID": ["3"]}},
+                    {
+                      "bool": {
+                        "filter": [
+                          {
+                            "bool": {
+                              "should": [
+                                {"term": {"data.win.eventdata.destinationIp": "10.10.50.25"}},
+                                {"term": {"data.dstip": "10.10.50.25"}},
+                                {"term": {"data.dest_ip": "10.10.50.25"}},
+                                {"term": {"data.destip": "10.10.50.25"}}
+                              ],
+                              "minimum_should_match": 1
+                            }
+                          },
+                          {
+                            "bool": {
+                              "should": [
+                                {"term": {"data.win.eventdata.destinationPort": "9999"}},
+                                {"term": {"data.dstport": "9999"}},
+                                {"term": {"data.dest_port": 9999}}
+                              ],
+                              "minimum_should_match": 1
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "bool": {
+                  "filter": [
+                    {"terms": {"data.win.system.eventID": ["1", "5"]}},
+                    {
+                      "regexp": {
+                        "data.win.eventdata.image": {"value": "(.*[^A-Za-z0-9_])?powershell\\.exe", "case_insensitive": true}
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q56_PIVOT_thay_PROCESS_GUID_tu_process_hoac_network",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {"term": {"data.win.eventdata.processGuid": "__PROCESS_GUID__"}},
+              {"term": {"data.win.eventdata.parentProcessGuid": "__PROCESS_GUID__"}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q57_PIVOT_thay_PARENT_GUID_de_tim_cha_va_cac_con",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {"term": {"data.win.eventdata.processGuid": "__PARENT_PROCESS_GUID__"}},
+              {"term": {"data.win.eventdata.parentProcessGuid": "__PARENT_PROCESS_GUID__"}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q58_PIVOT_thay_LOGON_ID_theo_phien_dang_nhap",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}},
+        {
+          "bool": {
+            "should": [
+              {"term": {"data.win.eventdata.logonId": "__LOGON_ID__"}},
+              {"term": {"data.win.eventdata.subjectLogonId": "__LOGON_ID__"}},
+              {"term": {"data.win.eventdata.targetLogonId": "__LOGON_ID__"}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q59_PIVOT_thay_MESSAGE_ID_de_noi_gui_nhan_mail",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {
+          "bool": {
+            "should": [
+              {
+                "multi_match": {"query": "__MESSAGE_ID__", "type": "phrase", "fields": ["full_log", "data.win.system.message"]}
+              },
+              {"wildcard": {"data.win.eventdata.commandLine": {"value": "*__MESSAGE_ID__*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.scriptBlockText": {"value": "*__MESSAGE_ID__*", "case_insensitive": true}}},
+              {"wildcard": {"data.win.eventdata.targetFilename": {"value": "*__MESSAGE_ID__*", "case_insensitive": true}}},
+              {"wildcard": {"syscheck.path": {"value": "*__MESSAGE_ID__*", "case_insensitive": true}}}
+            ],
+            "minimum_should_match": 1
+          }
+        }
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /__INDEX__/_search?allow_no_indices=true&ignore_unavailable=true
+{
+  "size": 1,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {"bool": {"_name": "q60_PIVOT_doc_nguyen_ban_bang_DOC_ID_va_INDEX", "filter": [{"ids": {"values": ["__DOC_ID__"]}}]}},
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+GET /wazuh-alerts-*,wazuh-archives-*/_search?allow_no_indices=true&ignore_unavailable=true&scroll=2m
+{
+  "size": 500,
+  "track_total_hits": true,
+  "timeout": "20s",
+  "query": {
+    "bool": {
+      "_name": "q61_PHAN_TRANG_host_500_ban_ghi_dau_luu_scroll_id",
+      "filter": [
+        {"range": {"timestamp": {"gte": "2026-10-25T20:52:55.147649+07:00", "lte": "2026-11-08T20:52:55.147649+07:00"}}},
+        {"term": {"agent.id": "005"}}
+      ]
+    }
+  },
+  "_source": ["timestamp", "agent", "manager", "location", "decoder", "rule", "data", "syscheck", "predecoder", "full_log"],
+  "sort": [{"timestamp": {"order": "asc", "unmapped_type": "date"}}]
+}
+
+POST /_search/scroll
+{"scroll": "2m", "scroll_id": "__SCROLL_ID_MOI_NHAT__"}
+
+DELETE /_search/scroll
+{"scroll_id": ["__SCROLL_ID_MOI_NHAT__"]}
