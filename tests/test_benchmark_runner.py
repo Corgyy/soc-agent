@@ -6,6 +6,10 @@ from orchestrator.benchmark_runner import run_benchmark
 
 def test_benchmark_runner_all_skills():
     """Kiểm tra Mode 1 Benchmark Runner chạy thành công trên cả 3 skill trong data/logs_json/."""
+    required = ["suricata_alerts_standard.json", "mordor_sysmon_standard.json",
+                "linux_auth_standard.json", "zeek_flows_standard.json"]
+    if any(not os.path.exists(os.path.join("data/logs_json", name)) for name in required):
+        pytest.skip("Benchmark datasets are not installed; synthetic tests do not substitute for this integration test")
     with tempfile.TemporaryDirectory() as tmpdir:
         res = run_benchmark(skill="all", output_dir=tmpdir)
         assert res["status"] == "COMPLETED"

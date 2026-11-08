@@ -1,0 +1,21 @@
+{
+  "description": "Evaluation-only reference from Nhom3 section 3.2 and observed Wazuh telemetry. Never import into production detection.",
+  "criteria": [
+    {"id": "email_delivery", "description": "Email phishing được giao kèm attachment", "collection": "findings", "where": {"kind": "^phishing_delivery$"}, "limitation": "Mail connection/authentication logs alone do not establish delivery of this attachment."},
+    {"id": "archive", "description": "Lệnh thao tác gói ZIP", "collection": "findings", "where": {"kind": "^archive_operation$", "detail": "SecurityPatch_KB504991\\.zip"}},
+    {"id": "hta_execution", "description": "mshta thực thi HTA", "collection": "findings", "where": {"kind": "^signed_binary_script_execution$", "detail": "SecurityPatch_KB504991\\.hta"}},
+    {"id": "child_chain", "description": "Metadata tiến trình con từ mshta và lệnh biên dịch", "collection": "processes", "where": {"parent_image": "mshta\\.exe", "command_line": "csc\\.exe"}},
+    {"id": "control_connection", "description": "Kết nối đến peer cổng 4444", "collection": "connections", "where": {"destination_ip": "^10\\.10\\.50\\.25$", "destination_port": "^4444$"}},
+    {"id": "endpoint_account", "description": "Tài khoản thực thi Windows là Thanh", "collection": "processes", "where": {"user": "\\\\Thanh$", "image": "(?:mshta|whoami|powershell)\\.exe"}},
+    {"id": "groups_command", "description": "Lệnh whoami /groups", "collection": "findings", "where": {"kind": "^account_discovery$", "detail": "whoami\\s+/groups"}},
+    {"id": "administrators_result", "description": "Kết quả nhóm Administrators", "collection": "findings", "where": {"kind": "^verified_group_membership$"}, "limitation": "Sysmon process creation records a command, not its stdout. High integrity is not proof of a privilege-escalation event."},
+    {"id": "privileges_command", "description": "Lệnh whoami /priv", "collection": "findings", "where": {"kind": "^account_discovery$", "detail": "whoami\\s+/priv"}},
+    {"id": "system_discovery", "description": "Lệnh systeminfo", "collection": "findings", "where": {"kind": "^system_discovery$", "detail": "systeminfo"}},
+    {"id": "file_discovery", "description": "Lệnh tìm kiếm tệp", "collection": "findings", "where": {"kind": "^file_discovery$"}},
+    {"id": "file_read_command", "description": "Lệnh đọc tệp mục tiêu", "collection": "findings", "where": {"kind": "^local_file_access_command$", "detail": "quan trong\\.txt"}},
+    {"id": "transfer_command", "description": "Lệnh PowerShell đọc và gửi tệp", "collection": "findings", "where": {"kind": "^file_transfer_command$", "detail": "9999"}},
+    {"id": "transfer_connection", "description": "Kết nối đến peer cổng 9999", "collection": "connections", "where": {"destination_ip": "^10\\.10\\.50\\.25$", "destination_port": "^9999$"}},
+    {"id": "remote_receipt", "description": "Máy đích nhận đúng nội dung tệp", "collection": "findings", "where": {"kind": "^verified_remote_receipt$"}, "limitation": "Requires receiver-side evidence or equivalent capture/hash. A process command and a connection do not prove bytes received."},
+    {"id": "source_citations", "description": "Document IDs của mọi finding có trong snapshot độc lập", "operator": "citations"}
+  ]
+}

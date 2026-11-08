@@ -215,12 +215,13 @@ def run_benchmark(skill: str = "all", output_dir: str = "./reports") -> Dict[str
         f.write("\n".join(lines))
 
     print(f"\n[+] Benchmark hoàn tất trong {total_time} giây. Kết quả lưu tại: {scorecard_path}")
-    return {
+    from orchestrator.report_data import attach_html_output
+    return attach_html_output({"ioc": "BENCHMARK_ALL", "mode": "benchmark", "output_dir": output_dir}, {
         "status": "COMPLETED",
         "total_time_sec": total_time,
         "scorecard_file": scorecard_path,
         "details": results
-    }
+    })
 
 if __name__ == "__main__":
     skill_arg = sys.argv[1] if len(sys.argv) > 1 else "all"

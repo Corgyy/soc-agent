@@ -35,6 +35,9 @@
   },
   "wazuh_config": {
     "enabled": true,
+    "recent_hours": 1,
+    "max_events": 5000,
+    "index_pattern": "wazuh-alerts-*,wazuh-archives-*",
     "api_url": "https://localhost:55000",
     "api_user": "wazuh-wui",
     "api_password": "MyS3cr37P450r.*-",

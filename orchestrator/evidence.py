@@ -1,0 +1,364 @@
+"""Canonical, source-cited telemetry and reusable behavioral evidence assessment.
+
+No lab addresses, filenames, account names, or ports belong in this module.
+An observation of a command is not proof its intended effect succeeded.
+"""
+import base64
+from collections import Counter, defaultdict
+from copy import deepcopy
+from datetime import datetime, timezone
+import hashlib
+import html
+import ipaddress
+import json
+import re
+
+
+def parse_timestamp(value):
+    try:
+        parsed = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=parsed.tzinfo or timezone.utc).astimezone(timezone.utc)
+    except (ValueError, TypeError):
+        return None
+
+
+def clean_text(value):
+    text = html.unescape(str(value or ""))
+    # Wazuh may encode Windows backslashes twice. Do not use unicode_escape,
+    # which corrupts non-ASCII paths and interprets ordinary Windows \t or \n.
+    while "\\\\" in text:
+        text = text.replace("\\\\", "\\")
+    return text.replace('\\"', '"')
+
+
+def _pick(mapping, *names):
+    lowered = {str(k).lower(): v for k, v in mapping.items()}
+    return next((lowered[n.lower()] for n in names
+                 if lowered.get(n.lower()) is not None and lowered[n.lower()] != ""), None)
+
+
+def normalize_event(record):
+    source = deepcopy(record.get("_source", record))
+    if "result" in source and isinstance(source["result"], dict):
+        source = source["result"]
+    data = source.setdefault("data", {})
+    if not isinstance(data, dict):
+        data = source["data"] = {}
+    raw = source.get("full_log", "")
+    try:
+        decoded = json.loads(raw)
+        if isinstance(decoded, dict):
+            for key, value in decoded.items():
+                data.setdefault(key, value)
+    except (ValueError, TypeError):
+        pass
+    win = data.get("win", {})
+    win = win if isinstance(win, dict) else {}
+    system = win.get("system", {})
+    fields = win.get("eventdata", {})
+    system = system if isinstance(system, dict) else {}
+    fields = fields if isinstance(fields, dict) else {}
+    aliases = {
+        "UtcTime": ("utcTime",), "Image": ("image",), "CommandLine": ("commandLine",),
+        "ParentImage": ("parentImage",), "ParentCommandLine": ("parentCommandLine",),
+        "User": ("user",), "Hashes": ("hashes",), "TargetFilename": ("targetFilename",),
+        "SourceIp": ("sourceIp", "srcip", "src_ip", "id.orig_h"),
+        "DestinationIp": ("destinationIp", "dstip", "dest_ip", "id.resp_h"),
+        "SourcePort": ("sourcePort", "srcport", "id.orig_p"),
+        "DestinationPort": ("destinationPort", "dstport", "dest_port", "id.resp_p"),
+        "ProcessGuid": ("processGuid",), "ParentProcessGuid": ("parentProcessGuid",),
+        "ProcessId": ("processId",), "ParentProcessId": ("parentProcessId",),
+        "TargetObject": ("targetObject",), "Details": ("details",),
+        "IntegrityLevel": ("integrityLevel",), "QueryName": ("queryName",),
+    }
+    for canonical, names in aliases.items():
+        value = _pick(fields, canonical, *names) or _pick(data, canonical, *names) or _pick(source, canonical, *names)
+        if value is not None:
+            data[canonical] = clean_text(value) if isinstance(value, str) else value
+    audit = data.get("audit", {})
+    if isinstance(audit, dict):
+        audit_aliases = {"Image": ("exe",), "ParentImage": ("parent_exe",),
+                         "User": ("acct", "auid", "uid"), "ProcessId": ("pid",),
+                         "ParentProcessId": ("ppid",), "CommandLine": ("command", "proctitle")}
+        for canonical, names in audit_aliases.items():
+            if not data.get(canonical) and _pick(audit, *names) is not None:
+                data[canonical] = clean_text(_pick(audit, *names))
+        args = audit.get("execve", {})
+        if not data.get("CommandLine") and isinstance(args, dict):
+            data["CommandLine"] = " ".join(str(value) for name, value in sorted(
+                ((name, value) for name, value in args.items() if re.fullmatch(r"a\d+", name)),
+                key=lambda pair: int(pair[0][1:])))
+    data["EventID"] = str(_pick(system, "eventID") or _pick(data, "EventID", "EventCode") or "")
+    # Undecoded pfSense filterlog CSV: addresses and action are still evidence.
+    if isinstance(raw, str) and "filterlog" in raw:
+        parts = raw.split(":", 3)[-1].strip().split(",")
+        # Syslog prefix varies: locate the CSV by the first numeric rule field.
+        match = re.search(r"filterlog(?:\[\d+\])?:\s*(.*)", raw)
+        if match:
+            parts = match.group(1).split(",")
+            if len(parts) >= 22 and parts[8] == "4":
+                data.update({"action": parts[6], "SourceIp": parts[18],
+                             "DestinationIp": parts[19], "SourcePort": parts[20],
+                             "DestinationPort": parts[21], "protocol": parts[16]})
+    for canonical, name in (("SourceIp", "srcip"), ("DestinationIp", "dstip"),
+                             ("SourcePort", "srcport"), ("DestinationPort", "dstport")):
+        if data.get(canonical) is not None:
+            data[name] = data[canonical]
+    timestamp = data.get("UtcTime") or system.get("systemTime") or source.get("timestamp") or source.get("@timestamp")
+    parsed = parse_timestamp(timestamp)
+    if parsed:
+        source.setdefault("_ingest_timestamp", source.get("timestamp") or source.get("@timestamp"))
+        source["timestamp"] = parsed.isoformat()
+    if not source.get("_evidence"):
+        source["_evidence"] = {"index": record.get("_index"), "id": record.get("_id") or source.get("id")}
+    if not source["_evidence"].get("id"):
+        source["_evidence"]["id"] = "local:" + hashlib.sha256(
+            json.dumps(source, sort_keys=True, default=str).encode()).hexdigest()[:20]
+    return source
+
+
+def matches_ioc(event, ioc):
+    text = json.dumps(event, ensure_ascii=False).lower()
+    try:
+        address = ipaddress.ip_address(ioc)
+        # Prevent .25 matching .255 or an address embedded in a longer IPv6 token.
+        boundary = r"[\w.]" if address.version == 4 else r"[\w.:]"
+        return bool(re.search(r"(?<!" + boundary + ")" + re.escape(ioc.lower()) + r"(?!" + boundary + ")", text))
+    except ValueError:
+        return bool(re.search(r"(?<![\w.-])" + re.escape(ioc.lower()) + r"(?![\w.-])", text))
+
+
+def deduplicate(events):
+    result = {}
+    for record in events:
+        event = normalize_event(record)
+        # A Wazuh event can be indexed in both alerts and archives.
+        key = (event.get("agent", {}).get("id"), event.get("id"))
+        if not key[1]:
+            key = (event.get("timestamp"), json.dumps(event.get("data", {}), sort_keys=True),
+                   event.get("full_log"))
+        if key not in result:
+            result[key] = event
+            event.setdefault("_evidence_sources", [event["_evidence"]])
+        else:
+            for reference in event.get("_evidence_sources", [event["_evidence"]]):
+                if reference not in result[key]["_evidence_sources"]:
+                    result[key]["_evidence_sources"].append(reference)
+    return sorted(result.values(), key=lambda e: e.get("timestamp", ""))
+
+
+def infer_entities(events, ioc):
+    """Use endpoint ownership and flow endpoints, never RFC1918 as attacker truth."""
+    hosts, peer_votes = Counter(), Counter()
+    agent_ids = defaultdict(set)
+    for event in events:
+        data, agent = event.get("data", {}), event.get("agent", {})
+        owner = agent.get("ip")
+        src, dst = data.get("SourceIp") or data.get("srcip"), data.get("DestinationIp") or data.get("dstip")
+        endpoint = bool(data.get("win") or data.get("EventID"))
+        if owner and agent.get("id") != "000":
+            # A sensor observing a flow is not the victim endpoint.
+            if endpoint or (data.get("srcip") and not data.get("dstip")) or owner == ioc:
+                hosts[owner] += 3 if endpoint else 1
+                agent_ids[owner].add(agent.get("id"))
+        if src and dst and ioc in (src, dst):
+            if endpoint and owner:
+                peer_votes[dst if dst != owner else src] += 1
+            elif src == ioc:
+                hosts[dst] += 1
+    victim = hosts.most_common(1)[0][0] if hosts else "Unknown"
+    # Input IOC is a suspect peer unless it is an observed endpoint identity.
+    attacker = ioc if victim != ioc else (peer_votes.most_common(1)[0][0] if peer_votes else "Unknown")
+    selected_ids = sorted(aid for aid in agent_ids[victim] if aid)
+    observed_host_ips = sorted({event.get("data", {}).get("SourceIp") for event in events
+                               if event.get("agent", {}).get("id") in selected_ids
+                               and event.get("data", {}).get("SourceIp")})
+    return {"attacker_ip": attacker, "victim_ip": victim, "agent_ids": selected_ids,
+            "observed_host_source_ips": observed_host_ips,
+            "role_basis": "endpoint ownership and observed flow; peer role remains a hypothesis"}
+
+
+def assess_evidence(events):
+    """Extract reusable observations, temporal auth chains and process/flow links."""
+    events = deduplicate(events)
+    findings, processes, connections, auth, files = [], [], [], [], []
+    process_by_guid = {}
+
+    def finding(kind, technique, event, detail, strength="observed"):
+        findings.append({"kind": kind, "technique_id": technique, "status": strength,
+                         "timestamp": event.get("timestamp"), "detail": detail,
+                         "evidence_refs": event.get("_evidence_sources", [event["_evidence"]])})
+
+    for event in events:
+        data, agent = event.get("data", {}), event.get("agent", {})
+        ref = event["_evidence"]
+        common = {"time": event.get("timestamp"), "evidence_ref": ref,
+                  "agent_id": agent.get("id"), "host": agent.get("ip"), "user": data.get("User")}
+        cmd = data.get("CommandLine", "")
+        decoded = None
+        encoded = re.search(r"-(?:enc|encodedcommand|e|ec)\s+([A-Za-z0-9+/=]+)", cmd, re.I)
+        if encoded:
+            try:
+                decoded = base64.b64decode(encoded.group(1), validate=True).decode("utf-16-le")
+            except (ValueError, UnicodeError):
+                pass
+        behavior = (cmd + " " + (decoded or "")).lower()
+        image, parent = data.get("Image", ""), data.get("ParentImage", "")
+        if data.get("EventID") == "1" or cmd:
+            proc = {**common, "image": image, "command_line": cmd, "parent_image": parent,
+                    "process_guid": data.get("ProcessGuid"), "parent_process_guid": data.get("ParentProcessGuid"),
+                    "decoded_command": decoded, "integrity_level": data.get("IntegrityLevel")}
+            processes.append(proc)
+            if proc["process_guid"]:
+                process_by_guid[(agent.get("id"), proc["process_guid"])] = proc
+            executable = image.replace("\\", "/").split("/")[-1].lower()
+            if re.search(r"\.(?:zip|7z|rar|tar|gz)\b", behavior) and executable in (
+                    "winrar.exe", "7z.exe", "7za.exe", "unzip", "tar", "powershell.exe"):
+                finding("archive_operation", None, event,
+                        "Archive operation observed; phishing delivery is not established. " + cmd)
+            if executable == "mshta.exe" and (".hta" in behavior or "http" in behavior or "script:" in behavior):
+                finding("signed_binary_script_execution", "T1218.005", event,
+                        f"{image}: {cmd}", "suspicious")
+            if "powershell" in executable or "powershell" in behavior:
+                finding("powershell_execution", "T1059.001", event, decoded or cmd)
+            if re.search(r"\bwhoami(?:\.exe)?\b", behavior):
+                finding("account_discovery", "T1033", event, cmd)
+            if re.search(r"\bsysteminfo(?:\.exe)?\b|\buname\s+-a|\bhostname\b", behavior):
+                finding("system_discovery", "T1082", event, cmd)
+            if re.search(r"\bdir\s+.*(?:/s|/b)|get-childitem.*-recurse|\bfind\s+[/~]", behavior):
+                finding("file_discovery", "T1083", event, cmd)
+            if "readallbytes" in behavior or re.search(r"get-content|\btype\s+|\bcat\s+", behavior):
+                finding("local_file_access_command", "T1005", event, cmd)
+            read_file = "readallbytes" in behavior or "get-content" in behavior
+            send = any(t in behavior for t in (".write(", "uploadfile", "-method post", "-t ", "--upload-file"))
+            if read_file and send:
+                finding("file_transfer_command", "T1048", event,
+                        "File-read and send instructions observed; remote receipt is not established. " + (decoded or cmd),
+                        "suspicious")
+            if re.search(r"(?:apache|nginx|httpd|w3wp|php|tomcat)", parent, re.I) and executable in ("sh", "bash", "dash", "cmd.exe", "powershell.exe"):
+                finding("web_service_spawned_shell", "T1059.004" if ".exe" not in executable else "T1059.003",
+                        event, f"{parent} -> {image}: {cmd}", "suspicious")
+        src, dst = data.get("SourceIp"), data.get("DestinationIp")
+        if src and dst:
+            connections.append({**common, "src_ip": src, "destination_ip": dst,
+                                "destination_port": data.get("DestinationPort"), "image": image,
+                                "process_guid": data.get("ProcessGuid"),
+                                "action": data.get("action"), "bytes_out": data.get("orig_bytes") or data.get("bytes_out")})
+        if data.get("TargetFilename"):
+            files.append({**common, "target_filename": data["TargetFilename"], "image": image})
+        raw = event.get("full_log", "")
+        auth_match = re.search(r"(Failed|Accepted) (password|publickey) for (?:invalid user )?(\S+) from (\S+)", raw, re.I)
+        groups = event.get("rule", {}).get("groups", [])
+        eid = data.get("EventID")
+        outcome = None
+        if auth_match:
+            outcome = "success" if auth_match[1].lower() == "accepted" else "failure"
+            user, origin = auth_match[3], auth_match[4]
+        else:
+            user = data.get("dstuser") or data.get("srcuser") or data.get("User")
+            origin = data.get("srcip") or data.get("ipAddress")
+            if eid in ("4624", "4625") or "authentication_failed" in groups or "authentication_success" in groups:
+                outcome = "failure" if eid == "4625" or "authentication_failed" in groups else "success"
+        if outcome:
+            auth.append({**common, "user": user, "src_ip": origin, "outcome": outcome})
+        uri = str(data.get("url") or data.get("uri") or "")
+        http = data.get("http", {})
+        http_text = json.dumps(http).lower() + " " + uri.lower() + " " + raw.lower()
+        if any(t in http_text for t in ("sqlmap", "union%20select", "union select", "' or 1=1", "sleep(")):
+            finding("web_injection_attempt", "T1190", event,
+                    "Injection-like HTTP request observed; HTTP status alone does not establish exploitation. " + uri,
+                    "suspicious")
+
+    for connection in connections:
+        proc = process_by_guid.get((connection["agent_id"], connection.get("process_guid")))
+        if proc:
+            connection["process_evidence_ref"] = proc["evidence_ref"]
+    # Link precursor and child by GUID on the same endpoint, not just image basename.
+    lineage = [{"parent": process_by_guid[(p["agent_id"], p["parent_process_guid"])]["evidence_ref"],
+                "child": p["evidence_ref"]} for p in processes
+               if (p["agent_id"], p.get("parent_process_guid")) in process_by_guid]
+    auth_chains = []
+    grouped = defaultdict(list)
+    for event in auth:
+        grouped[(event["agent_id"], event["host"], event["src_ip"], event["user"])].append(event)
+    for key, attempts in grouped.items():
+        failures = []
+        for attempt in sorted(attempts, key=lambda e: e["time"] or ""):
+            current = parse_timestamp(attempt["time"])
+            failures = [f for f in failures if current and parse_timestamp(f["time"]) and
+                        0 <= (current - parse_timestamp(f["time"])).total_seconds() <= 900]
+            if attempt["outcome"] == "failure":
+                failures.append(attempt)
+            elif len(failures) >= 3 and key[2] and key[3]:
+                auth_chains.append({"src_ip": key[2], "user": key[3], "host": key[1],
+                                    "failed_count": len(failures), "success_time": attempt["time"],
+                                    "evidence_refs": [f["evidence_ref"] for f in failures] + [attempt["evidence_ref"]]})
+                findings.append({"kind": "authentication_failure_success_chain", "technique_id": "T1110.001",
+                                 "status": "suspicious", "timestamp": attempt["time"],
+                                 "detail": f"{len(failures)} failures followed by success for {key[3]} from {key[2]} within 15 minutes; authorization requires validation.",
+                                 "evidence_refs": auth_chains[-1]["evidence_refs"]})
+                failures = []
+    scan_groups = defaultdict(list)
+    for conn in connections:
+        scan_groups[(conn["src_ip"], conn["destination_ip"])].append(conn)
+    scans = []
+    for (src, dst), flows in scan_groups.items():
+        # A scan is temporal fan-out, not simply ports seen over fourteen days.
+        flows.sort(key=lambda f: f["time"] or "")
+        for offset, first in enumerate(flows):
+            anchor = parse_timestamp(first["time"])
+            window = [f for f in flows[offset:] if anchor and parse_timestamp(f["time"]) and
+                      0 <= (parse_timestamp(f["time"]) - anchor).total_seconds() <= 300]
+            ports = sorted({str(f["destination_port"]) for f in window if f["destination_port"]})
+            if len(ports) >= 5:
+                scans.append({"src_ip": src, "dest_ip": dst, "ports": ports,
+                              "actions": {p: sorted({f.get("action") or "unknown" for f in window
+                                                     if str(f["destination_port"]) == p}) for p in ports}})
+                findings.append({"kind": "port_scan_pattern", "technique_id": "T1046", "status": "suspicious",
+                                 "timestamp": first["time"], "detail": f"{src} -> {dst}: ports {', '.join(ports)} within five minutes; firewall pass does not establish service availability.",
+                                 "evidence_refs": [f["evidence_ref"] for f in window]})
+                break
+    kinds = {f["kind"] for f in findings}
+    gaps = ["Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation."]
+    clock_skew = []
+    for event in events:
+        observed, ingested = parse_timestamp(event.get("timestamp")), parse_timestamp(event.get("_ingest_timestamp"))
+        if observed and ingested and abs((ingested - observed).total_seconds()) > 300:
+            clock_skew.append({"evidence_ref": event["_evidence"],
+                               "event_time": observed.isoformat(), "ingest_time": ingested.isoformat(),
+                               "delta_seconds": (ingested - observed).total_seconds()})
+    if clock_skew:
+        gaps.append(f"{len(clock_skew)} events have more than five minutes of event/ingest time difference; verify endpoint clocks and replay delays before treating chronology as exact.")
+    if not connections:
+        gaps.append("No network telemetry retrieved; this is not evidence of benign activity.")
+    if not auth:
+        gaps.append("No authentication telemetry retrieved; account takeover is not established.")
+    if not any("mail" in e.get("location", "").lower() or "postfix" in str(e.get("predecoder", {})).lower() for e in events):
+        gaps.append("No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery.")
+    return {"event_count": len(events), "processes": processes, "connections": connections,
+            "files": files, "authentication": auth, "auth_chains": auth_chains, "scan_patterns": scans,
+            "lineage": lineage, "findings": findings, "telemetry_gaps": gaps,
+            "clock_skew": clock_skew,
+            "requires_investigation": any(f["status"] == "suspicious" for f in findings),
+            "multi_stage": len(kinds) >= 2,
+            "techniques": sorted({f["technique_id"] for f in findings if f["technique_id"]})}
+
+
+def assessment_markdown(assessment, search=None):
+    lines = ["## Bằng chứng kiểm chứng được và giới hạn kết luận", ""]
+    if search:
+        lines.append("Phạm vi UTC: `" + json.dumps(search.get("time_range", {})) + "`. Tối đa 14 ngày.")
+    lines.append(f"Đã phân tích {assessment.get('event_count', 0)} sự kiện sau khử trùng lặp.")
+    lines.extend(["", "| Thời gian UTC | Hành vi | MITRE | Mức bằng chứng | Nguồn index / document ID |", "|---|---|---|---|---|"])
+    for finding in assessment.get("findings", []):
+        refs = "; ".join(f"{r.get('index') or 'local'}/{r['id']}" for r in finding["evidence_refs"])
+        detail = finding["detail"].replace("|", "\\|").replace("\n", " ")
+        lines.append(f"| {finding.get('timestamp')} | {detail} | {finding['technique_id']} | {finding['status']} | {refs} |")
+    lines.extend(["", "### Kết nối quan sát được", ""])
+    for connection in assessment.get("connections", []):
+        r = connection["evidence_ref"]
+        lines.append(f"- {connection['time']}: `{connection['src_ip']} -> {connection['destination_ip']}:{connection['destination_port']}`; process `{connection['image']}`; nguồn `{r.get('index')}/{r['id']}`.")
+    lines.extend(["", "### Giới hạn", ""])
+    lines.extend("- " + gap for gap in assessment.get("telemetry_gaps", []))
+    lines.append("- MITRE là ánh xạ hành vi; trạng thái suspicious cần analyst xác minh ý định và thẩm quyền.")
+    return "\n".join(lines)

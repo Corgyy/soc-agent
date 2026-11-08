@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 from collections import Counter
 
 import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from orchestrator.evidence import normalize_event
 
 # Khởi tạo LolbasProvider từ tri thức chuẩn hóa
 try:
@@ -177,6 +179,8 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
 
     for record in get_records(input_file, SEARCH_KWS):
         try:
+            if isinstance(record.get('data'), dict) or '_source' in record:
+                record = normalize_event(record)
             data = record.get('result', record)
             # Hỗ trợ cấu trúc lồng của Wazuh
             if isinstance(record, dict) and 'data' in record and isinstance(record['data'], dict):
@@ -284,6 +288,10 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
                         "decoded_command": decoded,
                         "hashes": h_dict
                     }
+                    ev.update({"process_guid": data.get("ProcessGuid"),
+                               "parent_process_guid": data.get("ParentProcessGuid"),
+                               "evidence_ref": record.get("_evidence"),
+                               "integrity_level": data.get("IntegrityLevel")})
                     if lol_info:
                         ev["is_lolbin"] = True
                         ev["lolbas_category"] = lol_info.get("primary_category")

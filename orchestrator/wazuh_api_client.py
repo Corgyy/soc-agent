@@ -2,7 +2,10 @@ import os
 import sys
 import json
 import urllib3
-from typing import Dict, Any, List, Optional, Tuple
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+from typing import Dict, Any, List, Optional
+from orchestrator.evidence import normalize_event, matches_ioc, deduplicate
 
 urllib3.disable_warnings()
 
@@ -28,7 +31,10 @@ def load_wazuh_config() -> Dict[str, Any]:
         "indexer_user": "admin",
         "indexer_password": "SecretPassword",
         "verify_ssl": False,
-        "timeout": 5
+        "timeout": 5,
+        "recent_hours": 1,
+        "max_events": 5000,
+        "index_pattern": "wazuh-alerts-*,wazuh-archives-*"
     }
     if os.path.exists(config_path):
         try:
@@ -56,6 +62,10 @@ def load_wazuh_config() -> Dict[str, Any]:
 
     return defaults
 
+class WazuhQueryError(RuntimeError):
+    """A failed or incomplete search must not be treated as zero IOC matches."""
+
+
 class WazuhLiveClient:
     """
     Client kết nối trực tiếp cụm Live Wazuh SIEM qua REST API (Mode 3):
@@ -71,6 +81,9 @@ class WazuhLiveClient:
         self.verify_ssl = self.cfg.get("verify_ssl", False)
         self.timeout = self.cfg.get("timeout", 5)
         self._jwt_token: Optional[str] = None
+        self.last_search: Dict[str, Any] = {}
+        self.last_query: Dict[str, Any] = {}
+        self.query_audit: List[Dict[str, Any]] = []
 
     def check_connection(self) -> Dict[str, Any]:
         """Kiểm tra tình trạng kết nối tới cả Indexer và Manager."""
@@ -113,29 +126,96 @@ class WazuhLiveClient:
 
         return res
 
-    def _query_indexer(self, dsl_query: Dict[str, Any], index_pattern: str = "wazuh-alerts-*") -> List[Dict[str, Any]]:
-        """Gửi truy vấn OpenSearch DSL tới Wazuh Indexer."""
+    def _query_indexer(self, dsl_query: Dict[str, Any], index_pattern: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Read paginated alerts and raw events, preserving index/document IDs."""
         if requests is None:
-            return []
+            raise WazuhQueryError("Wazuh search requires the 'requests' package")
+        index_pattern = index_pattern or self.cfg.get("index_pattern", "wazuh-alerts-*,wazuh-archives-*")
+        limit = min(max(1, int(self.cfg.get("max_events", 5000))), 50000)
+        scroll_id = None
+        audit = {"index_pattern": index_pattern, "query": deepcopy(dsl_query), "pages": 0,
+                 "returned_count": 0, "truncated": False, "status": "searching"}
+        self.query_audit.append(audit)
+        self.last_query = audit
         try:
-            url = f"{self.indexer_url}/{index_pattern}/_search"
+            url = f"{self.indexer_url}/{index_pattern}/_search?scroll=1m&ignore_unavailable=true"
+            query = deepcopy(dsl_query)
+            query["size"] = min(query.get("size", 500), limit)
+            query["track_total_hits"] = True
             r = requests.post(
                 url,
                 auth=self.indexer_auth,
                 headers={"Content-Type": "application/json"},
-                json=dsl_query,
+                json=query,
                 verify=self.verify_ssl,
                 timeout=self.timeout
             )
-            if r.status_code == 200:
-                hits = r.json().get("hits", {}).get("hits", [])
-                return [h.get("_source", h) for h in hits]
-            return []
-        except Exception:
-            return []
+            events = []
+            while True:
+                if r.status_code != 200:
+                    raise WazuhQueryError(f"Wazuh Indexer search failed: HTTP {r.status_code}")
+                payload = r.json()
+                scroll_id = payload.get("_scroll_id", scroll_id)
+                if payload.get("timed_out") or payload.get("_shards", {}).get("failed", 0):
+                    raise WazuhQueryError("Wazuh Indexer search returned incomplete results")
+                hits = payload["hits"]["hits"]
+                audit["pages"] += 1
+                total = payload["hits"].get("total", {})
+                total = total.get("value", 0) if isinstance(total, dict) else total
+                audit["total_candidates"] = max(audit.get("total_candidates", 0), total)
+                events.extend(normalize_event(h) for h in hits[:limit - len(events)])
+                if len(events) >= limit:
+                    audit["truncated"] = audit["total_candidates"] > len(events) or (bool(scroll_id) and not total)
+                    break
+                if not hits or not scroll_id or len(events) >= audit["total_candidates"]:
+                    break
+                r = requests.post(f"{self.indexer_url}/_search/scroll",
+                                  auth=self.indexer_auth, verify=self.verify_ssl, timeout=self.timeout,
+                                  json={"scroll": "1m", "scroll_id": scroll_id})
+            audit.update({"returned_count": len(events), "status": "completed"})
+            return deduplicate(events)
+        except WazuhQueryError:
+            audit["status"] = "error"
+            raise
+        except Exception as exc:
+            audit["status"] = "error"
+            # Do not include connection details or credentials from the exception.
+            raise WazuhQueryError(f"Wazuh Indexer search failed ({type(exc).__name__})") from None
+        finally:
+            if scroll_id:
+                try:
+                    requests.delete(f"{self.indexer_url}/_search/scroll", auth=self.indexer_auth,
+                                    verify=self.verify_ssl, timeout=self.timeout,
+                                    json={"scroll_id": [scroll_id]})
+                except Exception:
+                    pass
+
+    @staticmethod
+    def _time_range(time_range: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+        """All live searches are bounded to at most fourteen days."""
+        if time_range is None:
+            end = datetime.now(timezone.utc)
+            start = end - timedelta(days=14)
+        else:
+            start = datetime.fromisoformat(time_range["gte"].replace("Z", "+00:00"))
+            end = datetime.fromisoformat(time_range["lte"].replace("Z", "+00:00"))
+            if start.tzinfo is None or end.tzinfo is None:
+                raise ValueError("Wazuh time range must include a timezone")
+            if not timedelta(0) < end - start <= timedelta(days=14):
+                raise ValueError("Wazuh time range must be positive and at most 14 days")
+        return {"gte": start.astimezone(timezone.utc).isoformat(),
+                "lte": end.astimezone(timezone.utc).isoformat()}
 
     def search_alerts_by_ioc(self, ioc: str, size: int = 500) -> List[Dict[str, Any]]:
-        """Tìm kiếm cảnh báo liên quan đến IOC mục tiêu."""
+        """Search recent alerts first; expand to 7 then 14 days only on zero hits."""
+        recent_hours = float(self.cfg.get("recent_hours", 1))
+        if not 0 < recent_hours <= 7 * 24:
+            raise ValueError("recent_hours must be greater than zero and at most 168")
+        size = min(max(1, size), 500)
+        # Freeze the upper bound so expansion cannot drift past the 14-day limit.
+        anchor = datetime.now(timezone.utc)
+        self.last_search = {"attempts": [], "max_lookback_days": 14,
+                            "status": "searching"}
         query = {
             "size": size,
             "query": {
@@ -144,6 +224,12 @@ class WazuhLiveClient:
                         {"match": {"data.srcip": ioc}},
                         {"match": {"data.dstip": ioc}},
                         {"match": {"agent.ip": ioc}},
+                        {"match_phrase": {"data.win.eventdata.destinationIp": ioc}},
+                        {"match_phrase": {"data.win.eventdata.sourceIp": ioc}},
+                        {"match_phrase": {"data.win.eventdata.commandLine": ioc}},
+                        {"match_phrase": {"data.win.eventdata.targetFilename": ioc}},
+                        {"match_phrase": {"data.win.eventdata.hashes": ioc}},
+                        {"match_phrase": {"data.url": ioc}},
                         {"wildcard": {"full_log": f"*{ioc}*"}}
                     ],
                     "minimum_should_match": 1
@@ -151,19 +237,51 @@ class WazuhLiveClient:
             },
             "sort": [{"timestamp": {"order": "desc"}}]
         }
-        return self._query_indexer(query)
+        for hours in dict.fromkeys([recent_hours, 7 * 24, 14 * 24]):
+            time_range = self._time_range({
+                "gte": (anchor - timedelta(hours=hours)).isoformat(),
+                "lte": anchor.isoformat()
+            })
+            bounded_query = deepcopy(query)
+            bounded_query["query"]["bool"]["filter"] = [
+                {"range": {"timestamp": time_range}}
+            ]
+            attempt = {"lookback_hours": hours, "time_range": time_range}
+            self.last_search["attempts"].append(attempt)
+            self.last_search["time_range"] = time_range
+            try:
+                candidates = self._query_indexer(bounded_query)
+                hits = [h for h in candidates if matches_ioc(h, ioc)]
+                if not hits and self.last_query.get("truncated"):
+                    raise WazuhQueryError("IOC search candidate limit reached; narrow the scope before concluding no matches")
+            except WazuhQueryError:
+                attempt["status"] = "error"
+                self.last_search["status"] = "error"
+                raise
+            attempt.update({"status": "completed", "returned_count": len(hits),
+                            "rejected_candidates": len(candidates) - len(hits),
+                            "result_limit_reached": self.last_query.get("truncated", len(hits) >= size)})
+            if hits:
+                self.last_search["status"] = "matched"
+                return hits
+        self.last_search["status"] = "not_found"
+        return []
 
-    def search_sysmon_events(self, dest_ip: str, size: int = 500) -> List[Dict[str, Any]]:
-        """Tìm kiếm sự kiện Sysmon Host Forensics trên Wazuh Indexer."""
+    def search_sysmon_events(self, dest_ip: str, size: int = 500,
+                             time_range: Optional[Dict[str, str]] = None,
+                             agent_ids: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+        """Retrieve endpoint telemetry (Windows, Linux, auth) scoped to its identity."""
+        identities = [{"term": {"agent.id": aid}} for aid in (agent_ids or []) if aid != "000"]
+        if not identities:
+            if not dest_ip or dest_ip == "Unknown":
+                return []
+            identities = [{"match_phrase": {"agent.ip": dest_ip}}]
         query = {
-            "size": size,
+            "size": min(max(1, size), 500),
             "query": {
                 "bool": {
-                    "should": [
-                        {"match": {"data.win.eventdata.DestinationIp": dest_ip}},
-                        {"match": {"agent.ip": dest_ip}},
-                        {"match": {"rule.groups": "sysmon"}}
-                    ],
+                    "filter": [{"range": {"timestamp": self._time_range(time_range)}}],
+                    "should": identities,
                     "minimum_should_match": 1
                 }
             },
@@ -171,19 +289,24 @@ class WazuhLiveClient:
         }
         return self._query_indexer(query)
 
-    def search_network_events(self, src_ip: str, size: int = 500) -> List[Dict[str, Any]]:
+    def search_network_events(self, src_ip: str, size: int = 500,
+                              time_range: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
         """Tìm kiếm sự kiện lưu lượng mạng (Firewall / Zeek / Suricata) trên Wazuh Indexer."""
         query = {
-            "size": size,
+            "size": min(max(1, size), 500),
             "query": {
                 "bool": {
+                    "filter": [{"range": {"timestamp": self._time_range(time_range)}}],
                     "should": [
                         {"match": {"data.srcip": src_ip}},
-                        {"match": {"data.dstip": src_ip}}
+                        {"match": {"data.dstip": src_ip}},
+                        {"match_phrase": {"data.win.eventdata.destinationIp": src_ip}},
+                        {"match_phrase": {"data.win.eventdata.sourceIp": src_ip}},
+                        {"wildcard": {"full_log": f"*{src_ip}*"}}
                     ],
                     "minimum_should_match": 1
                 }
             },
             "sort": [{"timestamp": {"order": "desc"}}]
         }
-        return self._query_indexer(query)
+        return [h for h in self._query_indexer(query) if matches_ioc(h, src_ip)]

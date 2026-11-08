@@ -101,6 +101,73 @@ doppler run -- python run_server.py
 
 3. Nhấn **Submit ▶️** để quan sát đồ thị LangGraph rẽ nhánh song song và tổng hợp kết quả.
 
+Trong `wazuh_live`, hệ thống tìm IOC trong **1 giờ gần nhất** trước. Chỉ khi
+truy vấn thành công nhưng không có kết quả, phạm vi mới mở rộng đến **7 ngày**,
+rồi **14 ngày**. Có kết quả ở bước nào thì dừng mở rộng ở bước đó. Mốc kết thúc
+được cố định theo UTC lúc bắt đầu tìm; không truy vấn quá 14 ngày về trước.
+`wazuh_config.recent_hours` trong `config.json` điều chỉnh cửa sổ ban đầu
+(lớn hơn 0 và không quá 168 giờ); giới hạn tối đa vẫn là 14 ngày.
+
+Các truy vấn host/network dùng cùng phạm vi đã chọn ở bước tìm IOC. Lịch sử
+mở rộng và khoảng thời gian được lưu trong `reports/triage_context.json`
+(trường `wazuh_search`) và state của case. Lỗi HTTP, kết nối, timeout hoặc
+kết quả không đầy đủ sẽ dừng lượt điều tra với lỗi thay vì kích hoạt mở rộng.
+Không thấy IOC trong 14 ngày không đồng nghĩa IOC an toàn. Agent tìm trên
+`wazuh-alerts-*,wazuh-archives-*`, kiểm tra IOC chính xác, phân trang từng 500
+bản ghi và mặc định giới hạn 5.000 bản ghi ứng viên cho mỗi truy vấn
+(`wazuh_config.max_events`). Nếu chạm giới hạn, báo cáo nêu dữ liệu chưa đầy đủ.
+Giới hạn thời gian áp dụng cho trường `timestamp` trong Wazuh; nếu Event Time
+khác Ingest Time hơn 5 phút, báo cáo yêu cầu xác minh đồng hồ và độ trễ nhập log.
+
+Endpoint được truy vấn theo `agent.id` suy ra từ log; bằng chứng được lưu ở
+`live_case_evidence.json`, các quan sát và document IDs ở `evidence_assessment.json`.
+Các bước playbook tái sử dụng dữ liệu case và không được đóng báo động giả chỉ
+vì không thấy flow. Báo cáo phân biệt quan sát, nghi vấn và điều chưa chứng minh.
+Đây là điều tra theo yêu cầu, chưa phải cơ chế giám sát liên tục. Xem
+[đánh giá thực nghiệm](docs/evaluation/WAZUH_SCENARIO_EVALUATION.md) và
+[hướng dẫn điều tra tổng quát](docs/evaluation/INVESTIGATION_GUIDE.md).
+
+### Báo cáo HTML bổ sung cho tất cả mode
+
+Các mode `wazuh_live`, `botsv1_offline`, `benchmark` và các nhánh đóng ca sớm
+đều xuất thêm HTML bên cạnh báo cáo hiện có. Output graph có trường
+`final_report_html_path`; CLI cũng hiển thị đường dẫn HTML.
+
+| Nhánh | HTML bổ sung |
+|---|---|
+| Điều tra live/offline | `IR_REPORT_<IOC>.html` |
+| Đóng báo động giả | `benign_case_summary.html` |
+| Fast path | `fast_path_summary.html` |
+| Benchmark (CLI hoặc graph benchmark_runner) | `BENCHMARK_SCORECARD.html` |
+
+Phần mặc định chỉ hiển thị tổng quan, attack path gộp và timeline graph.
+Command, document ID và toàn bộ tiến trình nằm trong phần mở rộng. Attack
+path chỉ nối nhóm có liên kết GUID được kiểm chứng; đường timeline chỉ thứ
+tự quan sát, không khẳng định nhân quả. Benchmark hiển thị graph skill độc
+lập, không tạo một câu chuyện tấn công từ các dataset khác nhau.
+
+File tự chứa CSS/JavaScript, mở ngoại tuyến, không gọi lại LLM/Wazuh.
+Nếu dữ liệu offline thiếu GUID hoặc timestamp, HTML nêu thiếu dữ liệu thay
+vì dựng cạnh hoặc thời gian giả; tham chiếu `local-result` trỏ vào JSON kết
+quả, không phải document ID SIEM. Lỗi xuất HTML không chặn báo cáo gốc.
+
+Để tạo HTML từ một ca đã chạy, không cần điều tra lại:
+
+```powershell
+python scripts/render_html_report.py --case-dir reports/phishing_docx_studio_01
+```
+
+Nếu dùng container hiện hữu (thư mục scripts chưa được bind mount):
+
+```powershell
+Get-Content -Raw scripts/render_html_report.py | docker exec -i -w /app soc-agent-server python - --case-dir /app/reports/phishing_docx_studio_01
+```
+
+Lượt chạy mới lưu thêm `html_report_context.json` để có thể dựng lại HTML ở
+mọi mode. Ca live cũ vẫn dựng được từ `evidence_assessment.json`,
+`triage_context.json` và `llm_triage_trace.json`. HTML chỉ là đầu ra bổ sung;
+báo cáo Markdown, JSON và logic điều tra hiện tại vẫn được giữ.
+
 ---
 
 ## 🔍 4. Giám sát & Debug Chuyên Sâu qua LangSmith

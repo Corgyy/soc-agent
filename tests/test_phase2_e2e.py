@@ -98,6 +98,8 @@ def test_pipeline_e2e_wazuh_offline_lab_isolated():
         # 2. File báo cáo IR tồn tại và có nội dung
         assert final_state["final_report_path"] is not None
         assert os.path.exists(final_state["final_report_path"])
+        assert os.path.exists(final_state["final_report_html_path"])
+        assert "BOTSv1 Offline" in open(final_state["final_report_html_path"], encoding="utf-8").read()
         with open(final_state["final_report_path"], "r", encoding="utf-8") as f:
             content = f.read()
             assert "# BÁO CÁO ĐIỀU TRA SỰ CỐ AN NINH MẠNG" in content

@@ -48,6 +48,9 @@ class CaseState(TypedDict):
     target_timestamp: Optional[str]           # Mốc thời gian xảy ra sự cố
     time_window_minutes: int                  # Bán kính thời gian điều tra (+/- phút)
     triage_context: Optional[Dict[str, Any]]  # Toàn bộ ngữ cảnh Triage
+    wazuh_search: Optional[Dict[str, Any]]   # Bounded live search attempts and selected UTC range
+    wazuh_case_file: Optional[str]          # Case-first raw event cache with index/document IDs
+    evidence_assessment: Optional[Dict[str, Any]]  # Reusable behavioral observations and coverage gaps
 
     # 3. Tình báo mối đe dọa ban đầu (Phase 1)
     initial_recon: Optional[Dict[str, Any]]   # Kết quả OSINT từ VirusTotal/AbuseIPDB
@@ -65,6 +68,7 @@ class CaseState(TypedDict):
     attack_timeline: Optional[List[Dict[str, Any]]] # Trục thời gian diễn biến sự cố
     final_report_path: Optional[str]                # Đường dẫn file báo cáo Markdown
     final_report_md: Optional[str]                  # Nội dung báo cáo Markdown
+    final_report_html_path: Optional[str]           # Additional offline HTML viewer; Markdown remains primary
 
     # 7. Trạng thái & Chuỗi kiểm chứng (Verification Chain)
     verification_chain: Annotated[List[Dict[str, Any]], operator.add]

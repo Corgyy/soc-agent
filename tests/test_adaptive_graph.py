@@ -84,8 +84,8 @@ def test_adaptive_graph_routers():
     } # type: ignore
     assert route_after_triage(state_full) == "recon"
 
-def test_fast_path_execution_e2e(tmp_path):
-    """Kiểm thử thực thi End-to-End nhánh Fast-Path đóng trong <1s."""
+def test_missing_ioc_evidence_does_not_close_false_positive(tmp_path):
+    """No matching telemetry must never be treated as proof of a false positive."""
     out_dir = str(tmp_path)
     initial_state = {
         "ioc": "scan_port_probe",
@@ -115,7 +115,7 @@ def test_fast_path_execution_e2e(tmp_path):
     }
     
     res = graph.invoke(initial_state)
-    assert res["status"] in ["closed_noise", "closed_false_positive"]
+    assert res["status"] not in ["closed_noise", "closed_false_positive"]
     assert res["final_report_path"] is not None
     assert os.path.exists(res["final_report_path"])
     assert len(res["verification_chain"]) >= 2 # Triage + Fast-Path

@@ -1,5 +1,6 @@
 import json
 import os
+import ntpath
 import sys
 import ipaddress
 import argparse
@@ -124,7 +125,7 @@ class CorrelationEngine:
             img = proc.get("image", "")
             cmd = proc.get("command_line", "")
             decoded = proc.get("decoded_command", "")
-            img_name = os.path.basename(img)
+            img_name = ntpath.basename(img)
             
             # Hash extraction
             hashes = proc.get("hashes") or {}
@@ -175,15 +176,15 @@ class CorrelationEngine:
             if ip and ip not in [self.victim_ip, self.attacker_ip]:
                 is_pub = self.is_public_ip(ip)
                 score = 100 if is_pub else 30
-                ctx = f"Host process {os.path.basename(conn.get('image',''))} connected to {ip}"
+                ctx = f"Host process {ntpath.basename(conn.get('image',''))} connected to {ip}"
                 self.add_ioc("ip", ip, score, ctx, "host_event_id_3")
 
         # 3. Store File Creations (EventID 11)
         self.host_file_creations = host_data.get("file_creation_events", [])
         for fce in self.host_file_creations:
-            fname = os.path.basename(fce.get("target_filename", ""))
+            fname = ntpath.basename(fce.get("target_filename", ""))
             if fname:
-                self.add_ioc("domain", fname, 50, f"File created by {os.path.basename(fce.get('image',''))}", "host_event_id_11")
+                self.add_ioc("domain", fname, 50, f"File created by {ntpath.basename(fce.get('image',''))}", "host_event_id_11")
 
         # 4. Store Authentication Anomalies (Linux SSH Brute Force / Credential Stuffing)
         for auth in host_data.get("auth_anomalies", []):
@@ -224,7 +225,7 @@ class CorrelationEngine:
         for conn in self.host_net_conns:
             dest_ip = conn.get("destination_ip")
             dest_port = str(conn.get("destination_port"))
-            proc_name = os.path.basename(conn.get("image", ""))
+            proc_name = ntpath.basename(conn.get("image", ""))
             
             # Match with dynamically identified network anomalies
             if dest_ip in self.network_anomalies["ip"] or dest_port in self.network_anomalies["port"]:
@@ -238,7 +239,7 @@ class CorrelationEngine:
                     data["contexts"].add(f"MATCH: {proc_name} -> {dest_ip}:{dest_port} (Anomalous Flow)")
 
         # 2. Command-File Creation Linkage (Droppers)
-        created_files = {os.path.basename(f.get("target_filename", "")).lower() for f in self.host_file_creations}
+        created_files = {ntpath.basename(f.get("target_filename", "")).lower() for f in self.host_file_creations}
         for val_low, data in self.pools["domain"].items():
             if val_low in created_files and "host_cmd_regex" in data["sources"]:
                 data["score"] += self.weights.get("command_dropper_match", 3000)

@@ -2,7 +2,7 @@ import os
 import pytest
 from orchestrator.state import CaseState
 
-def test_botsv1_triage_does_not_drop_to_fast_path():
+def test_botsv1_triage_does_not_drop_to_fast_path(tmp_path):
     """
     TDD Step 1 (RED): Tái hiện và ngăn chặn lỗi hồi quy (Regression Test).
     IOC 40.80.148.42 trong kịch bản BOTSv1 nhắm tới máy chủ Joomla nội bộ 192.168.250.70
@@ -10,12 +10,14 @@ def test_botsv1_triage_does_not_drop_to_fast_path():
     BẮT BUỘC KHÔNG ĐƯỢC bị phân loại nhầm thành fast_path.
     """
     from orchestrator.nodes import triage_node
+    if not os.path.exists("./data/alerts_trigger_botsv1.json"):
+        pytest.skip("BOTSv1 dataset is not installed")
     
     state: CaseState = {
         "ioc": "40.80.148.42",
         "mode": "botsv1_offline",
         "dataset_mode": "standard",
-        "output_dir": "./reports",
+        "output_dir": str(tmp_path),
         "alert_file": "./data/alerts_trigger_botsv1.json",
         "sysmon_file": "./data/sysmon_logs_botsv1.json",
         "network_file": "./data/network_streams_botsv1.json",

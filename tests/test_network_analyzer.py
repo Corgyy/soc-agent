@@ -14,6 +14,16 @@ calculate_entropy = mod.calculate_entropy
 calculate_symbol_density = mod.calculate_symbol_density
 get_iqr_threshold = mod.get_iqr_threshold
 
+
+def test_missing_port_does_not_generate_fake_rare_port_ioc(tmp_path):
+    path = tmp_path / "application.json"
+    path.write_text(json.dumps([{
+        "timestamp": "2026-11-02T10:00:00Z", "data": {"srcip": "198.51.100.77", "url": "/"}
+    }]), encoding="utf-8")
+    result = analyze_network("198.51.100.77", "None", str(path))
+    assert not any("None:None" in finding.get("value", "")
+                   for finding in result.get("critical_findings", []) + result.get("contextual_findings", []))
+
 def test_math_helper_functions():
     """Kiểm tra toàn vẹn các hàm toán học: Shannon Entropy, Symbol Density, IQR Threshold."""
     # Entropy chuỗi đơn giản vs ngẫu nhiên

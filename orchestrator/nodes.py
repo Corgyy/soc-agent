@@ -4,6 +4,10 @@ import json
 import time
 from datetime import datetime, timezone
 from typing import Dict, Any
+from orchestrator.evidence import (deduplicate, infer_entities, assess_evidence,
+                                   assessment_markdown)
+from orchestrator.html_report import render_html_report
+from orchestrator.report_data import attach_html_output
 from orchestrator.analyst_debugger import debugger, live_trace_router_decision
 from orchestrator.state import CaseState
 from orchestrator.mitre_provider import MitreAttckProvider
@@ -68,35 +72,77 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     Sử dụng LLM DeepSeek để nhận diện ý đồ đối thủ (Initial Hypothesis), xóa bỏ hardcode phỏng đoán.
     """
     out_dir = state.get("output_dir", "./reports")
+    os.makedirs(out_dir, exist_ok=True)
     triage_path = os.path.join(out_dir, "triage_context.json")
     ioc = clean_ioc(state["ioc"])
+    wazuh_search = None
+    evidence_assessment = None
+    wazuh_case_file = None
+    query_history = []
     
     # Mode 3: Live Wazuh SIEM REST API
     if state.get("mode") == "wazuh_live":
         from orchestrator.wazuh_api_client import WazuhLiveClient
         client = WazuhLiveClient()
         live_hits = client.search_alerts_by_ioc(ioc)
+        wazuh_search = client.last_search
         if live_hits:
+            roles = infer_entities(live_hits, ioc)
+            host_hits = client.search_sysmon_events(
+                roles["victim_ip"], time_range=wazuh_search["time_range"],
+                agent_ids=roles["agent_ids"]
+            )
+            case_events = deduplicate(live_hits + host_hits)
+            evidence_assessment = assess_evidence(case_events)
+            query_history = client.query_audit
+            if any(q.get("truncated") for q in query_history):
+                evidence_assessment["telemetry_gaps"].append(
+                    "Collection budget reached; some candidate events were not retrieved. Findings are partial."
+                )
+            wazuh_case_file = os.path.join(out_dir, "live_case_evidence.json")
+            with open(wazuh_case_file, "w", encoding="utf-8") as f:
+                json.dump(case_events, f, ensure_ascii=False, indent=2)
+            with open(os.path.join(out_dir, "evidence_assessment.json"), "w", encoding="utf-8") as f:
+                json.dump(evidence_assessment, f, ensure_ascii=False, indent=2)
             temp_alerts = os.path.join(out_dir, "live_wazuh_alerts.json")
             with open(temp_alerts, "w", encoding="utf-8") as f:
-                json.dump(live_hits, f)
+                json.dump(case_events, f)
             result = run_alert_triage(
                 ioc=ioc,
                 alert_file=temp_alerts,
                 sysmon_file="nonexistent.json",
                 output_file=triage_path
             )
+            result["inferred_entities"] = roles
+            host_seeds = [event for event in live_hits
+                          if event.get("agent", {}).get("id") in roles["agent_ids"]]
+            if host_seeds:
+                result.setdefault("timeline", {})["first_seen"] = min(
+                    event["timestamp"] for event in host_seeds if event.get("timestamp")
+                )
+            result["query_history"] = query_history
+            # Behavioral context survives generic/misconfigured SIEM rule names.
+            behavioral_signatures = [{"signature": f"{item['kind']} ({item['technique_id']}): {item['detail']}",
+                                      "count": 1} for item in evidence_assessment["findings"]
+                                     if item["status"] == "suspicious"]
+            result["top_signatures"] = behavioral_signatures[:8] + result.get("top_signatures", [])[:2]
+            result["evidence_assessment"] = evidence_assessment
         else:
             result = {
                 "ioc_investigated": ioc,
                 "source_data": "Live Wazuh Indexer",
                 "matched_records_count": 0,
-                "warnings": [f"No live Wazuh alerts found for IOC '{ioc}'."],
+                "warnings": [f"No Wazuh alerts found for IOC '{ioc}' within the last 14 days. This does not establish that the IOC is benign."],
                 "inferred_entities": {"attacker_ip": ioc, "victim_ip": "Unknown"},
                 "timeline": {"first_seen": "Unknown", "duration_minutes": 0, "recommended_window_minutes": 10}
             }
-            with open(triage_path, "w", encoding="utf-8") as f:
-                json.dump(result, f, indent=2)
+        result["wazuh_search"] = wazuh_search
+        if wazuh_search["attempts"][-1].get("result_limit_reached"):
+            result.setdefault("warnings", []).append(
+                "Wazuh collection budget reached: search results are incomplete."
+            )
+        with open(triage_path, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=2, ensure_ascii=False)
     else:
         alert_f = state.get("alert_file") or "./data/alerts_trigger_botsv1.json"
         sysmon_f = state.get("sysmon_file") or "./data/sysmon_logs_botsv1.json"
@@ -139,6 +185,16 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         top_signatures=top_signatures,
         matched_count=matched_count
     )
+    if evidence_assessment and initial_hypothesis.get("llm_provider") == "rule_based_fallback":
+        candidates = [item for item in evidence_assessment["findings"] if item.get("technique_id")]
+        candidates.sort(key=lambda item: item["status"] != "suspicious")
+        if candidates:
+            primary = candidates[0]
+            initial_hypothesis.update({
+                "mitre_technique_hypothesis": primary["technique_id"],
+                "suspected_intent": f"Hành vi cần xác minh: {primary['kind']}",
+                "threat_level": "HIGH" if primary["status"] == "suspicious" else "MEDIUM"
+            })
     
     tech_id = initial_hypothesis.get("mitre_technique_hypothesis") or "T1190"
     threat_level = initial_hypothesis.get("threat_level", "MEDIUM")
@@ -179,6 +235,11 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         investigation_tier = "full_ir"
         target_domains = ["host", "network"]
 
+    # A playbook's primary domain must not suppress observed cross-domain stages.
+    if evidence_assessment and evidence_assessment.get("requires_investigation"):
+        investigation_tier = "full_ir"
+        target_domains = ["host", "network"]
+
     # Xuất tệp trace kiểm chứng nhận thức riêng biệt (Cognitive XAI Trace): reports/llm_triage_trace.json
     trace_path = os.path.join(out_dir, "llm_triage_trace.json")
     trace_payload = {
@@ -208,6 +269,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         "victim_ip": victim_ip,
         "target_timestamp": target_ts,
         "window_minutes": window,
+        "wazuh_search": wazuh_search,
         "investigation_tier": investigation_tier,
         "mitre_technique_hypothesis": tech_id,
         "suspected_intent": initial_hypothesis.get("suspected_intent"),
@@ -223,6 +285,9 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         "target_timestamp": target_ts,
         "time_window_minutes": window,
         "triage_context": result,
+        "wazuh_search": wazuh_search,
+        "evidence_assessment": evidence_assessment,
+        "wazuh_case_file": wazuh_case_file,
         "investigation_tier": investigation_tier,
         "target_domains": target_domains,
         "mitre_context": mitre_context,
@@ -235,7 +300,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         "re_triage_history": [],
         "pivot_count": 0,
         "needs_pivot": False,
-        "queries_history": [],
+        "queries_history": query_history,
         "verification_chain": [audit_entry],
         "errors": [result["error"]] if "error" in result else []
     }
@@ -284,12 +349,12 @@ def close_benign_node(state: CaseState) -> Dict[str, Any]:
         "action": "CLOSE_FALSE_POSITIVE"
     }
     
-    return {
+    return attach_html_output(state, {
         "final_report_path": report_file,
         "final_report_md": summary_content,
         "status": "closed_false_positive",
         "verification_chain": [audit_entry]
-    }
+    }, renderer=render_html_report)
 
 def step_executor_node(state: CaseState) -> Dict[str, Any]:
     """
@@ -421,6 +486,16 @@ def step_executor_node(state: CaseState) -> Dict[str, Any]:
             "status": "Queried"
         }
 
+    assessment = state.get("evidence_assessment") or {}
+    if state.get("mode") == "wazuh_live":
+        step_evidence["case_findings"] = assessment.get("findings", [])
+        step_evidence["telemetry_gaps"] = assessment.get("telemetry_gaps", [])
+        step_evidence["requires_investigation"] = assessment.get("requires_investigation", False)
+        step_evidence["coverage_incomplete"] = (
+            not assessment.get("event_count") or
+            any(q.get("truncated") for q in state.get("queries_history", []))
+        )
+
     # 2. Điểm chạm 2: Gọi LLM Re-Triage Arbiter + Code Sanity Guardrail
     hypothesis = state.get("initial_hypothesis") or {
         "suspected_intent": "Kiểm tra viễn trắc an ninh",
@@ -517,12 +592,12 @@ def fast_path_node(state: CaseState) -> Dict[str, Any]:
         "verdict": "CLOSED_NOISE"
     }
     
-    return {
+    return attach_html_output(state, {
         "final_report_path": report_file,
         "final_report_md": summary_content,
         "status": "closed_noise",
         "verification_chain": [audit_entry]
-    }
+    }, renderer=render_html_report)
 
 def re_triage_router(state: CaseState) -> str:
     """
@@ -548,7 +623,7 @@ def re_triage_router(state: CaseState) -> str:
         reason = f"Phán quyết {verdict}: Bằng chứng viễn trắc chứng minh vô hại/Antivirus -> Đóng case False Positive"
     elif action == "ESCALATE_FULL_IR" or verdict == "CONFIRMED_MALICIOUS":
         selected_branch = "recon"
-        reason = f"Phán quyết {verdict}: Bằng chứng xác thực độc hại -> Leo thang điều tra đa nguồn (Tier 3 Full-IR)"
+        reason = f"Phán quyết {verdict}: Có bằng chứng cần điều tra thêm -> Điều tra đa nguồn (Tier 3 Full-IR)"
     elif cur_step < len(chain) and cur_step < budget:
         selected_branch = "step_executor"
         reason = f"Phán quyết {verdict}: Chưa đủ bằng chứng và còn bước điều tra (Bước {cur_step + 1}/{len(chain)}) -> Tiếp tục thẩm định"
@@ -639,7 +714,12 @@ def host_node(state: CaseState) -> Dict[str, Any]:
     if state.get("mode") == "wazuh_live":
         from orchestrator.wazuh_api_client import WazuhLiveClient
         client = WazuhLiveClient()
-        live_sysmon = client.search_sysmon_events(victim_ip)
+        search_range = (state.get("wazuh_search") or {}).get("time_range")
+        if state.get("wazuh_case_file"):
+            with open(state["wazuh_case_file"], encoding="utf-8") as f:
+                live_sysmon = json.load(f)
+        else:
+            live_sysmon = client.search_sysmon_events(victim_ip, time_range=search_range)
         temp_sysmon = os.path.join(out_dir, "live_wazuh_sysmon.json")
         with open(temp_sysmon, "w", encoding="utf-8") as f:
             json.dump(live_sysmon, f)
@@ -724,7 +804,12 @@ def network_node(state: CaseState) -> Dict[str, Any]:
     if state.get("mode") == "wazuh_live":
         from orchestrator.wazuh_api_client import WazuhLiveClient
         client = WazuhLiveClient()
-        live_net = client.search_network_events(attacker_ip)
+        search_range = (state.get("wazuh_search") or {}).get("time_range")
+        if state.get("wazuh_case_file"):
+            with open(state["wazuh_case_file"], encoding="utf-8") as f:
+                live_net = json.load(f)
+        else:
+            live_net = client.search_network_events(attacker_ip, time_range=search_range)
         temp_net = os.path.join(out_dir, "live_wazuh_network.json")
         with open(temp_net, "w", encoding="utf-8") as f:
             json.dump(live_net, f)
@@ -788,6 +873,24 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
     """Phase 3: So khớp chéo bằng chứng (Hội tụ 2 nhánh song song)."""
     out_dir = state.get("output_dir", "./reports")
     manifest_path = os.path.join(out_dir, "pivot_manifest.json")
+    if state.get("mode") == "wazuh_live":
+        assessment = state.get("evidence_assessment") or {}
+        # Co-occurrence or a reputation lookup is not confirmation of compromise.
+        # Live correlation uses host-scoped GUID links and temporal auth chains.
+        correlation = {"lineage": assessment.get("lineage", []),
+                       "process_network_links": [conn for conn in assessment.get("connections", [])
+                                                 if conn.get("process_evidence_ref")],
+                       "auth_chains": assessment.get("auth_chains", []),
+                       "scan_patterns": assessment.get("scan_patterns", [])}
+        manifest = {"iocs": [], "commands": [], "correlation": correlation,
+                    "note": "Observed peers remain evidence; no automatic malicious confirmation from co-occurrence."}
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, indent=2)
+        return {"correlation_results": correlation, "pivot_manifest": manifest,
+                "needs_pivot": False,
+                "verification_chain": [{"phase": "Phase 3 - Source-cited Correlation", "status": "SUCCESS",
+                                        "lineage_links": len(correlation["lineage"]),
+                                        "process_network_links": len(correlation["process_network_links"])}]}
     log_path = os.path.join(out_dir, "log_collector_result.json")
     net_path = os.path.join(out_dir, "network_analyzer_result.json")
     triage_path = os.path.join(out_dir, "triage_context.json")
@@ -895,11 +998,74 @@ def pivot_node(state: CaseState) -> Dict[str, Any]:
         "errors": [result["error"]] if "error" in result else []
     }
 
+def _report_live_case(state: CaseState) -> Dict[str, Any]:
+    """Source-cited live report; never fill missing kill-chain stages by assumption."""
+    out_dir = state.get("output_dir", "./reports")
+    ioc = clean_ioc(state["ioc"])
+    assessment = state.get("evidence_assessment") or assess_evidence([])
+    hypothesis = state.get("initial_hypothesis") or {}
+    content = ["# Báo cáo điều tra bằng chứng Wazuh", "",
+               f"IOC đầu vào: `{ioc}`. Endpoint liên quan: `{state.get('victim_ip')}`.",
+               f"Nguồn giả thuyết: `{hypothesis.get('llm_provider', 'unknown')}`.",
+               f"Giả thuyết cần xác minh: {hypothesis.get('suspected_intent', 'Chưa xác định')}.",
+               "Vai trò của peer và ý định tấn công phải được xác minh từ bằng chứng; IP riêng không đồng nghĩa máy nạn nhân.",
+               "Các IP nguồn quan sát trên endpoint: `" + ", ".join(
+                   (state.get("triage_context") or {}).get("inferred_entities", {}).get("observed_host_source_ips", [])) + "`.",
+               "", assessment_markdown(assessment, state.get("wazuh_search")), "",
+               "## Tiến trình và tài khoản quan sát được", "",
+               "| UTC | Tài khoản | Image | Parent | Command | Evidence ID |", "|---|---|---|---|---|---|"]
+    for proc in assessment.get("processes", [])[:200]:
+        values = [proc.get("time"), proc.get("user"), proc.get("image"), proc.get("parent_image"),
+                  proc.get("command_line"), proc["evidence_ref"]["id"]]
+        content.append("| " + " | ".join(str(v or "").replace("|", "\\|").replace("\n", " ") for v in values) + " |")
+    if len(assessment.get("processes", [])) > 200:
+        content.append("Bảng hiển thị 200 tiến trình đầu; xem evidence_assessment.json để có toàn bộ dữ liệu.")
+    content.extend(["", "## Các bước điều tra và thẩm định", ""])
+    for step in state.get("re_triage_history", []):
+        content.append(f"- Bước {step['step']}: {step.get('hypothesis')}. Kết quả `{step.get('verdict')}`: {step.get('reasoning')}.")
+    content.extend(["", "## Trạng thái kết luận", "",
+                    "Có hành vi đáng ngờ cần analyst kiểm chứng." if assessment.get("requires_investigation")
+                    else "Chưa đủ bằng chứng để xác nhận hay phủ định xâm nhập. Không tự kết luận báo động giả.",
+                    "Các lệnh được ghi nhận phản ánh yêu cầu thực thi; quyền nhóm, nội dung tệp, thành công khai thác và nhận dữ liệu ở máy đích cần bằng chứng bổ sung.",
+                    "", "## Hướng xác minh tiếp theo", "",
+                    "- Đối chiếu ProcessGuid, ParentProcessGuid, timestamp và tài khoản trong các document ID đã dẫn.",
+                    "- Bổ sung mail/application/audit và flow telemetry còn thiếu; xác minh quyền thực thi và hành vi chuyển dữ liệu.",
+                    "- Analyst kiểm tra trước khi quyết định ứng phó; agent không thay đổi endpoint hoặc SIEM."])
+    ai_review = generate_ai_analysis(
+        ioc=ioc, attacker_ip=state.get("attacker_ip") or "Unknown",
+        victim_ip=state.get("victim_ip") or "Unknown", target_timestamp=state.get("target_timestamp") or "Unknown",
+        triage_data=state.get("triage_context") or {}, recon_data=state.get("initial_recon") or {},
+        log_data=state.get("host_evidence") or {}, net_data=state.get("network_evidence") or {},
+        manifest_data=state.get("pivot_manifest") or {}, pivot_summary=state.get("pivot_summary") or {}
+    )
+    if ai_review:
+        content.extend(["", "## Diễn giải bổ sung từ LLM cần analyst thẩm định", "", ai_review])
+    else:
+        content.extend(["", "LLM chưa cung cấp diễn giải trong lượt chạy này; kết quả trên dùng phân tích Python có thể kiểm chứng."])
+    content = "\n".join(content)
+    path = os.path.join(out_dir, "IR_REPORT_" + re.sub(r"[^\w.-]", "_", ioc) + ".md")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    debugger.export_debug_reports(output_dir=out_dir, ioc=ioc)
+    result = attach_html_output(state, {"final_report_path": path, "final_report_md": content, "errors": [],
+            "attack_timeline": assessment.get("findings", []),
+            "status": "REQUIRES_REVIEW" if assessment.get("requires_investigation") else "INCONCLUSIVE",
+            "verification_chain": [{"phase": "Phase 5 - Evidence Reporting", "status": "COMPLETED",
+                                    "report_saved_at": path,
+                                    "findings": len(assessment.get("findings", []))}]},
+                                llm_review=ai_review, renderer=render_html_report)
+    result["verification_chain"][0].update({"html_report_saved_at": result["final_report_html_path"],
+                                            "html_status": "COMPLETED" if result["final_report_html_path"] else "ERROR"})
+    return result
+
+
 def report_node(state: CaseState) -> Dict[str, Any]:
     """
     Phase 5: Tổng hợp bằng chứng, ánh xạ MITRE ATT&CK & Cyber Kill Chain,
     và xuất Báo cáo Điều tra Sự cố cuối cùng.
     """
+    if state.get("mode") == "wazuh_live":
+        return _report_live_case(state)
     out_dir = state.get("output_dir", "./reports")
     ioc = clean_ioc(state["ioc"])
     
@@ -1197,13 +1363,13 @@ def report_node(state: CaseState) -> Dict[str, Any]:
     if ai_audit:
         chain.append(ai_audit)
 
-    return {
+    return attach_html_output(state, {
         "attack_timeline": timeline_events,
         "final_report_path": main_report_file,
         "final_report_md": report_content,
         "status": "COMPLETED",
         "verification_chain": chain
-    }
+    }, llm_review=ai_analysis, renderer=render_html_report)
 
 def benchmark_node(state: CaseState) -> Dict[str, Any]:
     """
@@ -1217,7 +1383,7 @@ def benchmark_node(state: CaseState) -> Dict[str, Any]:
     from orchestrator.benchmark_runner import run_benchmark
     bench_result = run_benchmark(skill="all", output_dir=out_dir)
     
-    scorecard_path = bench_result.get("report_file") or os.path.join(out_dir, "BENCHMARK_SCORECARD.md")
+    scorecard_path = bench_result.get("scorecard_file") or os.path.join(out_dir, "BENCHMARK_SCORECARD.md")
     scorecard_md = ""
     if os.path.exists(scorecard_path):
         with open(scorecard_path, "r", encoding="utf-8") as f:
@@ -1241,7 +1407,9 @@ def benchmark_node(state: CaseState) -> Dict[str, Any]:
         "target_timestamp": str(datetime.now(timezone.utc)),
         "final_report_path": scorecard_path,
         "final_report_md": scorecard_md,
+        "final_report_html_path": bench_result.get("final_report_html_path"),
         "status": "BENCHMARK_COMPLETED",
+        "errors": bench_result.get("errors") or [],
         "verification_chain": [audit_entry]
     }
 

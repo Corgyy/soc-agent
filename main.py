@@ -94,6 +94,8 @@ def main():
         print("=" * 70)
         from orchestrator.benchmark_runner import run_benchmark
         res = run_benchmark(skill=args.skill, output_dir=output_dir)
+        if res.get("final_report_html_path"):
+            print(f"[*] HTML bổ sung: {res['final_report_html_path']}")
         print("=" * 70)
         return
 
@@ -191,6 +193,8 @@ def main():
     print(f"[*] Máy nạn nhân (Victim IP):  {final_state.get('victim_ip')}")
     print(f"[*] Mốc thời gian sự cố:      {final_state.get('target_timestamp')}")
     print(f"[*] Báo cáo lưu tại:          {final_state.get('final_report_path')}")
+    if final_state.get("final_report_html_path"):
+        print(f"[*] HTML bổ sung:            {final_state['final_report_html_path']}")
     print(f"[*] Vết kiểm toán Analyst:    {os.path.join(output_dir, 'ANALYST_EXECUTION_TRACE.md')}")
     print(f"[*] Dữ liệu máy đọc (JSON):   {os.path.join(output_dir, 'soc_analyst_debug_trace.json')}")
     print(f"[*] Chuỗi kiểm chứng (Verification Steps): {len(final_state.get('verification_chain', []))} bước")

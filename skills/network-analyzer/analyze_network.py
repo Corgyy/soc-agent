@@ -1,8 +1,10 @@
 import json
 import argparse
 import sys
-import subprocess
 import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from orchestrator.evidence import normalize_event
+import subprocess
 import urllib.parse
 import math
 import statistics
@@ -150,6 +152,8 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
     # First Pass: Collection
     for record in get_records(input_file, src_ip):
         try:
+            if isinstance(record.get('data'), dict) or '_source' in record:
+                record = normalize_event(record)
             data = record.get('result', record)
             raw = data.get('_raw')
             if raw and isinstance(raw, str) and raw.strip().startswith('{'):
@@ -202,6 +206,7 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
                 "time": ts_str, "dt": current_time, "dest": dest_ip, "port": dest_port,
                 "app": proto, "bytes_out": b_out, "status": status, "uri": uri, "query": query
             }
+            flow_item["evidence_ref"] = record.get("_evidence")
             
             all_flows.append(flow_item)
             if dest_ip:
@@ -282,7 +287,7 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
 
         # Idea 4: Rare Port (Frequency based)
         port_prob = port_stats[str(f["port"])] / total_flows if total_flows > 0 else 1.0
-        if port_prob < 0.01: # Xuất hiện ít hơn 1%
+        if f["port"] is not None and f["dest"] and port_prob < 0.01: # Unknown fields are not rare-port evidence
             p_name = PORT_MAP.get(str(f["port"]), "Unknown")
             score = 50 + (1.0 / (port_prob + 0.001))
             suspicious_artifacts.append({
