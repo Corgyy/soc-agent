@@ -7,6 +7,12 @@ from typing import Dict, Any, List, Optional, Tuple
 urllib3.disable_warnings()
 
 try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except Exception:
+    pass
+
+try:
     import requests
 except ImportError:
     requests = None
@@ -33,6 +39,21 @@ def load_wazuh_config() -> Dict[str, Any]:
                     defaults[k] = v
         except Exception:
             pass
+
+    # Ưu tiên các biến môi trường nếu có (đặc biệt hữu ích khi chạy trong mạng Docker chung với Wazuh)
+    if os.getenv("WAZUH_API_URL"):
+        defaults["api_url"] = os.getenv("WAZUH_API_URL")
+    if os.getenv("WAZUH_API_USER"):
+        defaults["api_user"] = os.getenv("WAZUH_API_USER")
+    if os.getenv("WAZUH_API_PASSWORD"):
+        defaults["api_password"] = os.getenv("WAZUH_API_PASSWORD")
+    if os.getenv("WAZUH_INDEXER_URL"):
+        defaults["indexer_url"] = os.getenv("WAZUH_INDEXER_URL")
+    if os.getenv("WAZUH_INDEXER_USER"):
+        defaults["indexer_user"] = os.getenv("WAZUH_INDEXER_USER")
+    if os.getenv("WAZUH_INDEXER_PASSWORD"):
+        defaults["indexer_password"] = os.getenv("WAZUH_INDEXER_PASSWORD")
+
     return defaults
 
 class WazuhLiveClient:

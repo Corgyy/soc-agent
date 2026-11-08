@@ -9,16 +9,36 @@ try:
 except Exception:
     pass
 
+def patch_starlette_cors():
+    """
+    Tự động bật Private Network Access (PNA) trong Starlette CORSMiddleware.
+    Giúp trình duyệt Microsoft Edge và Google Chrome truy cập API 127.0.0.1 từ https://smith.langchain.com
+    mà không bị chặn bởi chính sách CORS PNA (Disallowed CORS private-network).
+    """
+    try:
+        import starlette.middleware.cors as cors_mod
+        cors_path = cors_mod.__file__
+        with open(cors_path, "r", encoding="utf-8") as f:
+            code = f.read()
+        if "allow_private_network: bool = False" in code:
+            code = code.replace("allow_private_network: bool = False", "allow_private_network: bool = True")
+            with open(cors_path, "w", encoding="utf-8") as f:
+                f.write(code)
+    except Exception as e:
+        print(f"[run_server] PNA patch warning: {e}")
+
 def main():
     """
     Wrapper khởi động máy chủ LangGraph Studio Server trong Docker.
     
     Giải quyết vấn đề:
     - Trong Docker, máy chủ cần lắng nghe trên 0.0.0.0 để Docker port forwarding hoạt động.
-    - Tuy nhiên, trình duyệt trên máy Host (Windows/Chrome) không cho phép truy cập địa chỉ 0.0.0.0.
+    - Tuy nhiên, trình duyệt trên máy Host (Windows/Chrome/Edge) không cho phép truy cập địa chỉ 0.0.0.0.
     - Script này tự động chuẩn hóa URL hiển thị trên terminal thành http://127.0.0.1:2024,
       giúp người dùng click hoặc copy link là mở được ngay giao diện Studio trên trình duyệt.
     """
+    patch_starlette_cors()
+
     cmd = ["langgraph", "dev", "--host", "0.0.0.0", "--port", "2024", "--no-browser"]
     if len(sys.argv) > 1:
         cmd.extend(sys.argv[1:])

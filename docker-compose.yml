@@ -25,7 +25,7 @@ services:
       - PYTHONUNBUFFERED=1
       - PYTHONIOENCODING=utf-8
       - PYTHONUTF8=1
-      # Nhận các biến từ Doppler nạp trực tiếp vào môi trường host
+      # Nhận các biến từ Doppler hoặc .env nạp vào môi trường container
       - DEEPSEEK_API_KEY
       - DEEPSEEK_BASE_URL
       - DEEPSEEK_MODEL
@@ -40,8 +40,10 @@ services:
       - LANGSMITH_PROJECT
       - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
       - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
-      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-}
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-MyS3cr37P450r.*-}
       - WAZUH_INDEXER_URL=${WAZUH_INDEXER_URL:-https://wazuh.indexer:9200}
+      - WAZUH_INDEXER_USER=${WAZUH_INDEXER_USER:-admin}
+      - WAZUH_INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecretPassword}
     command: ["python", "run_server.py"]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:2024/ok"]
@@ -72,7 +74,7 @@ services:
       - PYTHONUNBUFFERED=1
       - PYTHONIOENCODING=utf-8
       - PYTHONUTF8=1
-      # Nhận các biến từ Doppler nạp trực tiếp vào môi trường host
+      # Nhận các biến từ Doppler hoặc .env nạp vào môi trường container
       - DEEPSEEK_API_KEY
       - DEEPSEEK_BASE_URL
       - DEEPSEEK_MODEL
@@ -87,18 +89,20 @@ services:
       - LANGSMITH_PROJECT
       - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
       - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
-      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-}
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-MyS3cr37P450r.*-}
       - WAZUH_INDEXER_URL=${WAZUH_INDEXER_URL:-https://wazuh.indexer:9200}
+      - WAZUH_INDEXER_USER=${WAZUH_INDEXER_USER:-admin}
+      - WAZUH_INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecretPassword}
     entrypoint: ["python", "main.py"]
     profiles:
       - cli
 
 # ==============================================================================
-# PLACEHOLDER KẾT NỐI VỚI WAZUH DOCKER LOCAL
-# Khi bạn của bạn chạy cụm Wazuh Docker trên cùng máy, bỏ comment khối bên dưới
-# để Agent tham gia vào cùng mạng Docker và gọi trực tiếp https://wazuh.manager:55000
+# KẾT NỐI VỚI WAZUH DOCKER LOCAL
+# Agent tham gia vào cùng mạng Docker với cụm Wazuh (docker_default)
+# và gọi trực tiếp https://wazuh.manager:55000 và https://wazuh.indexer:9200
 # ==============================================================================
-# networks:
-#   default:
-#     name: wazuh-docker_default    # Thay bằng tên network cụm Wazuh (kiểm tra bằng: docker network ls)
-#     external: true
+networks:
+  default:
+    name: docker_default
+    external: true
