@@ -342,12 +342,25 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         # dựa trên bằng chứng thực tế từ telemetry (Drop vs Pass, open ports).
         # =========================================================================
         pb_target_domain = active_pb.get("target_domain", "all")
-        if pb_target_domain == "host":
+        victim_agent_ids = inferred.get("agent_ids") or []
+        has_concrete_victim = bool(
+            victim_agent_ids
+            or (victim_ip and victim_ip not in ("Unknown", "local_or_internal"))
+        )
+        if has_concrete_victim and attacker_ip and attacker_ip != "Unknown":
+            investigation_tier = "full_ir"
+            target_domains = ["host", "network"]
+        elif pb_target_domain == "host":
             target_domains = ["host"]
             investigation_tier = "single_domain"
         elif pb_target_domain == "network":
-            target_domains = ["network"]
-            investigation_tier = "single_domain"
+            # Nếu đã có máy nạn nhân / agent.id cụ thể, không được phép triệt tiêu điều tra host
+            if has_concrete_victim:
+                investigation_tier = "full_ir"
+                target_domains = ["host", "network"]
+            else:
+                target_domains = ["network"]
+                investigation_tier = "single_domain"
         elif victim_ip != "Unknown" and (attacker_ip == "Unknown" or attacker_ip == victim_ip):
             investigation_tier = "single_domain"
             target_domains = ["host"]
@@ -845,8 +858,13 @@ def host_node(state: CaseState) -> Dict[str, Any]:
     victim_ip = state.get("victim_ip", "Unknown")
     target_ts = state.get("target_timestamp", "Unknown")
     
-    # Ở chế độ single_domain chỉ có Network: Bỏ qua thu thập Host nhưng vẫn ghi vết kiểm toán
-    if state.get("target_domains") == ["network"]:
+    # Ở chế độ single_domain chỉ có Network: Bỏ qua thu thập Host chỉ khi không có danh tính nạn nhân cụ thể
+    has_victim = bool(
+        (victim_ip and victim_ip not in ("Unknown", "local_or_internal"))
+        or (state.get("triage_context") or {}).get("inferred_entities", {}).get("agent_ids")
+        or (state.get("case_data") or {}).get("agent_id")
+    )
+    if state.get("target_domains") == ["network"] and not has_victim:
         audit_entry = {
             "phase": "Phase 2 - Host Evidence Collection",
             "tool": "collect_logs.py",
