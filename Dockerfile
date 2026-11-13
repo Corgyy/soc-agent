@@ -24,6 +24,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY skills/ ./skills/
 COPY orchestrator/ ./orchestrator/
 COPY resources/ ./resources/
+COPY scripts/ ./scripts/
 COPY config.json .
 COPY langgraph.json .
 COPY main.py .
