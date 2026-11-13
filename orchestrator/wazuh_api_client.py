@@ -36,12 +36,16 @@ def load_wazuh_config() -> Dict[str, Any]:
         "timeout": 5,
         "recent_hours": 1,
         "max_events": 5000,
+        "trigger_min_level": 10,
+        "correlation_min_level": 5,
         "index_pattern": "wazuh-alerts-*,wazuh-archives-*"
     }
     if os.path.exists(config_path):
         try:
             with open(config_path, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
+                if "severity_threshold" in cfg:
+                    defaults["severity_threshold"] = cfg["severity_threshold"]
                 w_cfg = cfg.get("wazuh_config", {})
                 for k, v in w_cfg.items():
                     defaults[k] = v
@@ -61,6 +65,16 @@ def load_wazuh_config() -> Dict[str, Any]:
         defaults["indexer_user"] = os.getenv("WAZUH_INDEXER_USER")
     if os.getenv("WAZUH_INDEXER_PASSWORD"):
         defaults["indexer_password"] = os.getenv("WAZUH_INDEXER_PASSWORD")
+    if os.getenv("WAZUH_TRIGGER_MIN_LEVEL"):
+        try:
+            defaults["trigger_min_level"] = int(os.getenv("WAZUH_TRIGGER_MIN_LEVEL"))
+        except ValueError:
+            pass
+    if os.getenv("WAZUH_CORRELATION_MIN_LEVEL"):
+        try:
+            defaults["correlation_min_level"] = int(os.getenv("WAZUH_CORRELATION_MIN_LEVEL"))
+        except ValueError:
+            pass
 
     return defaults
 
@@ -220,14 +234,56 @@ class WazuhLiveClient:
         return {"gte": start.astimezone(timezone.utc).isoformat(),
                 "lte": end.astimezone(timezone.utc).isoformat()}
 
-    def search_alerts_by_ioc(self, ioc: str, size: int = 500) -> List[Dict[str, Any]]:
-        """Search recent alerts first; expand to 7 then 14 days only on zero hits."""
+    def search_alerts_by_time_window(
+        self,
+        start_time: str,
+        end_time: str,
+        min_level: Optional[int] = None,
+        size: int = 100
+    ) -> List[Dict[str, Any]]:
+        """Truy vấn tìm cảnh báo theo khung giờ mà KHÔNG CẦN biết trước IOC (Time-First / Threat Hunting)."""
+        threshold = (
+            min_level
+            if min_level is not None
+            else int(os.getenv("WAZUH_TRIGGER_MIN_LEVEL") or os.getenv("WAZUH_MIN_ALERT_LEVEL") or self.cfg.get("trigger_min_level", self.cfg.get("severity_threshold", 7)))
+        )
+        t_range = self._time_range({"gte": start_time, "lte": end_time})
+        query = {
+            "size": min(max(1, size), 500),
+            "query": {
+                "bool": {
+                    "filter": [
+                        {"range": {"timestamp": t_range}},
+                        {"range": {"rule.level": {"gte": threshold}}}
+                    ]
+                }
+            },
+            "sort": [{"rule.level": {"order": "desc"}}, {"timestamp": {"order": "desc"}}]
+        }
+        return self._query_indexer(query, index_pattern="wazuh-alerts-*")
+
+    def search_alerts_by_ioc(self, ioc: str, size: int = 500, target_timestamp: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Search recent alerts first; expand lookback on zero hits. Supports target_timestamp."""
         recent_hours = float(self.cfg.get("recent_hours", 1))
         if not 0 < recent_hours <= 7 * 24:
             raise ValueError("recent_hours must be greater than zero and at most 168")
         size = min(max(1, size), 500)
-        # Freeze the upper bound so expansion cannot drift past the 14-day limit.
-        anchor = datetime.now(timezone.utc)
+
+        is_historical = False
+        if target_timestamp and str(target_timestamp).strip() not in ("None", "", "Unknown"):
+            try:
+                anchor = datetime.fromisoformat(str(target_timestamp).replace("Z", "+00:00"))
+                if anchor.tzinfo is None:
+                    anchor = anchor.replace(tzinfo=timezone.utc)
+                lookback_list = [1, 6, 24]
+                is_historical = True
+            except Exception:
+                anchor = datetime.now(timezone.utc)
+                lookback_list = [recent_hours, 7 * 24, 14 * 24]
+        else:
+            anchor = datetime.now(timezone.utc)
+            lookback_list = [recent_hours, 7 * 24, 14 * 24]
+
         self.last_search = {"attempts": [], "max_lookback_days": 14,
                             "status": "searching"}
         query = {
@@ -251,10 +307,17 @@ class WazuhLiveClient:
             },
             "sort": [{"timestamp": {"order": "desc"}}]
         }
-        for hours in dict.fromkeys([recent_hours, 7 * 24, 14 * 24]):
+        for hours in dict.fromkeys(lookback_list):
+            if is_historical:
+                t_gte = (anchor - timedelta(hours=hours)).isoformat()
+                t_lte = (anchor + timedelta(hours=hours)).isoformat()
+            else:
+                t_gte = (anchor - timedelta(hours=hours)).isoformat()
+                t_lte = anchor.isoformat()
+
             time_range = self._time_range({
-                "gte": (anchor - timedelta(hours=hours)).isoformat(),
-                "lte": anchor.isoformat()
+                "gte": t_gte,
+                "lte": t_lte
             })
             bounded_query = deepcopy(query)
             bounded_query["query"]["bool"]["filter"] = [
@@ -277,7 +340,39 @@ class WazuhLiveClient:
                             "result_limit_reached": self.last_query.get("truncated", len(hits) >= size)})
             if hits:
                 self.last_search["status"] = "matched"
-                return hits
+                # Attack Wave Clustering: ngắt cụm nếu khoảng cách giữa 2 alert > 24 giờ
+                def _parse_ts(e):
+                    ts = e.get("timestamp") or ""
+                    try:
+                        return datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                    except Exception:
+                        return datetime.min.replace(tzinfo=timezone.utc)
+
+                sorted_hits = sorted(hits, key=_parse_ts)
+                waves = []
+                current_wave = [sorted_hits[0]]
+                for prev, curr in zip(sorted_hits[:-1], sorted_hits[1:]):
+                    t_prev = _parse_ts(prev)
+                    t_curr = _parse_ts(curr)
+                    if (t_curr - t_prev).total_seconds() > 24 * 3600:
+                        waves.append(current_wave)
+                        current_wave = []
+                    current_wave.append(curr)
+                waves.append(current_wave)
+
+                active_wave = waves[-1]
+                self.last_search["total_waves_detected"] = len(waves)
+                self.last_search["active_wave_count"] = len(active_wave)
+                self.last_search["waves"] = [
+                    {
+                        "wave_index": idx + 1,
+                        "count": len(w),
+                        "first_seen": w[0].get("timestamp"),
+                        "last_seen": w[-1].get("timestamp")
+                    }
+                    for idx, w in enumerate(waves)
+                ]
+                return active_wave
         self.last_search["status"] = "not_found"
         return []
 

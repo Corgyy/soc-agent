@@ -65,6 +65,11 @@ def main():
     cfg = load_config()
     parser = argparse.ArgumentParser(description="SOC Incident Response Orchestrator (LangGraph - 3 Modes)")
     parser.add_argument("--ioc", default=None, help="Target Indicator of Compromise (IP, Hash, Domain)")
+    parser.add_argument("--target-timestamp", default=None, help="Mốc thời gian sự cố cần điều tra (ISO-8601, ví dụ: 2026-10-15T14:30:00Z)")
+    parser.add_argument("--time-window", type=int, default=15, help="Bán kính cửa sổ thời gian điều tra (+/- phút, mặc định 15)")
+    parser.add_argument("--min-level", type=int, default=None, help="Ngưỡng mức độ nghiêm trọng cảnh báo tối thiểu (mặc định lấy từ config)")
+    parser.add_argument("--trigger-min-level", type=int, default=None, help="Ngưỡng kích hoạt mở ca điều tra (Tier 1, mặc định 10)")
+    parser.add_argument("--correlation-min-level", type=int, default=None, help="Ngưỡng gom sự kiện liên đới (Tier 2, mặc định 5)")
     parser.add_argument(
         "--mode", 
         choices=["benchmark", "botsv1_offline", "wazuh_live"], 
@@ -99,9 +104,9 @@ def main():
         print("=" * 70)
         return
 
-    # Đối với Mode 2 và Mode 3, bắt buộc phải có target IOC
-    if not args.ioc:
-        print("[!] Lỗi: Tham số --ioc là bắt buộc đối với chế độ điều tra sự cố. Ví dụ: --ioc 40.80.148.42")
+    # Đối với điều tra sự cố, bắt buộc phải có target IOC hoặc target_timestamp (Time-First hunting)
+    if not args.ioc and not getattr(args, "target_timestamp", None):
+        print("[!] Lỗi: Cần cung cấp ít nhất --ioc hoặc --target-timestamp để bắt đầu điều tra sự cố. Ví dụ: --ioc 40.80.148.42 hoặc --target-timestamp 2026-10-15T14:30:00Z")
         sys.exit(1)
 
     normalized_mode = args.mode
@@ -112,7 +117,9 @@ def main():
     if normalized_mode == "wazuh_live":
         print("=" * 70)
         print("🌐 KẾT NỐI CỤM LIVE WAZUH SIEM (MODE 3: PRODUCTION / STAGING)")
-        print(f"[*] Target IOC:       {args.ioc}")
+        print(f"[*] Target IOC:       {args.ioc or '(Zero-IOC / Auto-detect from Time Window)'}")
+        if getattr(args, "target_timestamp", None):
+            print(f"[*] Target Timestamp: {args.target_timestamp} (+/- {getattr(args, 'time_window', 15)}m)")
         print(f"[*] Output Directory: {output_dir}")
         print("=" * 70)
         from orchestrator.wazuh_api_client import WazuhLiveClient
@@ -138,7 +145,9 @@ def main():
 
         print("=" * 70)
         print("🚀 BẮT ĐẦU ĐIỀU TRA SỰ CỐ AN NINH MẠNG (LANGGRAPH STATEGRAPH)")
-        print(f"[*] Target IOC:       {args.ioc}")
+        print(f"[*] Target IOC:       {args.ioc or '(Zero-IOC / Auto-detect from Time Window)'}")
+        if getattr(args, "target_timestamp", None):
+            print(f"[*] Target Timestamp: {args.target_timestamp} (+/- {getattr(args, 'time_window', 15)}m)")
         print(f"[*] Execution Mode:   {args.mode}")
         print(f"[*] Dataset Mode:     {args.dataset_mode}")
         print(f"[*] Alert File:       {alert_file}")
@@ -159,8 +168,11 @@ def main():
         "output_dir": output_dir,
         "attacker_ip": None,
         "victim_ip": None,
-        "target_timestamp": None,
-        "time_window_minutes": 10,
+        "target_timestamp": getattr(args, "target_timestamp", None),
+        "time_window_minutes": getattr(args, "time_window", 15),
+        "min_severity_level": getattr(args, "min_level", None),
+        "trigger_min_level": getattr(args, "trigger_min_level", None) or getattr(args, "min_level", None),
+        "correlation_min_level": getattr(args, "correlation_min_level", None),
         "triage_context": None,
         "initial_recon": None,
         "host_evidence": None,
@@ -179,7 +191,11 @@ def main():
     start_time = datetime.now()
     
     # Cấu hình Run Config cho LangSmith Tracing & Metadata
-    run_config = get_run_config(mode=normalized_mode, ioc=args.ioc, dataset_mode=args.dataset_mode)
+    run_config = get_run_config(
+        mode=normalized_mode, 
+        ioc=args.ioc or getattr(args, "target_timestamp", "TIME_HUNT"), 
+        dataset_mode=args.dataset_mode
+    )
 
     # Thực thi đồ thị LangGraph
     final_state = graph.invoke(initial_state, config=run_config)

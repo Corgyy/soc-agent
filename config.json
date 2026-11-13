@@ -37,6 +37,8 @@
     "enabled": true,
     "recent_hours": 1,
     "max_events": 5000,
+    "trigger_min_level": 10,
+    "correlation_min_level": 5,
     "index_pattern": "wazuh-alerts-*,wazuh-archives-*",
     "api_url": "https://localhost:55000",
     "api_user": "wazuh-wui",

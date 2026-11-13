@@ -2,7 +2,7 @@ import os
 import re
 import json
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Dict, Any
 from orchestrator.evidence import (deduplicate, infer_entities, assess_evidence,
                                    assessment_markdown)
@@ -76,7 +76,11 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     out_dir = state.get("output_dir", "./reports")
     os.makedirs(out_dir, exist_ok=True)
     triage_path = os.path.join(out_dir, "triage_context.json")
-    ioc = clean_ioc(state["ioc"])
+    raw_ioc = state.get("ioc")
+    target_ts = state.get("target_timestamp")
+    window_min = state.get("time_window_minutes") or 15
+    min_lvl = state.get("min_severity_level")
+    ioc = clean_ioc(raw_ioc) if raw_ioc and str(raw_ioc).strip() not in ("", "unknown_ioc", "None") else "unknown_ioc"
     wazuh_search = None
     evidence_assessment = None
     wazuh_case_file = None
@@ -91,19 +95,91 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
             trigger = case_data.get("trigger_alert")
             children = case_data.get("child_alerts") or []
             live_hits = [trigger] + [c for c in children if c != trigger] if trigger else children
+            all_ts = [c.get("timestamp") for c in live_hits if isinstance(c, dict) and c.get("timestamp")]
             wazuh_search = {
-                "time_range": {"gte": children[0].get("timestamp"), "lte": children[-1].get("timestamp")} if children else None,
+                "time_range": {"gte": min(all_ts), "lte": max(all_ts)} if all_ts else None,
                 "status": "matched",
                 "attempts": [{"returned_count": len(live_hits), "candidates_evaluated": len(live_hits)}]
             }
+        elif (not raw_ioc or str(raw_ioc).strip() in ("", "unknown_ioc", "None")) and target_ts:
+            # TIME-FIRST HUNTING (Zero-IOC)
+            try:
+                ts_anchor = datetime.fromisoformat(str(target_ts).replace("Z", "+00:00"))
+            except Exception:
+                ts_anchor = datetime.now(timezone.utc)
+            t_start = (ts_anchor - timedelta(minutes=window_min)).isoformat()
+            t_end = (ts_anchor + timedelta(minutes=window_min)).isoformat()
+            candidate_alerts = client.search_alerts_by_time_window(t_start, t_end, min_level=min_lvl)
+            wazuh_search = {
+                "time_range": {"gte": t_start, "lte": t_end},
+                "status": "matched" if candidate_alerts else "not_found",
+                "attempts": [{"returned_count": len(candidate_alerts), "candidates_evaluated": len(candidate_alerts)}]
+            }
+            if candidate_alerts:
+                trigger = candidate_alerts[0]
+                t_data = trigger.get("data", {}) if isinstance(trigger.get("data"), dict) else {}
+                ioc = (
+                    t_data.get("srcip")
+                    or t_data.get("SourceIp")
+                    or trigger.get("src_ip")
+                    or trigger.get("agent", {}).get("ip")
+                    or "Unknown_Src"
+                )
+                live_hits = candidate_alerts
+            else:
+                live_hits = []
+                ioc = "TIME_WINDOW_NO_ALERT"
         else:
-            live_hits = client.search_alerts_by_ioc(ioc)
+            ioc = clean_ioc(raw_ioc)
+            if target_ts:
+                try:
+                    live_hits = client.search_alerts_by_ioc(ioc, target_timestamp=target_ts)
+                except TypeError:
+                    live_hits = client.search_alerts_by_ioc(ioc)
+            else:
+                live_hits = client.search_alerts_by_ioc(ioc)
             wazuh_search = client.last_search
 
-        if live_hits:
+        trigger_threshold = (
+            state.get("trigger_min_level")
+            or state.get("min_severity_level")
+            or client.cfg.get("trigger_min_level", 10)
+        )
+        has_alert_rules = any(isinstance(hit.get("rule"), dict) and "level" in hit["rule"] for hit in live_hits)
+        max_alert_level = max([hit.get("rule", {}).get("level", 0) for hit in live_hits if isinstance(hit.get("rule"), dict)], default=0)
+
+        if live_hits and has_alert_rules and max_alert_level < trigger_threshold:
+            # Tất cả cảnh báo phát hiện đều dưới ngưỡng mở ca (Tier 1 Trigger Threshold)
+            result = {
+                "ioc_investigated": ioc,
+                "matched_records_count": len(live_hits),
+                "status": "INFORMATIONAL_ONLY",
+                "warnings": [
+                    f"Các cảnh báo phát hiện (Level cao nhất: {max_alert_level}) dưới ngưỡng kích hoạt ca điều tra (Level {trigger_threshold}). Đóng ca sớm qua Fast-Path."
+                ],
+                "inferred_entities": {"attacker_ip": ioc, "victim_ip": "Unknown"},
+                "timeline": {"first_seen": live_hits[0].get("timestamp", "Unknown"), "duration_minutes": 0, "recommended_window_minutes": 10}
+            }
+            with open(triage_path, "w", encoding="utf-8") as f:
+                json.dump(result, f, indent=2, ensure_ascii=False)
+        elif live_hits:
             roles = infer_entities(live_hits, ioc)
-            # Triage chỉ xử lý các sự kiện cảnh báo ban đầu; việc kéo toàn bộ viễn trắc endpoint dành cho host_node
-            case_events = deduplicate(live_hits)
+            primary_agent_ids = set(roles.get("agent_ids", []))
+            primary_victim_ip = roles.get("victim_ip")
+
+            # Victim Scoping Filter: Lọc bỏ sự kiện của các máy trạm khác khi có IP chung (Shared NAT / Multi-Host)
+            scoped_events = []
+            for ev in deduplicate(live_hits):
+                ev_agent = ev.get("agent", {}).get("id")
+                data = ev.get("data", {}) if isinstance(ev.get("data"), dict) else {}
+                ev_dst = data.get("dstip") or data.get("DestinationIp") or ev.get("dest_ip") or ev.get("dstip")
+                if primary_agent_ids or (primary_victim_ip and primary_victim_ip != "Unknown"):
+                    if (ev_agent and ev_agent in primary_agent_ids) or (primary_victim_ip and ev_dst == primary_victim_ip):
+                        scoped_events.append(ev)
+                else:
+                    scoped_events.append(ev)
+
+            case_events = scoped_events or deduplicate(live_hits)
             evidence_assessment = assess_evidence(case_events)
             query_history = client.query_audit
             if any(q.get("truncated") for q in query_history):
@@ -135,7 +211,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
             # Behavioral context survives generic/misconfigured SIEM rule names.
             behavioral_signatures = [{"signature": f"{item['kind']} ({item['technique_id']}): {item['detail']}",
                                       "count": 1} for item in evidence_assessment["findings"]
-                                     if item["status"] == "suspicious"]
+                                     if item["status"] in ("suspicious", "critical")]
             result["top_signatures"] = behavioral_signatures[:8] + result.get("top_signatures", [])[:2]
             result["evidence_assessment"] = evidence_assessment
         else:
@@ -148,7 +224,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                 "timeline": {"first_seen": "Unknown", "duration_minutes": 0, "recommended_window_minutes": 10}
             }
         result["wazuh_search"] = wazuh_search
-        if wazuh_search["attempts"][-1].get("result_limit_reached"):
+        if wazuh_search and wazuh_search.get("attempts") and wazuh_search["attempts"][-1].get("result_limit_reached"):
             result.setdefault("warnings", []).append(
                 "Wazuh collection budget reached: search results are incomplete."
             )
@@ -195,78 +271,97 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     timeline = result.get("timeline", {})
     attacker_ip = inferred.get("attacker_ip") or ioc
     victim_ip = inferred.get("victim_ip") or "Unknown"
-    target_ts = timeline.get("first_seen") or inferred.get("target_timestamp") or "Unknown"
+    target_ts = timeline.get("first_seen") or inferred.get("target_timestamp") or target_ts or "Unknown"
     window = timeline.get("recommended_window_minutes") or inferred.get("recommended_window_minutes", 10)
     top_signatures = result.get("top_signatures", [])
     matched_count = result.get("matched_records_count", 0)
-    
-    # =========================================================================
-    # ĐIỂM CHẠM 1: Sinh Giả thuyết Điều tra Ban đầu (LLM Initial Hypothesis)
-    # Triệt tiêu hoàn toàn lỗi suy đoán chuỗi 'scan' hardcoded trước đây!
-    # =========================================================================
     is_victim_internal = is_rfc1918(victim_ip)
-    initial_hypothesis = generate_initial_hypothesis_with_llm(
-        ioc=ioc,
-        attacker_ip=attacker_ip,
-        victim_ip=victim_ip,
-        is_victim_internal=is_victim_internal,
-        top_signatures=top_signatures,
-        matched_count=matched_count
-    )
-    if evidence_assessment and initial_hypothesis.get("llm_provider") == "rule_based_fallback":
-        candidates = [item for item in evidence_assessment["findings"] if item.get("technique_id")]
-        candidates.sort(key=lambda item: item["status"] != "suspicious")
-        if candidates:
-            primary = candidates[0]
-            initial_hypothesis.update({
-                "mitre_technique_hypothesis": primary["technique_id"],
-                "suspected_intent": f"Hành vi cần xác minh: {primary['kind']}",
-                "threat_level": "HIGH" if primary["status"] == "suspicious" else "MEDIUM"
-            })
     
-    tech_id = initial_hypothesis.get("mitre_technique_hypothesis") or "T1190"
-    threat_level = initial_hypothesis.get("threat_level", "MEDIUM")
-    
-    mitre_provider = MitreAttckProvider()
-    tech = mitre_provider.get_technique(tech_id)
-    playbook_res = PlaybookEngine().resolve_playbook(tech_id)
-    active_pb = playbook_res.get("playbook", {})
-    
-    mitre_context = {
-        "technique": tech.to_dict() if tech else {"id": tech_id, "tactics": ["Execution"]},
-        "playbook_id": active_pb.get("playbook_id"),
-        "playbook_name": active_pb.get("name"),
-        "resolution_level": playbook_res.get("resolution_level"),
-        "investigation_chain": active_pb.get("investigation_chain", [])
-    }
-
-    # =========================================================================
-    # PHÂN TẦNG THÍCH ỨNG DỰA TRÊN THỰC THỂ & PLAYBOOK SOP (Adaptive Tier Matrix)
-    # Không hardcode bất kỳ Technique ID nào (kể cả T1595 Reconnaissance).
-    # Mọi quyết định đóng/tiếp tục điều tra đều phải thông qua chu trình Re-Triage
-    # dựa trên bằng chứng thực tế từ telemetry (Drop vs Pass, open ports).
-    # =========================================================================
-    pb_target_domain = active_pb.get("target_domain", "all")
-    if pb_target_domain == "host":
-        target_domains = ["host"]
-        investigation_tier = "single_domain"
-    elif pb_target_domain == "network":
+    if result.get("status") == "INFORMATIONAL_ONLY":
+        initial_hypothesis = {
+            "mitre_technique_hypothesis": "T1595",
+            "suspected_intent": "Cảnh báo dưới ngưỡng mở ca điều tra (INFORMATIONAL_ONLY)",
+            "threat_level": "LOW",
+            "llm_provider": "fast_path_heuristic"
+        }
+        investigation_tier = "fast_path"
         target_domains = ["network"]
-        investigation_tier = "single_domain"
-    elif victim_ip != "Unknown" and (attacker_ip == "Unknown" or attacker_ip == victim_ip):
-        investigation_tier = "single_domain"
-        target_domains = ["host"]
-    elif victim_ip == "Unknown" and attacker_ip != "Unknown":
-        investigation_tier = "single_domain"
-        target_domains = ["network"]
+        tech_id = "T1595"
+        threat_level = "LOW"
+        mitre_context = {
+            "technique": {"id": "T1595", "name": "Active Scanning", "tactics": ["Reconnaissance"]},
+            "playbook_id": "PB-T1595",
+            "playbook_name": "Active Scanning & Recon Playbook",
+            "resolution_level": "TECHNIQUE_EXACT",
+            "investigation_chain": []
+        }
     else:
-        investigation_tier = "full_ir"
-        target_domains = ["host", "network"]
+        # =========================================================================
+        # ĐIỂM CHẠM 1: Sinh Giả thuyết Điều tra Ban đầu (LLM Initial Hypothesis)
+        # Triệt tiêu hoàn toàn lỗi suy đoán chuỗi 'scan' hardcoded trước đây!
+        # =========================================================================
+        initial_hypothesis = generate_initial_hypothesis_with_llm(
+            ioc=ioc,
+            attacker_ip=attacker_ip,
+            victim_ip=victim_ip,
+            is_victim_internal=is_victim_internal,
+            top_signatures=top_signatures,
+            matched_count=matched_count
+        )
+        if evidence_assessment and initial_hypothesis.get("llm_provider") == "rule_based_fallback":
+            candidates = [item for item in evidence_assessment["findings"] if item.get("technique_id")]
+            candidates.sort(key=lambda item: item["status"] not in ("suspicious", "critical"))
+            if candidates:
+                primary = candidates[0]
+                initial_hypothesis.update({
+                    "mitre_technique_hypothesis": primary["technique_id"],
+                    "suspected_intent": f"Hành vi cần xác minh: {primary['kind']}",
+                    "threat_level": "HIGH" if primary["status"] in ("suspicious", "critical") else "MEDIUM"
+                })
+        
+        tech_id = initial_hypothesis.get("mitre_technique_hypothesis") or "T1190"
+        threat_level = initial_hypothesis.get("threat_level", "MEDIUM")
+        
+        mitre_provider = MitreAttckProvider()
+        tech = mitre_provider.get_technique(tech_id)
+        playbook_res = PlaybookEngine().resolve_playbook(tech_id)
+        active_pb = playbook_res.get("playbook", {})
+        
+        mitre_context = {
+            "technique": tech.to_dict() if tech else {"id": tech_id, "tactics": ["Execution"]},
+            "playbook_id": active_pb.get("playbook_id"),
+            "playbook_name": active_pb.get("name"),
+            "resolution_level": playbook_res.get("resolution_level"),
+            "investigation_chain": active_pb.get("investigation_chain", [])
+        }
 
-    # A playbook's primary domain must not suppress observed cross-domain stages.
-    if evidence_assessment and evidence_assessment.get("requires_investigation"):
-        investigation_tier = "full_ir"
-        target_domains = ["host", "network"]
+        # =========================================================================
+        # PHÂN TẦNG THÍCH ỨNG DỰA TRÊN THỰC THỂ & PLAYBOOK SOP (Adaptive Tier Matrix)
+        # Không hardcode bất kỳ Technique ID nào (kể cả T1595 Reconnaissance).
+        # Mọi quyết định đóng/tiếp tục điều tra đều phải thông qua chu trình Re-Triage
+        # dựa trên bằng chứng thực tế từ telemetry (Drop vs Pass, open ports).
+        # =========================================================================
+        pb_target_domain = active_pb.get("target_domain", "all")
+        if pb_target_domain == "host":
+            target_domains = ["host"]
+            investigation_tier = "single_domain"
+        elif pb_target_domain == "network":
+            target_domains = ["network"]
+            investigation_tier = "single_domain"
+        elif victim_ip != "Unknown" and (attacker_ip == "Unknown" or attacker_ip == victim_ip):
+            investigation_tier = "single_domain"
+            target_domains = ["host"]
+        elif victim_ip == "Unknown" and attacker_ip != "Unknown":
+            investigation_tier = "single_domain"
+            target_domains = ["network"]
+        else:
+            investigation_tier = "full_ir"
+            target_domains = ["host", "network"]
+
+        # A playbook's primary domain must not suppress observed cross-domain stages.
+        if evidence_assessment and evidence_assessment.get("requires_investigation"):
+            investigation_tier = "full_ir"
+            target_domains = ["host", "network"]
 
     # Xuất tệp trace kiểm chứng nhận thức riêng biệt (Cognitive XAI Trace): reports/llm_triage_trace.json
     trace_path = os.path.join(out_dir, "llm_triage_trace.json")
@@ -308,10 +403,16 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     }
     
     return {
+        "ioc": ioc,
         "attacker_ip": attacker_ip,
         "victim_ip": victim_ip,
+        "matched_records_count": matched_count,
         "target_timestamp": target_ts,
         "time_window_minutes": window,
+        "min_severity_level": min_lvl,
+        "trigger_min_level": trigger_threshold if state.get("mode") == "wazuh_live" else state.get("trigger_min_level"),
+        "correlation_min_level": state.get("correlation_min_level"),
+        "status": "INFORMATIONAL_ONLY" if result.get("status") == "INFORMATIONAL_ONLY" else "INITIALIZED",
         "triage_context": result,
         "wazuh_search": wazuh_search,
         "evidence_assessment": evidence_assessment,
