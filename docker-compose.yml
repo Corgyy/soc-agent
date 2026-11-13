@@ -13,6 +13,7 @@ services:
       - ./orchestrator:/app/orchestrator
       - ./skills:/app/skills
       - ./resources:/app/resources
+      - ./scripts:/app/scripts
       - ./config.json:/app/config.json
       - ./main.py:/app/main.py
       - ./langgraph.json:/app/langgraph.json
@@ -64,6 +65,7 @@ services:
       - ./orchestrator:/app/orchestrator
       - ./skills:/app/skills
       - ./resources:/app/resources
+      - ./scripts:/app/scripts
       - ./config.json:/app/config.json
       - ./main.py:/app/main.py
       - ./langgraph.json:/app/langgraph.json
@@ -97,10 +99,58 @@ services:
     profiles:
       - cli
 
+  # Service 3: Mini-SOAR Daemon lắng nghe và tự động kích hoạt điều tra 24/7 từ Wazuh SIEM
+  # Cách dùng: docker compose --profile listener up -d soc-listener
+  soc-listener:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: soc-agent-listener
+    restart: unless-stopped
+    volumes:
+      - ./orchestrator:/app/orchestrator
+      - ./skills:/app/skills
+      - ./resources:/app/resources
+      - ./scripts:/app/scripts
+      - ./config.json:/app/config.json
+      - ./langgraph.json:/app/langgraph.json
+      - ./main.py:/app/main.py
+      - ./run_server.py:/app/run_server.py
+      - ./reports:/app/reports
+      - ./data:/app/data:ro
+      - ./logs:/app/logs
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONIOENCODING=utf-8
+      - PYTHONUTF8=1
+      - DEEPSEEK_API_KEY
+      - DEEPSEEK_BASE_URL
+      - DEEPSEEK_MODEL
+      - OPENAI_API_KEY
+      - OPENAI_MODEL_NAME
+      - VT_API_KEY
+      - ABUSEIPDB_API_KEY
+      - THREATFOX_API_KEY
+      - LANGSMITH_TRACING
+      - LANGSMITH_ENDPOINT
+      - LANGSMITH_API_KEY
+      - LANGSMITH_PROJECT
+      - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
+      - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-MyS3cr37P450r.*-}
+      - WAZUH_INDEXER_URL=${WAZUH_INDEXER_URL:-https://wazuh.indexer:9200}
+      - WAZUH_INDEXER_USER=${WAZUH_INDEXER_USER:-admin}
+      - WAZUH_INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecretPassword}
+    command: ["python", "scripts/wazuh_alert_listener.py", "--interval", "30", "--min-level", "10"]
+    profiles:
+      - listener
+
 # ==============================================================================
 # KẾT NỐI VỚI WAZUH DOCKER LOCAL
 # Agent tham gia vào cùng mạng Docker với cụm Wazuh (docker_default)
 # và gọi trực tiếp https://wazuh.manager:55000 và https://wazuh.indexer:9200
+# Lưu ý: Nếu chạy thử nghiệm offline không bật Wazuh, hãy tạo mạng giả lập bằng:
+#        docker network create docker_default
 # ==============================================================================
 networks:
   default:
