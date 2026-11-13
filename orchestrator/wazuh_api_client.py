@@ -307,7 +307,16 @@ class WazuhLiveClient:
             },
             "sort": [{"timestamp": {"order": "desc"}}]
         }
-        for hours in dict.fromkeys(lookback_list):
+        trigger_threshold = int(
+            os.getenv("WAZUH_TRIGGER_MIN_LEVEL")
+            or os.getenv("WAZUH_MIN_ALERT_LEVEL")
+            or self.cfg.get("trigger_min_level", 10)
+        )
+        fallback_wave = None
+        fallback_search_meta = None
+        unique_lookbacks = list(dict.fromkeys(lookback_list))
+
+        for idx, hours in enumerate(unique_lookbacks):
             if is_historical:
                 t_gte = (anchor - timedelta(hours=hours)).isoformat()
                 t_lte = (anchor + timedelta(hours=hours)).isoformat()
@@ -339,7 +348,6 @@ class WazuhLiveClient:
                             "rejected_candidates": len(candidates) - len(hits),
                             "result_limit_reached": self.last_query.get("truncated", len(hits) >= size)})
             if hits:
-                self.last_search["status"] = "matched"
                 # Attack Wave Clustering: ngắt cụm nếu khoảng cách giữa 2 alert > 24 giờ
                 def _parse_ts(e):
                     ts = e.get("timestamp") or ""
@@ -360,19 +368,50 @@ class WazuhLiveClient:
                     current_wave.append(curr)
                 waves.append(current_wave)
 
-                active_wave = waves[-1]
-                self.last_search["total_waves_detected"] = len(waves)
-                self.last_search["active_wave_count"] = len(active_wave)
-                self.last_search["waves"] = [
-                    {
-                        "wave_index": idx + 1,
-                        "count": len(w),
-                        "first_seen": w[0].get("timestamp"),
-                        "last_seen": w[-1].get("timestamp")
-                    }
-                    for idx, w in enumerate(waves)
+                # Ưu tiên đợt tấn công gần nhất có chứa alert đạt ngưỡng trigger, nếu không có lấy wave gần nhất
+                high_sev_waves = [
+                    w for w in waves
+                    if any(isinstance(h.get("rule"), dict) and h.get("rule", {}).get("level", 0) >= trigger_threshold for h in w)
                 ]
-                return active_wave
+                active_wave = high_sev_waves[-1] if high_sev_waves else waves[-1]
+
+                has_alert_levels = any(isinstance(h.get("rule"), dict) and "level" in h["rule"] for h in active_wave)
+                has_trigger_severity = (
+                    any(isinstance(h.get("rule"), dict) and h.get("rule", {}).get("level", 0) >= trigger_threshold for h in active_wave)
+                    if has_alert_levels
+                    else True  # Tương thích ngược cho mock events không có trường rule trong unit test
+                )
+
+                search_meta = {
+                    "status": "matched",
+                    "time_range": time_range,
+                    "total_waves_detected": len(waves),
+                    "active_wave_count": len(active_wave),
+                    "waves": [
+                        {
+                            "wave_index": w_idx + 1,
+                            "count": len(w),
+                            "first_seen": w[0].get("timestamp"),
+                            "last_seen": w[-1].get("timestamp")
+                        }
+                        for w_idx, w in enumerate(waves)
+                    ]
+                }
+
+                # Nếu đã có cảnh báo đạt ngưỡng kích hoạt (hoặc đây là cửa sổ cuối cùng) -> Dừng ngay
+                is_last_window = (idx == len(unique_lookbacks) - 1)
+                if has_trigger_severity or is_last_window:
+                    self.last_search.update(search_meta)
+                    return active_wave
+                else:
+                    # Lưu lại làm fallback nếu các cửa sổ sau không tìm thấy gì tốt hơn
+                    if fallback_wave is None:
+                        fallback_wave = active_wave
+                        fallback_search_meta = search_meta
+
+        if fallback_wave is not None:
+            self.last_search.update(fallback_search_meta)
+            return fallback_wave
         self.last_search["status"] = "not_found"
         return []
 
