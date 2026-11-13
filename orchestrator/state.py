@@ -16,8 +16,9 @@ class CaseState(TypedDict):
     Lưu vết toàn bộ Alert, Entities, Threat Intel, Host/Network Evidence, Timeline,
     và Verification Chain (chuỗi kiểm chứng Alert -> Query -> Tool -> Evidence -> Finding).
     """
-    # 1. Đầu vào kích hoạt (Hỗ trợ Dropdown UI trên LangGraph Studio)
-    ioc: str                                            # Chỉ số xâm nhập mục tiêu (ví dụ 40.80.148.42 hoặc BENCHMARK_ALL)
+    # 1. Đầu vào kích hoạt (Hỗ trợ Dropdown UI trên LangGraph Studio & Mini-SOAR)
+    ioc: Optional[str]                                  # Chỉ số xâm nhập mục tiêu (ví dụ 40.80.148.42 hoặc None nếu kích hoạt tự động theo Case)
+    case_data: Optional[Dict[str, Any]]                 # Cấu trúc Case Object từ Mini-SOAR Aggregator (kích hoạt tự động)
     mode: Optional[InvestigateMode]                     # Chế độ chạy: botsv1_offline (mặc định), wazuh_live, hoặc benchmark
     dataset_mode: Optional[DatasetMode]                 # Chế độ dataset: standard hoặc lab_isolated
     alert_file: Optional[str]                           # Đường dẫn log Suricata alerts
@@ -69,6 +70,7 @@ class CaseState(TypedDict):
     final_report_path: Optional[str]                # Đường dẫn file báo cáo Markdown
     final_report_md: Optional[str]                  # Nội dung báo cáo Markdown
     final_report_html_path: Optional[str]           # Additional offline HTML viewer; Markdown remains primary
+    architecture_audit_path: Optional[str]          # Đường dẫn file kiểm toán kiến trúc mã nguồn tất định EXECUTION_ARCHITECTURE_AUDIT.md
 
     # 7. Trạng thái & Chuỗi kiểm chứng (Verification Chain)
     verification_chain: Annotated[List[Dict[str, Any]], operator.add]

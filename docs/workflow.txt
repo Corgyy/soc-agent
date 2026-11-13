@@ -1,0 +1,174 @@
+====================================================================================================
+LUỒNG THỰC THI TOÀN DIỆN CHẾ ĐỘ KẾT NỐI TRỰC TIẾP LIVE WAZUH SIEM (MODE: wazuh_live)
+Dự án: SOC Multi-Agent Incident Response Orchestrator (LangGraph Adaptive StateGraph)
+====================================================================================================
+
+TỔNG QUAN LUỒNG ĐIỀU PHỐI (HIGH-LEVEL EXECUTION FLOW):
+[Entrypoint] -> [Giai đoạn 1: Healthcheck] -> [Giai đoạn 2: Triage & Leo thang thời gian]
+            -> [Giai đoạn 3: Phân tầng & Thẩm định viễn trắc] -> [Giai đoạn 4: Trục điều tra song song]
+            -> [Giai đoạn 5: Tương quan & Pivot] -> [Giai đoạn 6: Kết xuất Báo cáo IR (Markdown & HTML)]
+
+----------------------------------------------------------------------------------------------------
+GIAI ĐOẠN 1: KHỞI TẠO, NẠP CẤU HÌNH & KIỂM TRA KẾT NỐI (HEALTH CHECK)
+----------------------------------------------------------------------------------------------------
+1. Điểm khởi động (Entry points):
+   - Chạy CLI: main.py (Dòng 112 - 129)
+   - Chạy Web API/Studio Server: run_server.py (Dòng 155 - 175)
+   - Chạy Headless Runner: scripts/run_live_case.py (Dòng 13 - 35)
+
+2. Tệp xử lý kết nối chính:
+   - orchestrator/wazuh_api_client.py
+     + Hàm load_wazuh_config() (Dòng 20 - 62): Nạp cấu hình từ config.json hoặc ghi đè từ biến
+       môi trường: WAZUH_INDEXER_URL, WAZUH_INDEXER_USER, WAZUH_INDEXER_PASSWORD, WAZUH_API_URL...
+     + Hàm WazuhLiveClient.check_connection() (Dòng 87 - 125):
+       * Kết nối Wazuh Indexer (Port 9200): Gửi GET https://localhost:9200/ để kiểm tra cluster_name.
+       * Kết nối Wazuh Manager (Port 55000): Gửi POST /security/user/authenticate để lấy JWT Token.
+       * Nếu 1 trong 2 dịch vụ không phản hồi, dừng toàn bộ tiến trình và cảnh báo lỗi.
+
+3. Khởi tạo trạng thái điều tra (CaseState):
+   - orchestrator/state.py: Định nghĩa cấu trúc dữ liệu TypedDict CaseState.
+   - main.py (Dòng 152 - 177): Khởi tạo state ban đầu: ioc, mode="wazuh_live", output_dir="./reports",
+     attacker_ip=None, victim_ip=None, verification_chain=[]...
+
+----------------------------------------------------------------------------------------------------
+GIAI ĐOẠN 2: PHA TRIAGE, TRUY VẤN LOG BAN ĐẦU & LEO THANG THỜI GIAN TỰ ĐỘNG
+----------------------------------------------------------------------------------------------------
+1. Bắt đầu đồ thị LangGraph:
+   - orchestrator/graph.py (Dòng 121): START -> triage (triage_node).
+
+2. Thực thi Node Triage:
+   - orchestrator/nodes.py (Dòng 68 - 149): Hàm triage_node(state).
+     Nhận diện state.get("mode") == "wazuh_live".
+
+3. Truy vấn tìm kiếm IOC trên Wazuh Indexer:
+   - orchestrator/wazuh_api_client.py (Dòng 215 - 268): Hàm search_alerts_by_ioc(ioc).
+     + Chỉ mục quét: "wazuh-alerts-*,wazuh-archives-*" (cả cảnh báo và log thô).
+     + Cơ chế leo thang thời gian (Dynamic Time-Range Escalation):
+       * Cố định mốc trên 'lte' theo thời điểm UTC hiện tại (anchor).
+       * Chạy vòng lặp qua 3 nấc: recent_hours (1 giờ) -> 7 ngày (168 giờ) -> 14 ngày (336 giờ).
+       * Nếu tìm thấy kết quả ở nấc nào thì dừng ngay ở nấc đó.
+       * Nếu cả 3 nấc đều không có kết quả: Trả về trạng thái "not_found".
+       * Nếu lỗi mạng/HTTP: Ném lỗi WazuhQueryError, dừng ca điều tra.
+     + Lưu lịch sử truy vấn DSL vào mảng query_audit để phục vụ audit/replay.
+
+----------------------------------------------------------------------------------------------------
+GIAI ĐOẠN 3: THẨM ĐỊNH BẰNG CHỨNG, SUY LUẬN THỰC THỂ & SINH GIẢ THUYẾT BAN ĐẦU
+----------------------------------------------------------------------------------------------------
+1. Suy luận thực thể nạn nhân/kẻ tấn công:
+   - orchestrator/evidence.py (Dòng 150 - 179): Hàm infer_entities(events, ioc).
+     + Xác định máy nạn nhân (victim_ip) dựa trên quyền sở hữu endpoint (agent.id != "000" và có log Sysmon/Win).
+     + Xác định kẻ tấn công (attacker_ip) dựa trên lưu lượng IP đối ứng (peer).
+     + Trích xuất danh sách agent_ids thực tế của endpoint nạn nhân.
+
+2. Thu thập dữ liệu máy trạm (Host Forensics) từ Wazuh Indexer:
+   - orchestrator/wazuh_api_client.py (Dòng 270 - 290): Hàm search_sysmon_events().
+     + Truy vấn log Sysmon/EventID theo agent.id máy nạn nhân trong đúng cửa sổ time_range đã chốt.
+
+3. Khử trùng lặp & Thẩm định chuỗi hành vi:
+   - orchestrator/evidence.py:
+     + Hàm deduplicate(events) (Dòng 131 - 148): Khử trùng giữa alerts và archives dựa trên (agent_id, id).
+     + Hàm assess_evidence(events) (Dòng 181 - 345):
+       * Giải mã Base64 PowerShell (-enc).
+       * Khớp mẫu LOLBAS: mshta.exe thực thi .hta (T1218.005), whoami (T1033), systeminfo (T1082)...
+       * Bắt chuỗi Brute-force: 3 lần thất bại liên tiếp trong cửa sổ 900 giây (T1110.001).
+       * Bắt chuỗi Port scan: Kết nối >= 5 cổng trong cửa sổ 300 giây (T1046).
+       * Kiểm tra lệch đồng hồ (Clock skew): Cảnh báo nếu Event Time lệch Ingest Time > 300 giây.
+       * Ghi nhận các khoảng trống dữ liệu (telemetry_gaps).
+     + Ghi ra tệp trung gian:
+       * reports/live_case_evidence.json: Danh sách toàn bộ bản ghi viễn trắc đã gộp.
+       * reports/evidence_assessment.json: Danh sách các phát hiện hành vi, chuỗi xác thực, tiến trình.
+
+4. Triage cảnh báo & Sinh giả thuyết tấn công (Initial Hypothesis):
+   - skills/alert-triage/triage_alerts.py: Chạy phân loại cảnh báo.
+   - orchestrator/nodes.py (Dòng 180 - 198): Hàm generate_initial_hypothesis_with_llm().
+     + Gọi LLM DeepSeek (qua orchestrator/llm.py) hoặc fallback quy tắc rule-based.
+     + Ánh xạ kỹ thuật MITRE ATT&CK ban đầu (ví dụ: T1218.005 / T1059.001).
+     + Ghi nhận trace nhận thức vào reports/llm_triage_trace.json và reports/triage_context.json.
+
+----------------------------------------------------------------------------------------------------
+GIAI ĐOẠN 4: ĐIỀU HƯỚNG PHÂN TẦNG & TRỤC ĐIỀU TRA CHUYÊN SÂU (MULTI-BRANCH INVESTIGATION)
+----------------------------------------------------------------------------------------------------
+1. Điều hướng phân tầng (Adaptive Tier Routing):
+   - orchestrator/graph.py (Dòng 40 - 67): Hàm route_after_triage(state).
+     + Nếu có chuỗi playbook SOP -> Rẽ sang 'step_executor' (Re-Triage Loop).
+     + Nếu không có playbook -> Rẽ sang trục điều tra đa nguồn 'recon'.
+   - orchestrator/playbook_engine.py: Tìm kiếm Playbook YAML tương ứng với mã kỹ thuật MITRE trong
+     resources/playbooks/ (ví dụ: pb_t1059_powershell.yaml).
+
+2. Nhánh OSINT & Threat Intelligence:
+   - orchestrator/nodes.py (Dòng 640 - 685): Hàm recon_node(state).
+   - skills/recon-analyzer/analyze_recon.py:
+     + Tra cứu danh tiếng IP kẻ tấn công (attacker_ip) trên VirusTotal API và AbuseIPDB API.
+     + Lưu kết quả vào reports/recon_result.json.
+
+3. Nhánh Phân tích Máy chủ (Host Investigation - Nhánh song song 1):
+   - orchestrator/nodes.py (Dòng 686 - 775): Hàm host_node(state).
+   - skills/log-collector/collect_logs.py:
+     + Đọc dữ liệu từ live_case_evidence.json (hoặc gọi Wazuh Indexer nếu thiếu).
+     + Trích xuất danh sách tiến trình đáng ngờ (EventID 1), tệp tin mới tạo (EventID 11),
+       và các bất thường xác thực.
+     + Lưu kết quả vào reports/log_collector_result.json.
+
+4. Nhánh Phân tích Lưu lượng Mạng (Network Investigation - Nhánh song song 2):
+   - orchestrator/nodes.py (Dòng 776 - 855): Hàm network_node(state).
+   - orchestrator/wazuh_api_client.py: search_network_events() tìm kiếm lưu lượng liên quan đến attacker_ip.
+   - skills/network-analyzer/analyze_network.py:
+     + Phát hiện bất thường lưu lượng mạng, phiên kết nối đến port lạ, dấu hiệu C2 Beaconing.
+     + Lưu kết quả vào reports/network_analyzer_result.json.
+
+----------------------------------------------------------------------------------------------------
+GIAI ĐOẠN 5: TƯƠNG QUAN BẰNG CHỨNG, CHẤM ĐIỂM & ĐÀO SÂU (CORRELATION & PIVOT)
+----------------------------------------------------------------------------------------------------
+1. Tương quan đa nguồn (Cross-Telemetry Correlation):
+   - orchestrator/nodes.py (Dòng 860 - 930): Hàm correlation_node(state).
+   - skills/correlation-analyzer/correlation_analyzer.py:
+     + Đối chiếu tiến trình Sysmon trên máy nạn nhân với các luồng mạng tương ứng cùng thời điểm.
+     + Tính toán điểm nguy cơ tổng hợp (Correlation Score).
+     + Lưu kết quả vào reports/correlation_result.json.
+
+2. Đào sâu điều tra có giới hạn (Bounded Pivot):
+   - orchestrator/graph.py (Dòng 68 - 89): Hàm route_after_correlation(state).
+   - Nếu phát hiện IOC mới (IP, Domain, Hash mới xuất hiện trong log) và chưa vượt giới hạn 1 vòng:
+     Rẽ sang 'pivot_recon' (pivot_node) để tra cứu bổ sung rồi quay lại tổng hợp báo cáo.
+   - Nếu không có IOC mới: Chuyển thẳng sang 'reporting'.
+
+----------------------------------------------------------------------------------------------------
+GIAI ĐOẠN 6: TỔNG HỢP BÁO CÁO SỰ CỐ CUỐI CÙNG (MARKDOWN & HTML REPORTING)
+----------------------------------------------------------------------------------------------------
+1. Điều hướng tạo báo cáo Live Case:
+   - orchestrator/nodes.py (Dòng 1062 - 1068): report_node(state) nhận diện mode == "wazuh_live",
+     chuyển tiếp sang hàm chuyên trách _report_live_case(state) (Dòng 1001 - 1060).
+
+2. Tổng hợp nội dung điều tra có nguồn gốc (Source-Cited Reporting):
+   - Trích xuất toàn bộ bảng bằng chứng từ evidence_assessment.json.
+   - Ghi nhận trạng thái kết luận: "Có hành vi đáng ngờ cần analyst kiểm chứng" (nếu có suspicious)
+     hoặc "Chưa đủ bằng chứng để xác nhận hay phủ định" (không tự kết luận báo động giả).
+   - Phân tích chuyên sâu từ LLM:
+     + orchestrator/llm.py (Dòng 33 - 131): Hàm generate_ai_analysis().
+     + Gọi DeepSeek với Prompt chuẩn SOC Tier-2/3, kèm các ràng buộc chống ảo giác nghiêm ngặt.
+
+3. Xuất file Báo cáo Markdown:
+   - orchestrator/nodes.py (Dòng 1046 - 1048):
+     Ghi tệp: reports/IR_REPORT_<IOC>.md
+
+4. Xuất vết kiểm toán Analyst (Execution Debug Traces):
+   - orchestrator/analyst_debugger.py:
+     Ghi tệp: reports/ANALYST_EXECUTION_TRACE.md và reports/soc_analyst_debug_trace.json.
+
+5. Xuất Báo cáo Tương tác Ngoại tuyến HTML (Interactive Offline HTML):
+   - orchestrator/report_data.py (Dòng 84 - 106): Hàm attach_html_output().
+   - orchestrator/html_report.py (Dòng 350 - 531): Hàm render_html_report().
+     + Tự động dựng Đồ thị Tiến trình Tấn công (Attack Graph) dựa trên ProcessGuid/ParentProcessGuid.
+     + Đóng gói CSS/JS nội tuyến, nhúng danh sách Index và Document ID cho từng phát hiện.
+     + Ghi tệp: reports/IR_REPORT_<IOC>.html
+     + Ghi tệp ngữ cảnh phục vụ render lại: reports/html_report_context.json.
+
+6. Xuất Query Trace để Replay (Tùy chọn phục vụ kiểm thử):
+   - scripts/export_query_trace.py:
+     Đọc triage_context.json và xuất ra 2 tệp:
+     + reports/query_trace.json (Metadata các query đã ghi nhận).
+     + reports/wazuh_queries.http (Các câu truy vấn DSL để dán vào Wazuh Indexer Dev Tools).
+
+====================================================================================================
+KẾT THÚC LUỒNG ĐIỀU TRA: Toàn bộ quá trình hoàn tất tự động, minh bạch nguồn gốc và an toàn.
+====================================================================================================

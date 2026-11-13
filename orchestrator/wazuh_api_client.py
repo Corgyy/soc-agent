@@ -6,6 +6,8 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
 from orchestrator.evidence import normalize_event, matches_ioc, deduplicate
+from orchestrator.analyst_debugger import debugger
+from orchestrator.code_tracer import audit_step
 
 urllib3.disable_warnings()
 
@@ -73,7 +75,10 @@ class WazuhLiveClient:
     - Wazuh Manager (Port 55000): Wazuh REST API lấy metadata Agents, Rules, Syscheck.
     """
     def __init__(self, cfg: Optional[Dict[str, Any]] = None):
-        self.cfg = cfg or load_wazuh_config()
+        base_cfg = load_wazuh_config()
+        if cfg:
+            base_cfg.update(cfg)
+        self.cfg = base_cfg
         self.indexer_url = self.cfg["indexer_url"].rstrip("/")
         self.indexer_auth = (self.cfg["indexer_user"], self.cfg["indexer_password"])
         self.api_url = self.cfg["api_url"].rstrip("/")
@@ -85,6 +90,7 @@ class WazuhLiveClient:
         self.last_query: Dict[str, Any] = {}
         self.query_audit: List[Dict[str, Any]] = []
 
+    @audit_step("Phase 1: Khởi tạo & Kiểm tra Kết nối", "Kiểm tra trạng thái sẵn sàng của Wazuh Indexer và Manager")
     def check_connection(self) -> Dict[str, Any]:
         """Kiểm tra tình trạng kết nối tới cả Indexer và Manager."""
         if requests is None:
@@ -173,6 +179,14 @@ class WazuhLiveClient:
                                   auth=self.indexer_auth, verify=self.verify_ssl, timeout=self.timeout,
                                   json={"scroll": "1m", "scroll_id": scroll_id})
             audit.update({"returned_count": len(events), "status": "completed"})
+            debugger.record_siem_query(
+                endpoint=url,
+                method="POST",
+                query_filter=str(dsl_query.get("query", ""))[:120],
+                doc_count=len(events),
+                duration_ms=0.0,
+                actor="WazuhLiveClient"
+            )
             return deduplicate(events)
         except WazuhQueryError:
             audit["status"] = "error"
@@ -266,6 +280,12 @@ class WazuhLiveClient:
                 return hits
         self.last_search["status"] = "not_found"
         return []
+
+    def enrich_endpoint_telemetry(self, dest_ip: str, size: int = 500,
+                                  time_range: Optional[Dict[str, str]] = None,
+                                  agent_ids: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+        """Truy xuất viễn trắc endpoint toàn diện (Windows Sysmon, Linux Auditd, Auth) theo danh tính máy trạm."""
+        return self.search_sysmon_events(dest_ip=dest_ip, size=size, time_range=time_range, agent_ids=agent_ids)
 
     def search_sysmon_events(self, dest_ip: str, size: int = 500,
                              time_range: Optional[Dict[str, str]] = None,
