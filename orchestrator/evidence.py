@@ -194,6 +194,18 @@ def assess_evidence(events):
         ref = event["_evidence"]
         common = {"time": event.get("timestamp"), "evidence_ref": ref,
                   "agent_id": agent.get("id"), "host": agent.get("ip"), "user": data.get("User")}
+
+        # Tầng 1 (Wazuh-First): Đọc trực tiếp thẻ MITRE do SIEM Ruleset gắn sẵn (nếu có)
+        rule_mitre = event.get("rule", {}).get("mitre", {})
+        rule_mitre_id = rule_mitre.get("id") if isinstance(rule_mitre, dict) else None
+        if isinstance(rule_mitre_id, list):
+            rule_mitre_id = rule_mitre_id[0] if rule_mitre_id else None
+        if rule_mitre_id and not any(f.get("technique_id") == rule_mitre_id and ref in f.get("evidence_refs", []) for f in findings):
+            rule_desc = event.get("rule", {}).get("description") or "SIEM Rule Alert"
+            finding("siem_mitre_detection", rule_mitre_id, event,
+                    f"SIEM Rule Match: {rule_desc}", "suspicious")
+
+        # Tầng 2 (Behavioral Fallback): Bóc tách hành vi chi tiết cho log thô (wazuh-archives) và offline dataset
         cmd = data.get("CommandLine", "")
         decoded = None
         encoded = re.search(r"-(?:enc|encodedcommand|e|ec)\s+([A-Za-z0-9+/=]+)", cmd, re.I)

@@ -187,7 +187,13 @@ def triage(ioc, alert_file, sysmon_file, output_file="./reports/triage_context.j
         source_used = "Sysmon"
 
     if not matched_records:
-        res = {"error": f"No alerts found for IOC '{ioc_clean}'."}
+        res = {
+            "error": f"No alerts found for IOC '{ioc_clean}'.",
+            "source_data": "Sysmon",
+            "source_used": "Sysmon",
+            "matched_records_count": 0,
+            "files_searched": [alert_file, sysmon_file]
+        }
         if output_file:
             os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
             with open(output_file, 'w', encoding='utf-8') as f:
@@ -280,6 +286,8 @@ def triage(ioc, alert_file, sysmon_file, output_file="./reports/triage_context.j
     output = {
         "ioc_investigated": ioc_clean,
         "source_data": source_used,
+        "source_used": source_used,
+        "files_searched": [alert_file] if source_used == "Alerts" else [alert_file, sysmon_file],
         "matched_records_count": len(matched_records),
         "warnings": warnings,
         "inferred_entities": {"attacker_ip": attacker_ip, "victim_ip": victim_ip},

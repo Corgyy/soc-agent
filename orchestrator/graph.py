@@ -43,25 +43,28 @@ def route_after_triage(state: CaseState) -> str:
     - Mọi Alert có Playbook và chuỗi điều tra (investigation_chain) đều bắt buộc
       bước vào State Machine Re-Triage Loop (step_executor) để kiểm chứng bằng chứng.
     - Trường hợp không có chuỗi điều tra:
-      + Nếu investigation_tier == 'fast_path' -> rẽ fast_path.
+      + Nếu investigation_tier == 'fast_path' và không có cảnh báo endpoint -> rẽ fast_path.
       + Ngược lại -> bắt đầu trực tiếp từ trục điều tra chuyên sâu OSINT (recon).
     """
     chain = state.get("mitre_context", {}).get("investigation_chain", [])
     tier = state.get("investigation_tier", "full_ir")
+    triage_ctx = state.get("triage_context") or {}
+    is_endpoint_alert = bool(triage_ctx.get("agent_id") or (triage_ctx.get("inferred_entities", {}).get("agent_ids")))
+    
     if chain and len(chain) > 0:
         decision = "step_executor"
         reason = f"Cảnh báo có Playbook và chuỗi kiểm chứng ({len(chain)} bước) -> Bắt đầu Re-Triage Loop"
-    elif tier == "fast_path":
+    elif tier == "fast_path" and not is_endpoint_alert:
         decision = "fast_path"
-        reason = "Phân tầng Fast-Path (Ngoại vi bị chặn) -> Đóng ticket nhanh 0 token"
+        reason = "Phân tầng Fast-Path (Ngoại vi bị chặn, không phát sinh trên Endpoint) -> Đóng ticket nhanh 0 token"
     else:
         decision = "recon"
-        reason = "Không có Playbook bước kiểm chứng -> Bắt đầu trực tiếp từ OSINT Threat Intelligence"
+        reason = "Cảnh báo Endpoint hoặc không có Playbook bước kiểm chứng -> Bắt đầu trục điều tra chuyên sâu"
     live_trace_router_decision(
         router_name="route_after_triage",
         decision=decision,
         reason=reason,
-        criteria={"chain_len": len(chain) if chain else 0, "tier": tier}
+        criteria={"chain_len": len(chain) if chain else 0, "tier": tier, "is_endpoint_alert": is_endpoint_alert}
     )
     return decision
 

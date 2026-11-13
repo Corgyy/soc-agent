@@ -70,6 +70,8 @@ class AnalystDebugger:
         self.file_access_log: List[Dict[str, Any]] = []
         self.skill_execution_log: List[Dict[str, Any]] = []
         self.cognitive_reasoning_log: List[Dict[str, Any]] = []
+        self.code_execution_facts: List[Dict[str, Any]] = []
+        self.siem_query_log: List[Dict[str, Any]] = []
         self.start_time = datetime.now(timezone.utc)
         self._initialized = True
 
@@ -79,6 +81,8 @@ class AnalystDebugger:
         self.file_access_log.clear()
         self.skill_execution_log.clear()
         self.cognitive_reasoning_log.clear()
+        self.code_execution_facts.clear()
+        self.siem_query_log.clear()
         self.start_time = datetime.now(timezone.utc)
 
     def record_timeline_event(
@@ -291,15 +295,144 @@ class AnalystDebugger:
             "criteria": criteria or {}
         }
 
+    def record_code_execution_fact(
+        self,
+        phase: str,
+        file_path: str,
+        func_name: str,
+        line_range: str,
+        intent: str,
+        docstring: str = ""
+    ) -> Dict[str, Any]:
+        """Ghi nhận một điểm thực thi mã nguồn phục vụ kiểm toán kiến trúc."""
+        entry = {
+            "phase": phase,
+            "file": str(file_path).replace("\\", "/"),
+            "func": func_name,
+            "lines": line_range,
+            "intent": intent,
+            "docstring": docstring or "Không có docstring mô tả.",
+            "timestamp": datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+        }
+        self.code_execution_facts.append(entry)
+        return entry
+
+    @traceable(run_type="tool", name="siem_query")
+    def record_siem_query(
+        self,
+        endpoint: str,
+        method: str = "GET",
+        query_filter: str = "",
+        doc_count: int = 0,
+        duration_ms: float = 0.0,
+        actor: str = "WazuhClient"
+    ) -> Dict[str, Any]:
+        """Ghi nhận một truy vấn SIEM REST API vào vết kiểm toán."""
+        clean_endpoint = str(endpoint).replace("\\", "/")
+        entry = {
+            "timestamp": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
+            "iso_timestamp": str(datetime.now(timezone.utc)),
+            "endpoint": clean_endpoint,
+            "method": method.upper(),
+            "query_filter": query_filter,
+            "doc_count": doc_count,
+            "duration_ms": round(duration_ms, 2),
+            "actor": actor
+        }
+        self.siem_query_log.append(entry)
+        self.record_timeline_event(
+            event_type="SIEM_QUERY",
+            actor=actor,
+            action=f"{method.upper()} `{os.path.basename(clean_endpoint) or clean_endpoint}`",
+            intent=f"Truy vấn SIEM tìm kiếm sự kiện: {query_filter[:60]}..." if query_filter else f"Truy vấn SIEM {clean_endpoint}",
+            duration_ms=duration_ms,
+            status="SUCCESS",
+            result_summary=f"Khớp {doc_count:,} bản ghi",
+            details={"endpoint": clean_endpoint, "doc_count": doc_count, "filter": query_filter}
+        )
+        return entry
+
+    def export_architecture_audit_report(self, output_dir: str = "./reports", ioc: str = "UNKNOWN") -> str:
+        """
+        Xuất báo cáo kiểm toán kiến trúc mã nguồn chi tiết (EXECUTION_ARCHITECTURE_AUDIT.md).
+        Hoàn toàn tất định (100% deterministic), không phụ thuộc vào LLM, không bao giờ bịa đặt.
+        """
+        os.makedirs(output_dir, exist_ok=True)
+        report_path = os.path.join(output_dir, "EXECUTION_ARCHITECTURE_AUDIT.md")
+        
+        md_lines = [
+            "# BÁO CÁO KIỂM TOÁN KIẾN TRÚC MÃ NGUỒN & ĐIỂM THỰC THI (EXECUTION ARCHITECTURE AUDIT)",
+            f"**Đối tượng điều tra (Target IOC):** `{ioc}`  ",
+            f"**Thời gian trích xuất:** {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}  ",
+            "**Cơ chế quan sát:** Python `inspect` Reflection & Deterministic Fact Sheet (Zero-Hallucination)  ",
+            "",
+            "---",
+            "",
+            "## 1. TỔNG QUAN CÁC ĐIỂM THỰC THI MÃ NGUỒN THEO GIAI ĐOẠN",
+            "Bảng tổng hợp chi tiết từng tệp tin, dải dòng code, hàm nghiệp vụ và mục đích vận hành:",
+            ""
+        ]
+
+        # Gom nhóm facts theo phase
+        phases: Dict[str, List[Dict[str, Any]]] = {}
+        for fact in self.code_execution_facts:
+            phases.setdefault(fact["phase"], []).append(fact)
+
+        if not phases:
+            md_lines.append("> [!NOTE]\n> Chưa có điểm thực thi mã nguồn nào được ghi nhận qua Decorator `@audit_step`.\n")
+        else:
+            for phase_name, facts in phases.items():
+                md_lines.append(f"### {phase_name}")
+                md_lines.append("| Tác vụ / Hàm | Tệp tin mã nguồn | Dải dòng code | Mục đích nghiệp vụ & Hành vi |")
+                md_lines.append("| :--- | :--- | :--- | :--- |")
+                for f in facts:
+                    clean_file = f['file'].replace('\\', '/')
+                    doc_short = f['docstring'].strip().split("\n")[0] if f['docstring'] else "Không có mô tả"
+                    intent_txt = f"{f['intent']}. *({doc_short})*".replace("|", "\\|")
+                    md_lines.append(f"| `{f['func']}()` | `{clean_file}` | **{f['lines']}** | {intent_txt} |")
+                md_lines.append("")
+
+        md_lines.extend([
+            "---",
+            "",
+            "## 2. NHẬT KÝ TRUY VẤN SIEM API (SIEM QUERY AUDIT)",
+            "Danh sách các yêu cầu truy vấn đến Wazuh Indexer / Manager trong quá trình điều tra:",
+            ""
+        ])
+
+        if not self.siem_query_log:
+            md_lines.append("> [!NOTE]\n> Không có truy vấn SIEM REST API nào phát sinh (Chế độ Dataset Offline hoặc không có kết nối Live).\n")
+        else:
+            md_lines.append("| Thời gian (UTC) | Phương thức | Endpoint | Bộ lọc / Điều kiện | Số bản ghi | Độ trễ |")
+            md_lines.append("| :---: | :---: | :--- | :--- | :---: | :---: |")
+            for q in self.siem_query_log:
+                f_txt = q['query_filter'].replace("|", "\\|") if q['query_filter'] else "-"
+                md_lines.append(f"| `{q['timestamp']}` | **{q['method']}** | `{q['endpoint']}` | `{f_txt}` | {q['doc_count']:,} | {q['duration_ms']:.1f}ms |")
+            md_lines.append("")
+
+        md_lines.extend([
+            "---",
+            "*(Báo cáo được khởi tạo tự động bởi `AnalystDebugger.export_architecture_audit_report`)*"
+        ])
+
+        content = "\n".join(md_lines)
+        with open(report_path, "w", encoding="utf-8") as f:
+            f.write(content)
+
+        self.record_file_access(report_path, "WRITE", "Lưu báo cáo kiểm toán kiến trúc mã nguồn tất định EXECUTION_ARCHITECTURE_AUDIT.md", actor="AnalystDebugger")
+        return report_path
+
     def export_debug_reports(self, output_dir: str = "./reports", ioc: str = "UNKNOWN") -> Dict[str, str]:
         """
-        Xuất toàn bộ dữ liệu kiểm toán thành 2 định dạng:
+        Xuất toàn bộ dữ liệu kiểm toán thành 3 định dạng:
         1. JSON có cấu trúc: soc_analyst_debug_trace.json
         2. Bảng Markdown trực quan: ANALYST_EXECUTION_TRACE.md
+        3. Báo cáo kiểm toán kiến trúc: EXECUTION_ARCHITECTURE_AUDIT.md
         """
         os.makedirs(output_dir, exist_ok=True)
         json_path = os.path.join(output_dir, "soc_analyst_debug_trace.json")
         md_path = os.path.join(output_dir, "ANALYST_EXECUTION_TRACE.md")
+        arch_audit_path = self.export_architecture_audit_report(output_dir=output_dir, ioc=ioc)
 
         # Ghi nhận 2 file xuất kiểm toán để đồng bộ vào nhật ký và timeline
         self.record_file_access(json_path, "WRITE", "Lưu vết kiểm toán có cấu trúc JSON cho chuyên viên SOC", actor="AnalystDebugger")
@@ -314,12 +447,16 @@ class AnalystDebugger:
                 "total_timeline_steps": len(self.timeline_events),
                 "total_file_accesses": len(self.file_access_log),
                 "total_skills_executed": len(self.skill_execution_log),
-                "total_reasoning_steps": len(self.cognitive_reasoning_log)
+                "total_reasoning_steps": len(self.cognitive_reasoning_log),
+                "total_code_execution_facts": len(self.code_execution_facts),
+                "total_siem_queries": len(self.siem_query_log)
             },
             "timeline": self.timeline_events,
             "file_access_audit": self.file_access_log,
             "skill_execution_audit": self.skill_execution_log,
-            "cognitive_reasoning_audit": self.cognitive_reasoning_log
+            "cognitive_reasoning_audit": self.cognitive_reasoning_log,
+            "code_execution_facts": self.code_execution_facts,
+            "siem_queries": self.siem_query_log
         }
         with open(json_path, "w", encoding="utf-8") as f:
             json.dump(trace_data, f, indent=2, ensure_ascii=False)
@@ -432,7 +569,7 @@ class AnalystDebugger:
         with open(md_path, "w", encoding="utf-8") as f:
             f.write("\n".join(md_lines))
 
-        return {"json": json_path, "markdown": md_path}
+        return {"json": json_path, "markdown": md_path, "architecture_audit": arch_audit_path}
 
 # Thực thể Singleton sử dụng xuyên suốt hệ thống
 debugger = AnalystDebugger()

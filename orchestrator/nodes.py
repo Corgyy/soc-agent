@@ -9,6 +9,7 @@ from orchestrator.evidence import (deduplicate, infer_entities, assess_evidence,
 from orchestrator.html_report import render_html_report
 from orchestrator.report_data import attach_html_output
 from orchestrator.analyst_debugger import debugger, live_trace_router_decision
+from orchestrator.code_tracer import audit_step
 from orchestrator.state import CaseState
 from orchestrator.mitre_provider import MitreAttckProvider
 from orchestrator.playbook_engine import PlaybookEngine
@@ -66,6 +67,7 @@ def is_rfc1918(ip: Any) -> bool:
             pass
     return False
 
+@audit_step("Giai đoạn 0: Sàng lọc Triage", "Thẩm định sơ bộ cảnh báo, xác định thực thể và phân tầng điều tra ban đầu")
 def triage_node(state: CaseState) -> Dict[str, Any]:
     """
     Phase 0: Định danh Use Case, Sàng lọc cảnh báo ban đầu & Khởi tạo Giả thuyết (OODA Step 1).
@@ -84,15 +86,24 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     if state.get("mode") == "wazuh_live":
         from orchestrator.wazuh_api_client import WazuhLiveClient
         client = WazuhLiveClient()
-        live_hits = client.search_alerts_by_ioc(ioc)
-        wazuh_search = client.last_search
+        case_data = state.get("case_data")
+        if case_data:
+            trigger = case_data.get("trigger_alert")
+            children = case_data.get("child_alerts") or []
+            live_hits = [trigger] + [c for c in children if c != trigger] if trigger else children
+            wazuh_search = {
+                "time_range": {"gte": children[0].get("timestamp"), "lte": children[-1].get("timestamp")} if children else None,
+                "status": "matched",
+                "attempts": [{"returned_count": len(live_hits), "candidates_evaluated": len(live_hits)}]
+            }
+        else:
+            live_hits = client.search_alerts_by_ioc(ioc)
+            wazuh_search = client.last_search
+
         if live_hits:
             roles = infer_entities(live_hits, ioc)
-            host_hits = client.search_sysmon_events(
-                roles["victim_ip"], time_range=wazuh_search["time_range"],
-                agent_ids=roles["agent_ids"]
-            )
-            case_events = deduplicate(live_hits + host_hits)
+            # Triage chỉ xử lý các sự kiện cảnh báo ban đầu; việc kéo toàn bộ viễn trắc endpoint dành cho host_node
+            case_events = deduplicate(live_hits)
             evidence_assessment = assess_evidence(case_events)
             query_history = client.query_audit
             if any(q.get("truncated") for q in query_history):
@@ -146,8 +157,6 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     else:
         alert_f = state.get("alert_file") or "./data/alerts_trigger_botsv1.json"
         sysmon_f = state.get("sysmon_file") or "./data/sysmon_logs_botsv1.json"
-        debugger.record_file_access(alert_f, "READ", f"Đọc tệp cảnh báo IDS để lọc các sự kiện liên quan đến IOC {ioc}", actor="triage_node")
-        debugger.record_file_access(sysmon_f, "READ", "Đối chiếu bước đầu log Sysmon máy chủ nếu có", actor="triage_node")
         t0 = time.perf_counter()
         result = run_alert_triage(
             ioc=ioc,
@@ -156,6 +165,25 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
             output_file=triage_path
         )
         triage_dur = (time.perf_counter() - t0) * 1000
+
+        # 1. Luôn ghi nhận tệp cảnh báo IDS đã được đọc ở Bước 1
+        debugger.record_file_access(alert_f, "READ", f"Đọc tệp cảnh báo IDS để lọc các sự kiện liên quan đến IOC {ioc}", actor="triage_node")
+
+        # 2. Kiểm tra chính xác xem Bước 2 (Sysmon Fallback) có thực sự xảy ra hay không
+        source_data = result.get("source_data") or result.get("source_used", "Alerts")
+        if source_data == "Sysmon":
+            debugger.record_file_access(sysmon_f, "READ", "Fallback đọc tệp Sysmon do không tìm thấy sự kiện nào trong tệp cảnh báo IDS", actor="triage_node")
+        else:
+            matched_count = result.get("matched_records_count", 0)
+            debugger.record_timeline_event(
+                event_type="FILE_SKIPPED",
+                actor="triage_node",
+                action=f"SKIP `{os.path.basename(sysmon_f)}`",
+                intent=f"Bỏ qua đọc tệp Sysmon do đã khớp {matched_count} sự kiện trong tệp cảnh báo IDS",
+                status="SKIPPED",
+                result_summary="Bỏ qua tệp dung lượng lớn (Tối ưu I/O)"
+            )
+
         inferred = result.get("inferred_entities", {})
         attacker_ip = inferred.get("attacker_ip") or ioc
         victim_ip = inferred.get("victim_ip") or "Unknown"
@@ -642,6 +670,7 @@ def re_triage_router(state: CaseState) -> str:
     )
     return selected_branch
 
+@audit_step("Giai đoạn 1: Tình báo Mối đe dọa (Recon)", "Truy vấn Threat Intelligence (VirusTotal/AbuseIPDB) thu thập danh tiếng IOC")
 def recon_node(state: CaseState) -> Dict[str, Any]:
     """Phase 1: Trinh sát OSINT ban đầu cho IP tấn công."""
     out_dir = state.get("output_dir", "./reports")
@@ -659,6 +688,30 @@ def recon_node(state: CaseState) -> Dict[str, Any]:
         }
         return {
             "initial_recon": {"status": "SKIPPED"},
+            "verification_chain": [audit_entry]
+        }
+
+    # Bỏ qua truy vấn bên ngoài đối với IP Private RFC1918 (tiết kiệm thời gian và quota)
+    if is_rfc1918(target_ip):
+        audit_entry = {
+            "phase": "Phase 1 - Initial Recon",
+            "tool": "analyze_recon.py",
+            "timestamp": str(datetime.now(timezone.utc)),
+            "status": "SKIPPED",
+            "note": f"RFC1918 Private IP {target_ip} - external OSINT not applicable"
+        }
+        result = {
+            "ioc": target_ip,
+            "type": "ip",
+            "is_private_ip": True,
+            "sources": {"note": "RFC1918 Private IP - external OSINT skipped"},
+            "is_malicious": False
+        }
+        with open(recon_path, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=2)
+        debugger.record_file_access(recon_path, "WRITE", "Lưu báo cáo trinh sát (bỏ qua IP nội bộ)", actor="recon_node")
+        return {
+            "initial_recon": result,
             "verification_chain": [audit_entry]
         }
 
@@ -683,6 +736,7 @@ def recon_node(state: CaseState) -> Dict[str, Any]:
         "errors": [result["error"]] if "error" in result else []
     }
 
+@audit_step("Giai đoạn 2: Điều tra Bằng chứng Host", "Thu thập và phân tích sự kiện tiến trình, dòng lệnh và hành vi nghi vấn trên Endpoint")
 def host_node(state: CaseState) -> Dict[str, Any]:
     """Phase 2a: Thu thập bằng chứng máy chủ từ Sysmon (Nhánh song song 1)."""
     out_dir = state.get("output_dir", "./reports")
@@ -711,15 +765,44 @@ def host_node(state: CaseState) -> Dict[str, Any]:
     window = state.get("time_window_minutes", 10)
     
     # Mode 3: Live Wazuh SIEM
+    t0 = time.perf_counter()
+    updated_assessment = None
     if state.get("mode") == "wazuh_live":
         from orchestrator.wazuh_api_client import WazuhLiveClient
         client = WazuhLiveClient()
         search_range = (state.get("wazuh_search") or {}).get("time_range")
-        if state.get("wazuh_case_file"):
+        if state.get("wazuh_case_file") and os.path.exists(state["wazuh_case_file"]):
             with open(state["wazuh_case_file"], encoding="utf-8") as f:
                 live_sysmon = json.load(f)
         else:
-            live_sysmon = client.search_sysmon_events(victim_ip, time_range=search_range)
+            live_sysmon = []
+        
+        # Bổ trợ viễn trắc endpoint toàn diện tại host_node (Separation of Concerns)
+        triage_ctx = state.get("triage_context") or {}
+        inferred = triage_ctx.get("inferred_entities") or {}
+        agent_ids = inferred.get("agent_ids") or []
+        if not agent_ids and state.get("case_data"):
+            aid = state["case_data"].get("agent_id")
+            if aid:
+                agent_ids = [aid]
+        
+        endpoint_hits = client.enrich_endpoint_telemetry(
+            victim_ip, time_range=search_range, agent_ids=agent_ids
+        )
+        if endpoint_hits:
+            live_sysmon = deduplicate(live_sysmon + endpoint_hits)
+            case_f = state.get("wazuh_case_file") or os.path.join(out_dir, "live_case_evidence.json")
+            temp_case = case_f + ".tmp"
+            with open(temp_case, "w", encoding="utf-8") as f:
+                json.dump(live_sysmon, f, ensure_ascii=False, indent=2)
+            os.replace(temp_case, case_f)
+            updated_assessment = assess_evidence(live_sysmon)
+            assess_f = os.path.join(out_dir, "evidence_assessment.json")
+            temp_assess = assess_f + ".tmp"
+            with open(temp_assess, "w", encoding="utf-8") as f:
+                json.dump(updated_assessment, f, ensure_ascii=False, indent=2)
+            os.replace(temp_assess, assess_f)
+
         temp_sysmon = os.path.join(out_dir, "live_wazuh_sysmon.json")
         with open(temp_sysmon, "w", encoding="utf-8") as f:
             json.dump(live_sysmon, f)
@@ -730,10 +813,13 @@ def host_node(state: CaseState) -> Dict[str, Any]:
             sysmon_file=temp_sysmon,
             output_file=log_path
         )
+        host_dur = (time.perf_counter() - t0) * 1000
+        proc_count = len(result.get("suspicious_processes", [])) if isinstance(result, dict) else 0
+        debugger.record_skill_execution("log-collector", f"python ./skills/log-collector/collect_logs.py --dest-ip {victim_ip}", "Trích xuất tiến trình đáng ngờ EID 1, mạng EID 3, file EID 11 từ Sysmon (Wazuh Live)", 0, host_dur, log_path, result_summary=f"Trích xuất {proc_count} tiến trình nghi vấn")
+        debugger.record_file_access(log_path, "WRITE", "Lưu kết quả trích xuất Sysmon", actor="host_node")
     else:
         sysmon_f = state.get("sysmon_file") or "./data/sysmon_logs_botsv1.json"
         debugger.record_file_access(sysmon_f, "READ", f"Nạp log Sysmon máy chủ để lọc tiến trình và mạng của máy nạn nhân {victim_ip}", actor="host_node")
-        t0 = time.perf_counter()
         result = run_log_collector(
             dest_ip=victim_ip,
             target_timestamp=target_ts,
@@ -767,12 +853,16 @@ def host_node(state: CaseState) -> Dict[str, Any]:
         "auth_anomalies": result.get("auth_anomalies", []) if isinstance(result, dict) else []
     }
     
-    return {
+    ret = {
         "host_evidence": host_summary,
         "verification_chain": [audit_entry],
         "errors": [result["error"]] if "error" in result else []
     }
+    if updated_assessment:
+        ret["evidence_assessment"] = updated_assessment
+    return ret
 
+@audit_step("Giai đoạn 2: Điều tra Bằng chứng Network", "Phân tích lưu lượng mạng, DNS, HTTP sessions và luồng kết nối nghi vấn")
 def network_node(state: CaseState) -> Dict[str, Any]:
     """Phase 2b: Phân tích luồng mạng (Nhánh song song 2)."""
     out_dir = state.get("output_dir", "./reports")
@@ -805,10 +895,18 @@ def network_node(state: CaseState) -> Dict[str, Any]:
         from orchestrator.wazuh_api_client import WazuhLiveClient
         client = WazuhLiveClient()
         search_range = (state.get("wazuh_search") or {}).get("time_range")
-        if state.get("wazuh_case_file"):
-            with open(state["wazuh_case_file"], encoding="utf-8") as f:
-                live_net = json.load(f)
-        else:
+        case_file = state.get("wazuh_case_file")
+        live_net = []
+        if case_file and os.path.exists(case_file):
+            for _ in range(10):
+                try:
+                    if os.path.getsize(case_file) > 0:
+                        with open(case_file, encoding="utf-8") as f:
+                            live_net = json.load(f)
+                            break
+                except (json.JSONDecodeError, OSError):
+                    time.sleep(0.05)
+        if not live_net:
             live_net = client.search_network_events(attacker_ip, time_range=search_range)
         temp_net = os.path.join(out_dir, "live_wazuh_network.json")
         with open(temp_net, "w", encoding="utf-8") as f:
@@ -869,6 +967,7 @@ def network_node(state: CaseState) -> Dict[str, Any]:
         "errors": [result["error"]] if "error" in result else []
     }
 
+@audit_step("Giai đoạn 3: Phân tích Tương quan & So khớp Chéo", "Tương quan bằng chứng Host - Network và xác nhận các chuỗi tấn công High-Fidelity")
 def correlation_node(state: CaseState) -> Dict[str, Any]:
     """Phase 3: So khớp chéo bằng chứng (Hội tụ 2 nhánh song song)."""
     out_dir = state.get("output_dir", "./reports")
@@ -942,6 +1041,7 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
         "errors": [result["error"]] if "error" in result else []
     }
 
+@audit_step("Giai đoạn 4: Mở rộng Điều tra (Pivot)", "Mở rộng dấu vết dựa trên các IOC thứ cấp được phát hiện")
 def pivot_node(state: CaseState) -> Dict[str, Any]:
     """Phase 4: Trinh sát mở rộng các IOC pivot và tổng hợp."""
     out_dir = state.get("output_dir", "./reports")
@@ -1046,8 +1146,9 @@ def _report_live_case(state: CaseState) -> Dict[str, Any]:
     path = os.path.join(out_dir, "IR_REPORT_" + re.sub(r"[^\w.-]", "_", ioc) + ".md")
     with open(path, "w", encoding="utf-8") as f:
         f.write(content)
-    debugger.export_debug_reports(output_dir=out_dir, ioc=ioc)
+    debug_files = debugger.export_debug_reports(output_dir=out_dir, ioc=ioc)
     result = attach_html_output(state, {"final_report_path": path, "final_report_md": content, "errors": [],
+            "architecture_audit_path": debug_files.get("architecture_audit"),
             "attack_timeline": assessment.get("findings", []),
             "status": "REQUIRES_REVIEW" if assessment.get("requires_investigation") else "INCONCLUSIVE",
             "verification_chain": [{"phase": "Phase 5 - Evidence Reporting", "status": "COMPLETED",
@@ -1059,6 +1160,7 @@ def _report_live_case(state: CaseState) -> Dict[str, Any]:
     return result
 
 
+@audit_step("Giai đoạn 5: Tổng hợp & Báo cáo Sự cố", "Tổng hợp toàn bộ bằng chứng, dòng thời gian, báo cáo IR và kiểm toán kiến trúc")
 def report_node(state: CaseState) -> Dict[str, Any]:
     """
     Phase 5: Tổng hợp bằng chứng, ánh xạ MITRE ATT&CK & Cyber Kill Chain,
@@ -1367,6 +1469,7 @@ def report_node(state: CaseState) -> Dict[str, Any]:
         "attack_timeline": timeline_events,
         "final_report_path": main_report_file,
         "final_report_md": report_content,
+        "architecture_audit_path": debug_files.get("architecture_audit"),
         "status": "COMPLETED",
         "verification_chain": chain
     }, llm_review=ai_analysis, renderer=render_html_report)
