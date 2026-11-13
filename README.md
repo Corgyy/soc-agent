@@ -92,14 +92,29 @@ doppler run -- python run_server.py
      *(Báo cáo hoàn chỉnh xuất tại `./reports/IR_REPORT_40.80.148.42.md` qua 7 bước kiểm chứng).*
 
    - **Chế độ 3: Điều tra Live Wazuh SIEM Docker** (Truy vấn trực tiếp OpenSearch Indexer & Manager API):
-     ```json
-     {
-       "ioc": "192.168.1.100",
-       "mode": "wazuh_live"
-     }
-     ```
+     - **Cách 3A: Điều tra theo chỉ số IOC (IP / Hash / Domain):**
+       ```json
+       {
+         "ioc": "192.168.1.100",
+         "mode": "wazuh_live"
+       }
+       ```
+     - **Cách 3B: Điều tra khi chưa có IOC (Săn lùng theo mốc thời gian - Zero-IOC Hunting):**
+       ```json
+       {
+         "target_timestamp": "2026-11-13T10:00:00Z",
+         "mode": "wazuh_live"
+       }
+       ```
+       *(Hệ thống **tự động** áp dụng cửa sổ thời gian mặc định `+/- 15 phút` xung quanh mốc thời gian trên để tìm và gom cụm cảnh báo).*
 
 3. Nhấn **Submit ▶️** để quan sát đồ thị LangGraph rẽ nhánh song song và tổng hợp kết quả.
+
+### 💡 Lưu ý quan trọng khi chạy Live Mode trên giao diện:
+1. **Kết nối cụm Wazuh:** Cụm Wazuh phải đang hoạt động và mở các cổng: `9200` (OpenSearch Indexer) và `55000` (Wazuh Manager API).
+2. **Quan sát trực quan theo thời gian thực:** Bạn có thể theo dõi trực tiếp các node rẽ nhánh song song (Triage $\rightarrow$ Host / Network / OSINT) và chuỗi kiểm chứng (Verification Chain) chuyển màu trên đồ thị.
+3. **Mở rộng thời gian thông minh:** Với chế độ tìm theo `ioc`, agent tự động quét trong **1 giờ gần nhất**; nếu chưa có kết quả, agent sẽ tự động mở rộng dần lên **7 ngày $\rightarrow$ tối đa 14 ngày**.
+4. **Xem kết quả & Báo cáo:** Khi đồ thị hoàn tất, mở node kết quả cuối cùng để lấy đường dẫn báo cáo Markdown (`.md`) và HTML đồ họa tương tác (`.html`) được lưu tại thư mục `./reports/`.
 
 Trong `wazuh_live`, hệ thống tìm IOC trong **1 giờ gần nhất** trước. Chỉ khi
 truy vấn thành công nhưng không có kết quả, phạm vi mới mở rộng đến **7 ngày**,

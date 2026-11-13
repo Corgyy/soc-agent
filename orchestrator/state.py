@@ -47,7 +47,10 @@ class CaseState(TypedDict):
     attacker_ip: Optional[str]                # IP kẻ tấn công
     victim_ip: Optional[str]                  # IP máy nạn nhân
     target_timestamp: Optional[str]           # Mốc thời gian xảy ra sự cố
-    time_window_minutes: int                  # Bán kính thời gian điều tra (+/- phút)
+    time_window_minutes: Optional[int]        # Bán kính thời gian điều tra (+/- phút, mặc định 15)
+    min_severity_level: Optional[int]         # Ngưỡng mức độ cảnh báo tối thiểu (mặc định đọc từ config)
+    trigger_min_level: Optional[int]          # TIER 1: Ngưỡng kích hoạt mở ca (mặc định 10)
+    correlation_min_level: Optional[int]      # TIER 2: Ngưỡng gom sự kiện liên đới (mặc định 5)
     triage_context: Optional[Dict[str, Any]]  # Toàn bộ ngữ cảnh Triage
     wazuh_search: Optional[Dict[str, Any]]   # Bounded live search attempts and selected UTC range
     wazuh_case_file: Optional[str]          # Case-first raw event cache with index/document IDs

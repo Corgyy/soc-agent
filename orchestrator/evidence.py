@@ -185,6 +185,17 @@ def assess_evidence(events):
     process_by_guid = {}
 
     def finding(kind, technique, event, detail, strength="observed"):
+        rule = event.get("rule")
+        if isinstance(rule, dict) and "level" in rule:
+            lvl = int(rule.get("level") or 0)
+            if lvl >= 10:
+                strength = "critical"
+            elif lvl >= 7:
+                strength = "suspicious"
+            elif lvl >= 5:
+                strength = "informational"
+            else:
+                strength = "observed"
         findings.append({"kind": kind, "technique_id": technique, "status": strength,
                          "timestamp": event.get("timestamp"), "detail": detail,
                          "evidence_refs": event.get("_evidence_sources", [event["_evidence"]])})
@@ -351,7 +362,7 @@ def assess_evidence(events):
             "files": files, "authentication": auth, "auth_chains": auth_chains, "scan_patterns": scans,
             "lineage": lineage, "findings": findings, "telemetry_gaps": gaps,
             "clock_skew": clock_skew,
-            "requires_investigation": any(f["status"] == "suspicious" for f in findings),
+            "requires_investigation": any(f["status"] in ("suspicious", "critical") for f in findings),
             "multi_stage": len(kinds) >= 2,
             "techniques": sorted({f["technique_id"] for f in findings if f["technique_id"]})}
 
