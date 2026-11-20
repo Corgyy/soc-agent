@@ -5,14 +5,16 @@ import glob
 import subprocess
 from typing import Dict, Any, List, Optional, Tuple
 
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PYTHON_EXE = sys.executable
 
-def _run_subprocess(cmd_list: List[str]) -> Tuple[int, str, str]:
+def _run_subprocess(cmd_list: List[str], cwd: Optional[str] = None) -> Tuple[int, str, str]:
     """Chạy script bằng chính Python của môi trường ảo."""
     proc = subprocess.Popen(
         cmd_list,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        cwd=cwd or REPO_ROOT,
         text=True,
         encoding='utf-8',
         errors='ignore'
@@ -28,7 +30,7 @@ def run_alert_triage(
 ) -> Dict[str, Any]:
     """Adapter gọi skill nguyên bản triage_alerts.py."""
     os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
-    script_path = os.path.normpath("./skills/alert-triage/triage_alerts.py")
+    script_path = os.path.join(REPO_ROOT, "skills", "alert-triage", "triage_alerts.py")
     
     cmd = [
         PYTHON_EXE, script_path,
@@ -54,7 +56,7 @@ def run_initial_recon(
 ) -> Dict[str, Any]:
     """Adapter gọi skill nguyên bản analyze_recon.py cho IP tấn công."""
     os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
-    script_path = os.path.normpath("./skills/recon-analyzer/analyze_recon.py")
+    script_path = os.path.join(REPO_ROOT, "skills", "recon-analyzer", "analyze_recon.py")
     
     cmd = [
         PYTHON_EXE, script_path,
@@ -81,7 +83,7 @@ def run_log_collector(
 ) -> Dict[str, Any]:
     """Adapter gọi skill nguyên bản collect_logs.py."""
     os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
-    script_path = os.path.normpath("./skills/log-collector/collect_logs.py")
+    script_path = os.path.join(REPO_ROOT, "skills", "log-collector", "collect_logs.py")
     
     ts_str = str(target_timestamp) if target_timestamp else "None"
     dest_ip_str = str(dest_ip) if dest_ip else "all"
@@ -113,7 +115,7 @@ def run_network_analyzer(
 ) -> Dict[str, Any]:
     """Adapter gọi skill nguyên bản analyze_network.py."""
     os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
-    script_path = os.path.normpath("./skills/network-analyzer/analyze_network.py")
+    script_path = os.path.join(REPO_ROOT, "skills", "network-analyzer", "analyze_network.py")
     
     ts_str = str(target_timestamp) if target_timestamp else "None"
     cmd = [
@@ -143,7 +145,7 @@ def run_correlation_analyzer(
 ) -> Dict[str, Any]:
     """Adapter gọi skill nguyên bản correlation_analyzer.py."""
     os.makedirs(os.path.dirname(os.path.abspath(output_file)), exist_ok=True)
-    script_path = os.path.normpath("./skills/correlation-analyzer/correlation_analyzer.py")
+    script_path = os.path.join(REPO_ROOT, "skills", "correlation-analyzer", "correlation_analyzer.py")
     
     cmd = [
         PYTHON_EXE, script_path,
@@ -193,7 +195,7 @@ def run_pivot_recon(
                 continue
             clean_val = str(val).replace(":", "_").replace("/", "_").replace("\\", "_")
             out_target = os.path.join(output_dir, f"recon_pivot_{itype}_{clean_val}.json")
-            script_path = os.path.join("skills", "recon-analyzer", "analyze_recon.py")
+            script_path = os.path.join(REPO_ROOT, "skills", "recon-analyzer", "analyze_recon.py")
             cmd_parts = [PYTHON_EXE, script_path, "--ioc", str(val), "--output", out_target]
             code, out, err = _run_subprocess(cmd_parts)
             executed_commands.append({"cmd": " ".join(cmd_parts), "exit_code": code})

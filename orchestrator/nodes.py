@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any
 from orchestrator.evidence import (deduplicate, infer_entities, assess_evidence,
-                                   assessment_markdown)
+                                   assessment_markdown, normalize_event, matches_ioc)
 from orchestrator.html_report import render_html_report
 from orchestrator.report_data import attach_html_output
 from orchestrator.analyst_debugger import debugger, live_trace_router_decision
@@ -77,6 +77,19 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     os.makedirs(out_dir, exist_ok=True)
     triage_path = os.path.join(out_dir, "triage_context.json")
     raw_ioc = state.get("ioc")
+    
+    # Auto-unpack nested JSON object if the user pasted the entire config payload into the 'ioc' field on Studio
+    if isinstance(raw_ioc, str) and raw_ioc.strip().startswith("{") and raw_ioc.strip().endswith("}"):
+        try:
+            parsed = json.loads(raw_ioc.strip())
+            if isinstance(parsed, dict):
+                for k, v in parsed.items():
+                    if k not in state or state[k] is None or (k == "ioc" and state[k] == raw_ioc):
+                        state[k] = v
+                raw_ioc = state.get("ioc")
+        except Exception:
+            pass
+
     target_ts = state.get("target_timestamp")
     window_min = state.get("time_window_minutes") or 15
     min_lvl = state.get("min_severity_level")
@@ -85,66 +98,131 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     evidence_assessment = None
     wazuh_case_file = None
     query_history = []
-    
-    # Mode 3: Live Wazuh SIEM REST API
-    if state.get("mode") == "wazuh_live":
-        from orchestrator.wazuh_api_client import WazuhLiveClient
-        client = WazuhLiveClient()
-        case_data = state.get("case_data")
-        if case_data:
-            trigger = case_data.get("trigger_alert")
-            children = case_data.get("child_alerts") or []
-            live_hits = [trigger] + [c for c in children if c != trigger] if trigger else children
-            all_ts = [c.get("timestamp") for c in live_hits if isinstance(c, dict) and c.get("timestamp")]
-            wazuh_search = {
-                "time_range": {"gte": min(all_ts), "lte": max(all_ts)} if all_ts else None,
-                "status": "matched",
-                "attempts": [{"returned_count": len(live_hits), "candidates_evaluated": len(live_hits)}]
-            }
-        elif (not raw_ioc or str(raw_ioc).strip() in ("", "unknown_ioc", "None")) and target_ts:
-            # TIME-FIRST HUNTING (Zero-IOC)
-            try:
-                ts_anchor = datetime.fromisoformat(str(target_ts).replace("Z", "+00:00"))
-            except Exception:
-                ts_anchor = datetime.now(timezone.utc)
-            t_start = (ts_anchor - timedelta(minutes=window_min)).isoformat()
-            t_end = (ts_anchor + timedelta(minutes=window_min)).isoformat()
-            candidate_alerts = client.search_alerts_by_time_window(t_start, t_end, min_level=min_lvl)
-            wazuh_search = {
-                "time_range": {"gte": t_start, "lte": t_end},
-                "status": "matched" if candidate_alerts else "not_found",
-                "attempts": [{"returned_count": len(candidate_alerts), "candidates_evaluated": len(candidate_alerts)}]
-            }
-            if candidate_alerts:
-                trigger = candidate_alerts[0]
-                t_data = trigger.get("data", {}) if isinstance(trigger.get("data"), dict) else {}
-                ioc = (
-                    t_data.get("srcip")
-                    or t_data.get("SourceIp")
-                    or trigger.get("src_ip")
-                    or trigger.get("agent", {}).get("ip")
-                    or "Unknown_Src"
-                )
-                live_hits = candidate_alerts
-            else:
-                live_hits = []
-                ioc = "TIME_WINDOW_NO_ALERT"
-        else:
-            ioc = clean_ioc(raw_ioc)
-            if target_ts:
-                try:
-                    live_hits = client.search_alerts_by_ioc(ioc, target_timestamp=target_ts)
-                except TypeError:
-                    live_hits = client.search_alerts_by_ioc(ioc)
-            else:
-                live_hits = client.search_alerts_by_ioc(ioc)
-            wazuh_search = client.last_search
+    mode = state.get("mode")
+    alert_f = state.get("alert_file") or "./data/alerts_trigger_botsv1.json"
+    sysmon_f = state.get("sysmon_file") or "./data/sysmon_logs_botsv1.json"
 
-        trigger_threshold = (
-            state.get("trigger_min_level")
-            or state.get("min_severity_level")
-            or client.cfg.get("trigger_min_level", 10)
-        )
+    is_wazuh_offline = (mode == "wazuh_offline")
+    if not is_wazuh_offline and mode != "wazuh_live" and os.path.exists(alert_f):
+        try:
+            with open(alert_f, "r", encoding="utf-8", errors="ignore") as f_chk:
+                for line in f_chk:
+                    line = line.strip()
+                    if line:
+                        sample = json.loads(line)
+                        if isinstance(sample, dict) and ("rule" in sample or "agent" in sample):
+                            is_wazuh_offline = True
+                        break
+        except Exception:
+            pass
+
+    # Mode 3: Live Wazuh SIEM REST API or Offline Wazuh Ingestion
+    if mode == "wazuh_live" or is_wazuh_offline:
+        if mode == "wazuh_live":
+            from orchestrator.wazuh_api_client import WazuhLiveClient
+            client = WazuhLiveClient()
+            case_data = state.get("case_data")
+            if case_data:
+                trigger = case_data.get("trigger_alert")
+                children = case_data.get("child_alerts") or []
+                live_hits = [trigger] + [c for c in children if c != trigger] if trigger else children
+                all_ts = [c.get("timestamp") for c in live_hits if isinstance(c, dict) and c.get("timestamp")]
+                wazuh_search = {
+                    "time_range": {"gte": min(all_ts), "lte": max(all_ts)} if all_ts else None,
+                    "status": "matched",
+                    "attempts": [{"returned_count": len(live_hits), "candidates_evaluated": len(live_hits)}]
+                }
+            elif (not raw_ioc or str(raw_ioc).strip() in ("", "unknown_ioc", "None")) and target_ts:
+                # TIME-FIRST HUNTING (Zero-IOC)
+                try:
+                    ts_anchor = datetime.fromisoformat(str(target_ts).replace("Z", "+00:00"))
+                except Exception:
+                    ts_anchor = datetime.now(timezone.utc)
+                t_start = (ts_anchor - timedelta(minutes=window_min)).isoformat()
+                t_end = (ts_anchor + timedelta(minutes=window_min)).isoformat()
+                candidate_alerts = client.search_alerts_by_time_window(t_start, t_end, min_level=min_lvl)
+                wazuh_search = {
+                    "time_range": {"gte": t_start, "lte": t_end},
+                    "status": "matched" if candidate_alerts else "not_found",
+                    "attempts": [{"returned_count": len(candidate_alerts), "candidates_evaluated": len(candidate_alerts)}]
+                }
+                if candidate_alerts:
+                    trigger = candidate_alerts[0]
+                    t_data = trigger.get("data", {}) if isinstance(trigger.get("data"), dict) else {}
+                    ioc = (
+                        t_data.get("srcip")
+                        or t_data.get("SourceIp")
+                        or trigger.get("src_ip")
+                        or trigger.get("agent", {}).get("ip")
+                        or "Unknown_Src"
+                    )
+                    live_hits = candidate_alerts
+                else:
+                    live_hits = []
+                    ioc = "TIME_WINDOW_NO_ALERT"
+            else:
+                ioc = clean_ioc(raw_ioc)
+                if target_ts:
+                    try:
+                        live_hits = client.search_alerts_by_ioc(ioc, target_timestamp=target_ts)
+                    except TypeError:
+                        live_hits = client.search_alerts_by_ioc(ioc)
+                else:
+                    live_hits = client.search_alerts_by_ioc(ioc)
+                wazuh_search = client.last_search
+
+            trigger_threshold = (
+                state.get("trigger_min_level")
+                or state.get("min_severity_level")
+                or client.cfg.get("trigger_min_level", 10)
+            )
+        else:
+            # Mode: Offline Wazuh SIEM Export
+            offline_events = []
+            if os.path.exists(alert_f):
+                debugger.record_file_access(alert_f, "READ", f"Đọc tệp cảnh báo Wazuh offline để trích xuất telemetry IOC {ioc}", actor="triage_node")
+                with open(alert_f, "r", encoding="utf-8", errors="ignore") as f:
+                    content = f.read().strip()
+                    if content.startswith("["):
+                        try:
+                            items = json.loads(content)
+                            if isinstance(items, list):
+                                for item in items:
+                                    if isinstance(item, dict):
+                                        offline_events.append(normalize_event(item))
+                        except Exception:
+                            pass
+                    else:
+                        for line in content.splitlines():
+                            line = line.strip()
+                            if not line: continue
+                            try:
+                                record = json.loads(line)
+                                if isinstance(record, dict):
+                                    offline_events.append(normalize_event(record))
+                            except Exception:
+                                pass
+
+            filtered_hits = []
+            clean_target_ioc = ioc if ioc not in ("unknown_ioc", "None", "") else ""
+            for ev in offline_events:
+                ev_agent = ev.get("agent", {})
+                ev_data = ev.get("data", {})
+                ev_ips = {
+                    str(ev_agent.get("ip")), str(ev_agent.get("name")),
+                    str(ev_data.get("srcip")), str(ev_data.get("dstip")),
+                    str(ev_data.get("SourceIp")), str(ev_data.get("DestinationIp"))
+                }
+                if not clean_target_ioc or clean_target_ioc in ev_ips or matches_ioc(ev, clean_target_ioc):
+                    filtered_hits.append(ev)
+
+            live_hits = filtered_hits or offline_events
+            trigger_threshold = state.get("trigger_min_level") or state.get("min_severity_level") or 10
+            wazuh_search = {
+                "time_range": None,
+                "status": "matched" if live_hits else "not_found",
+                "attempts": [{"returned_count": len(live_hits), "candidates_evaluated": len(offline_events)}]
+            }
         has_alert_rules = any(isinstance(hit.get("rule"), dict) and "level" in hit["rule"] for hit in live_hits)
         max_alert_level = max([hit.get("rule", {}).get("level", 0) for hit in live_hits if isinstance(hit.get("rule"), dict)], default=0)
 
@@ -181,7 +259,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
 
             case_events = scoped_events or deduplicate(live_hits)
             evidence_assessment = assess_evidence(case_events)
-            query_history = client.query_audit
+            query_history = client.query_audit if ('client' in locals() and client) else []
             if any(q.get("truncated") for q in query_history):
                 evidence_assessment["telemetry_gaps"].append(
                     "Collection budget reached; some candidate events were not retrieved. Findings are partial."
@@ -271,7 +349,12 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     timeline = result.get("timeline", {})
     attacker_ip = inferred.get("attacker_ip") or ioc
     victim_ip = inferred.get("victim_ip") or "Unknown"
-    target_ts = timeline.get("first_seen") or inferred.get("target_timestamp") or target_ts or "Unknown"
+    # Bảo vệ mốc thời gian do người dùng hoặc state chỉ định (chống state contamination)
+    user_target_ts = state.get("target_timestamp")
+    if user_target_ts and str(user_target_ts).strip() not in ("", "None", "Unknown"):
+        target_ts = user_target_ts
+    else:
+        target_ts = timeline.get("first_seen") or inferred.get("target_timestamp") or target_ts or "Unknown"
     window = timeline.get("recommended_window_minutes") or inferred.get("recommended_window_minutes", 10)
     top_signatures = result.get("top_signatures", [])
     matched_count = result.get("matched_records_count", 0)
@@ -417,13 +500,17 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     
     return {
         "ioc": ioc,
+        "mode": state.get("mode"),
+        "alert_file": alert_f if "alert_f" in locals() else state.get("alert_file"),
+        "sysmon_file": sysmon_f if "sysmon_f" in locals() else state.get("sysmon_file"),
+        "network_file": network_f if "network_f" in locals() else state.get("network_file"),
         "attacker_ip": attacker_ip,
         "victim_ip": victim_ip,
         "matched_records_count": matched_count,
         "target_timestamp": target_ts,
         "time_window_minutes": window,
         "min_severity_level": min_lvl,
-        "trigger_min_level": trigger_threshold if state.get("mode") == "wazuh_live" else state.get("trigger_min_level"),
+        "trigger_min_level": trigger_threshold if (state.get("mode") in ("wazuh_live", "wazuh_offline") or is_wazuh_offline) else state.get("trigger_min_level"),
         "correlation_min_level": state.get("correlation_min_level"),
         "status": "INFORMATIONAL_ONLY" if result.get("status") == "INFORMATIONAL_ONLY" else "INITIALIZED",
         "triage_context": result,
@@ -629,7 +716,7 @@ def step_executor_node(state: CaseState) -> Dict[str, Any]:
         }
 
     assessment = state.get("evidence_assessment") or {}
-    if state.get("mode") == "wazuh_live":
+    if state.get("mode") in ("wazuh_live", "wazuh_offline") or bool(state.get("evidence_assessment")):
         step_evidence["case_findings"] = assessment.get("findings", [])
         step_evidence["telemetry_gaps"] = assessment.get("telemetry_gaps", [])
         step_evidence["requires_investigation"] = assessment.get("requires_investigation", False)
@@ -769,9 +856,9 @@ def re_triage_router(state: CaseState) -> str:
     elif cur_step < len(chain) and cur_step < budget:
         selected_branch = "step_executor"
         reason = f"Phán quyết {verdict}: Chưa đủ bằng chứng và còn bước điều tra (Bước {cur_step + 1}/{len(chain)}) -> Tiếp tục thẩm định"
-    elif state.get("investigation_tier") == "full_ir":
+    elif state.get("investigation_tier") in ("full_ir", "single_domain"):
         selected_branch = "recon"
-        reason = "Hết bước thẩm định nhưng phân tầng vụ việc là Full-IR -> Chuyển sang trinh sát đa nguồn"
+        reason = f"Hết bước thẩm định ({state.get('investigation_tier')}) -> Chuyển sang trục điều tra chuyên sâu"
     else:
         selected_branch = "reporting"
         reason = "Hết bước thẩm định và ngân sách -> Chuyển sang tổng hợp báo cáo"
@@ -886,10 +973,7 @@ def host_node(state: CaseState) -> Dict[str, Any]:
     # Mode 3: Live Wazuh SIEM
     t0 = time.perf_counter()
     updated_assessment = None
-    if state.get("mode") == "wazuh_live":
-        from orchestrator.wazuh_api_client import WazuhLiveClient
-        client = WazuhLiveClient()
-        search_range = (state.get("wazuh_search") or {}).get("time_range")
+    if state.get("mode") in ("wazuh_live", "wazuh_offline") or bool(state.get("evidence_assessment")):
         if state.get("wazuh_case_file") and os.path.exists(state["wazuh_case_file"]):
             with open(state["wazuh_case_file"], encoding="utf-8") as f:
                 live_sysmon = json.load(f)
@@ -905,11 +989,37 @@ def host_node(state: CaseState) -> Dict[str, Any]:
             if aid:
                 agent_ids = [aid]
         
-        endpoint_hits = client.enrich_endpoint_telemetry(
-            victim_ip, time_range=search_range, agent_ids=agent_ids
-        )
-        if endpoint_hits:
-            live_sysmon = deduplicate(live_sysmon + endpoint_hits)
+        if state.get("mode") == "wazuh_live":
+            from orchestrator.wazuh_api_client import WazuhLiveClient
+            client = WazuhLiveClient()
+            search_range = (state.get("wazuh_search") or {}).get("time_range")
+            endpoint_hits = client.enrich_endpoint_telemetry(
+                victim_ip, time_range=search_range, agent_ids=agent_ids
+            )
+            if endpoint_hits:
+                live_sysmon = deduplicate(live_sysmon + endpoint_hits)
+        else:
+            sysmon_f = state.get("sysmon_file")
+            if sysmon_f and os.path.exists(sysmon_f):
+                archive_hits = []
+                with open(sysmon_f, "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line: continue
+                        try:
+                            record = json.loads(line)
+                            if isinstance(record, dict):
+                                norm = normalize_event(record)
+                                aid = norm.get("agent", {}).get("id")
+                                aip = norm.get("agent", {}).get("ip")
+                                if (aid and aid in agent_ids) or (aip and aip == victim_ip):
+                                    archive_hits.append(norm)
+                        except Exception:
+                            pass
+                if archive_hits:
+                    live_sysmon = deduplicate(live_sysmon + archive_hits)
+
+        if live_sysmon:
             case_f = state.get("wazuh_case_file") or os.path.join(out_dir, "live_case_evidence.json")
             temp_case = case_f + ".tmp"
             with open(temp_case, "w", encoding="utf-8") as f:
@@ -925,9 +1035,10 @@ def host_node(state: CaseState) -> Dict[str, Any]:
         temp_sysmon = os.path.join(out_dir, "live_wazuh_sysmon.json")
         with open(temp_sysmon, "w", encoding="utf-8") as f:
             json.dump(live_sysmon, f)
+        ts_for_skill = target_ts if target_ts and str(target_ts).strip() not in ("None", "Unknown") else "None"
         result = run_log_collector(
             dest_ip=victim_ip,
-            target_timestamp="None",
+            target_timestamp=ts_for_skill,
             window_minutes=window,
             sysmon_file=temp_sysmon,
             output_file=log_path
@@ -1010,10 +1121,7 @@ def network_node(state: CaseState) -> Dict[str, Any]:
     window = state.get("time_window_minutes", 10)
     
     # Mode 3: Live Wazuh SIEM
-    if state.get("mode") == "wazuh_live":
-        from orchestrator.wazuh_api_client import WazuhLiveClient
-        client = WazuhLiveClient()
-        search_range = (state.get("wazuh_search") or {}).get("time_range")
+    if state.get("mode") in ("wazuh_live", "wazuh_offline") or bool(state.get("evidence_assessment")):
         case_file = state.get("wazuh_case_file")
         live_net = []
         if case_file and os.path.exists(case_file):
@@ -1025,15 +1133,19 @@ def network_node(state: CaseState) -> Dict[str, Any]:
                             break
                 except (json.JSONDecodeError, OSError):
                     time.sleep(0.05)
-        if not live_net:
+        if not live_net and state.get("mode") == "wazuh_live":
+            from orchestrator.wazuh_api_client import WazuhLiveClient
+            client = WazuhLiveClient()
+            search_range = (state.get("wazuh_search") or {}).get("time_range")
             live_net = client.search_network_events(attacker_ip, time_range=search_range)
         temp_net = os.path.join(out_dir, "live_wazuh_network.json")
         with open(temp_net, "w", encoding="utf-8") as f:
             json.dump(live_net, f)
         t_net = time.perf_counter()
+        ts_for_skill = target_ts if target_ts and str(target_ts).strip() not in ("None", "Unknown") else "None"
         result = run_network_analyzer(
             src_ip=attacker_ip,
-            target_timestamp="None",
+            target_timestamp=ts_for_skill,
             window_minutes=window,
             network_file=temp_net,
             output_file=net_path
@@ -1091,7 +1203,7 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
     """Phase 3: So khớp chéo bằng chứng (Hội tụ 2 nhánh song song)."""
     out_dir = state.get("output_dir", "./reports")
     manifest_path = os.path.join(out_dir, "pivot_manifest.json")
-    if state.get("mode") == "wazuh_live":
+    if state.get("mode") in ("wazuh_live", "wazuh_offline") or bool(state.get("evidence_assessment")):
         assessment = state.get("evidence_assessment") or {}
         # Co-occurrence or a reputation lookup is not confirmation of compromise.
         # Live correlation uses host-scoped GUID links and temporal auth chains.
@@ -1285,7 +1397,7 @@ def report_node(state: CaseState) -> Dict[str, Any]:
     Phase 5: Tổng hợp bằng chứng, ánh xạ MITRE ATT&CK & Cyber Kill Chain,
     và xuất Báo cáo Điều tra Sự cố cuối cùng.
     """
-    if state.get("mode") == "wazuh_live":
+    if state.get("mode") in ("wazuh_live", "wazuh_offline") or bool(state.get("evidence_assessment")):
         return _report_live_case(state)
     out_dir = state.get("output_dir", "./reports")
     ioc = clean_ioc(state["ioc"])

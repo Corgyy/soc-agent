@@ -1,8 +1,26 @@
 # SOC Incident Response Multi-Agent Orchestrator
 
-Hệ thống tự động hóa điều tra sự cố an ninh mạng (SOC Incident Response) xây dựng trên **LangGraph StateGraph** kết hợp mô hình suy luận **DeepSeek LLM**. Hệ thống nhận đầu vào là chỉ số xâm nhập (**Target IOC**), tự động phân tích cảnh báo Suricata IDS, log Sysmon, luồng mạng (Network Streams), trinh sát OSINT và xuất báo cáo sự cố toàn diện theo chuẩn **MITRE ATT&CK**.
+Hệ thống tự động hóa điều tra sự cố an ninh mạng (SOC Incident Response) xây dựng trên **LangGraph StateGraph** kết hợp mô hình suy luận **DeepSeek LLM** (hoặc OpenAI). Hệ thống tiếp nhận đầu vào là chỉ số xâm nhập (**Target IOC**) hoặc mốc thời gian (**Zero-IOC Hunting**), tự động phân tích cảnh báo Wazuh / Suricata IDS, log Sysmon, luồng mạng (Network Streams), trinh sát OSINT và xuất báo cáo sự cố toàn diện theo chuẩn **MITRE ATT&CK**.
 
-Toàn bộ API Key và thông tin bảo mật được quản lý tập trung an toàn qua **Doppler** (không lưu file `.env` chứa secret trong project).
+Toàn bộ API Key và thông tin bảo mật được quản lý tập trung an toàn qua **Doppler** (không lưu file `.env` chứa secret trong repository).
+
+---
+
+## 📚 Hệ Thống Tài Liệu (Documentation Hub)
+
+Dự án áp dụng cấu trúc tài liệu theo mô hình tiêu chuẩn **Diátaxis**:
+
+* 📘 **Hướng dẫn vận hành chi tiết (How-To Guides)**:
+  * [01 - Hướng dẫn Cài đặt Doppler & Docker](docs/guides/01_setup_doppler_docker.md)
+  * [02 - Hướng dẫn Điều tra Trực quan trên LangGraph Studio UI](docs/guides/02_studio_interactive_ui.md)
+  * [03 - Hướng dẫn Điều tra Wazuh Offline với Logs Thực tế](docs/guides/03_wazuh_offline_mode.md)
+  * [04 - Hướng dẫn Tích hợp Wazuh SIEM Live Cluster](docs/guides/04_wazuh_live_cluster.md)
+* 📊 **Đánh giá & Kiểm nghiệm (Evaluation)**:
+  * [Khung Đánh giá 4 Trụ Cột (Latency, Accuracy, Verification, Cost)](docs/evaluation/evaluation_framework.md)
+  * [Tổng hợp 3 Kịch bản Lab & Mốc Thời gian Thực tế](docs/evaluation/lab_scenarios_truth.md)
+  * [Hướng dẫn Điều tra Tổng quát & Báo cáo Bằng chứng](docs/evaluation/INVESTIGATION_GUIDE.md)
+* 🎓 **Hồ sơ Đồ án & Ground Truth (Academic Dossier)**:
+  * Toàn bộ tài liệu học thuật, báo cáo nhóm (`Nhom3.docx`, `thesis_office/`) và bộ đáp án chuẩn được lưu trữ tập trung tại [baocao/README.md](../baocao/README.md) và [baocao/ground-truth.md](../baocao/ground-truth.md).
 
 ---
 
@@ -10,18 +28,26 @@ Toàn bộ API Key và thông tin bảo mật được quản lý tập trung an
 
 ### Bước 1: Chuẩn bị trên Doppler Cloud
 1. Truy cập [dashboard.doppler.com](https://dashboard.doppler.com/) và đăng ký/đăng nhập tài khoản.
-2. Vào môi trường **`dev`** (Development) $\rightarrow$ nhập các API key cần thiết (`DEEPSEEK_API_KEY`, `VT_API_KEY`, v.v.).
-3. *(Dành cho nhóm)*: Vào **Settings** $\rightarrow$ **Team** để mời đồng đội cùng truy cập project.
+2. Vào project **`soc-agent`** $\rightarrow$ môi trường **`dev`** (Development).
+3. Đảm bảo các secret cần thiết đã được cấu hình:
+   * `DEEPSEEK_API_KEY`: API key DeepSeek suy luận điều tra.
+   * `DEEPSEEK_BASE_URL`: `https://api.deepseek.com`
+   * `DEEPSEEK_MODEL`: `deepseek-chat`
+   * `VT_API_KEY`: VirusTotal API key tra cứu OSINT.
+   * `LANGSMITH_API_KEY`: LangSmith API key giám sát trace.
+   * `LANGSMITH_TRACING`: `true`
+   * `LANGSMITH_PROJECT`: `soc-incident-response`
+   * `WAZUH_*` *(Tùy chọn khi chạy Live)*: URL, credentials kết nối Indexer & Manager.
 
 ### Bước 2: Cài đặt Doppler CLI trên máy tính
 Mở PowerShell và chạy lệnh:
 ```powershell
 winget install doppler.doppler
 ```
-*(Sau khi cài xong, tắt và mở lại PowerShell để hệ thống cập nhật).*
+*(Sau khi cài xong, khởi động lại PowerShell để nhận lệnh `doppler`).*
 
 ### Bước 3: Đăng nhập & Liên kết Dự án (Chỉ làm 1 lần)
-Tại thư mục gốc của project, chạy:
+Tại thư mục gốc của project `soc-agent`, chạy:
 ```powershell
 # 1. Đăng nhập (trình duyệt sẽ tự mở để xác thực)
 doppler login
@@ -40,7 +66,7 @@ Doppler sẽ tự động nạp toàn bộ API key trực tiếp vào bộ nhớ
 
 ### Cách A: Chạy bằng Docker (Khuyến nghị)
 ```bash
-# Khởi động Máy chủ Studio giao diện trực quan:
+# Khởi động Máy chủ Studio giao diện trực quan (cổng 2024):
 doppler run -- docker compose up -d soc-agent
 
 # Hoặc chạy điều tra nhanh qua dòng lệnh (CLI):
@@ -57,159 +83,128 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# Chạy điều tra nhanh qua dòng lệnh (CLI):
-doppler run -- python main.py --ioc 40.80.148.42
-
 # Khởi động Máy chủ Studio giao diện trực quan:
 doppler run -- python run_server.py
+
+# Hoặc chạy điều tra nhanh qua dòng lệnh (CLI):
+doppler run -- python main.py --ioc 40.80.148.42
 ```
 
 ---
 
-## 🖥️ 3. Truy cập LangGraph Studio & Chạy 3 Chế Độ Tương Tác
+## 🖥️ 3. Truy cập LangGraph Studio & Chạy 4 Chế Độ Tương Tác
 
 1. Sau khi khởi động máy chủ (bằng Docker hoặc Python), mở trình duyệt truy cập:  
    👉 **[https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024](https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024)**  
    *(Nếu Chrome báo lỗi kết nối, vào biểu tượng cài đặt bên trái thanh URL $\rightarrow$ chuyển **"Local network access"** hoặc **"Apps on device"** sang **Allow** rồi tải lại trang).*
 
-2. Tại bảng **Inputs** bên trái, hệ thống hỗ trợ 3 chế độ chạy (tự động gợi ý Dropdown):
-   - **Chế độ 1: Skill Benchmark Sandbox** (Đánh giá độc lập từng skill trên `data/logs_json/`):
-     ```json
-     {
-       "ioc": "BENCHMARK_TARGET",
-       "mode": "benchmark"
-     }
-     ```
-     *(Kết quả xuất bảng điểm tại `./reports/BENCHMARK_SCORECARD.md` trong < 1 giây).*
+2. Tại bảng **Inputs** bên trái, hệ thống hỗ trợ **4 chế độ điều tra chuyên biệt**:
 
-   - **Chế độ 2: Điều tra BOTSv1 Ground-Truth** (Phân tích chuỗi tấn công IOC `40.80.148.42`):
-     ```json
-     {
-       "ioc": "40.80.148.42",
-       "mode": "botsv1_offline"
-     }
-     ```
-     *(Báo cáo hoàn chỉnh xuất tại `./reports/IR_REPORT_40.80.148.42.md` qua 7 bước kiểm chứng).*
+| Chế độ (`mode`) | Mục đích | Nguồn dữ liệu | Payload mẫu (Copy & Paste) |
+| :--- | :--- | :--- | :--- |
+| **`benchmark`** | Đánh giá độc lập 3 skill (Host, Network, OSINT) | `data/logs_json/` | `{"ioc": "BENCHMARK_TARGET", "mode": "benchmark"}` |
+| **`botsv1_offline`** | Điều tra chuỗi tấn công Splunk BOTSv1 | `data/botsv1/` | `{"ioc": "40.80.148.42", "mode": "botsv1_offline"}` |
+| **`wazuh_offline`** | Điều tra ngoại tuyến từ file export Wazuh SIEM | `data/wazuh_share/` (`ossec-alerts-13.json`, `ossec-archive-13.json`) | Xem mẫu bên dưới |
+| **`wazuh_live`** | Điều tra trực tiếp trên cụm Wazuh SIEM Cluster | Cụm OpenSearch Indexer (9200) & Manager (55000) | Xem mẫu bên dưới |
 
-   - **Chế độ 3: Điều tra Live Wazuh SIEM Docker** (Truy vấn trực tiếp OpenSearch Indexer & Manager API):
-     - **Cách 3A: Điều tra theo chỉ số IOC (IP / Hash / Domain):**
-       ```json
-       {
-         "ioc": "192.168.1.100",
-         "mode": "wazuh_live"
-       }
-       ```
-     - **Cách 3B: Điều tra khi chưa có IOC (Săn lùng theo mốc thời gian - Zero-IOC Hunting):**
-       ```json
-       {
-         "target_timestamp": "2026-11-13T10:00:00Z",
-         "mode": "wazuh_live"
-       }
-       ```
-       *(Hệ thống **tự động** áp dụng cửa sổ thời gian mặc định `+/- 15 phút` xung quanh mốc thời gian trên để tìm và gom cụm cảnh báo).*
+### Chi tiết Payload cho `wazuh_offline`:
+Dựa trên kịch bản thực tế đã kiểm nghiệm ([Ground Truth](../baocao/ground-truth.md)):
+* **Kịch bản 1 - Phishing DOCX & Macro Execution:**
+  ```json
+  {
+    "ioc": "192.168.1.166",
+    "mode": "wazuh_offline"
+  }
+  ```
+* **Kịch bản 2 - SSH Brute Force Attacker:**
+  ```json
+  {
+    "ioc": "192.168.1.189",
+    "mode": "wazuh_offline"
+  }
+  ```
+* **Kịch bản 3 - Reverse Shell / C2 Callback:**
+  ```json
+  {
+    "ioc": "192.168.1.168",
+    "mode": "wazuh_offline"
+  }
+  ```
+* **Săn lùng không cần IOC (Zero-IOC Hunting theo mốc thời gian):**
+  ```json
+  {
+    "target_timestamp": "2026-11-13T16:00:00Z",
+    "mode": "wazuh_offline"
+  }
+  ```
 
-3. Nhấn **Submit ▶️** để quan sát đồ thị LangGraph rẽ nhánh song song và tổng hợp kết quả.
+### Chi tiết Payload cho `wazuh_live`:
+* **Theo chỉ số IOC:**
+  ```json
+  {
+    "ioc": "192.168.1.166",
+    "mode": "wazuh_live"
+  }
+  ```
+* **Săn lùng theo thời gian (Zero-IOC Hunting):**
+  ```json
+  {
+    "target_timestamp": "2026-11-13T10:00:00Z",
+    "mode": "wazuh_live"
+  }
+  ```
 
-### 💡 Lưu ý quan trọng khi chạy Live Mode trên giao diện:
-1. **Kết nối cụm Wazuh:** Cụm Wazuh phải đang hoạt động và mở các cổng: `9200` (OpenSearch Indexer) và `55000` (Wazuh Manager API).
-2. **Quan sát trực quan theo thời gian thực:** Bạn có thể theo dõi trực tiếp các node rẽ nhánh song song (Triage $\rightarrow$ Host / Network / OSINT) và chuỗi kiểm chứng (Verification Chain) chuyển màu trên đồ thị.
-3. **Mở rộng thời gian thông minh:** Với chế độ tìm theo `ioc`, agent tự động quét trong **1 giờ gần nhất**; nếu chưa có kết quả, agent sẽ tự động mở rộng dần lên **7 ngày $\rightarrow$ tối đa 14 ngày**.
-4. **Xem kết quả & Báo cáo:** Khi đồ thị hoàn tất, mở node kết quả cuối cùng để lấy đường dẫn báo cáo Markdown (`.md`) và HTML đồ họa tương tác (`.html`) được lưu tại thư mục `./reports/`.
-
-Trong `wazuh_live`, hệ thống tìm IOC trong **1 giờ gần nhất** trước. Chỉ khi
-truy vấn thành công nhưng không có kết quả, phạm vi mới mở rộng đến **7 ngày**,
-rồi **14 ngày**. Có kết quả ở bước nào thì dừng mở rộng ở bước đó. Mốc kết thúc
-được cố định theo UTC lúc bắt đầu tìm; không truy vấn quá 14 ngày về trước.
-`wazuh_config.recent_hours` trong `config.json` điều chỉnh cửa sổ ban đầu
-(lớn hơn 0 và không quá 168 giờ); giới hạn tối đa vẫn là 14 ngày.
-
-Các truy vấn host/network dùng cùng phạm vi đã chọn ở bước tìm IOC. Lịch sử
-mở rộng và khoảng thời gian được lưu trong `reports/triage_context.json`
-(trường `wazuh_search`) và state của case. Lỗi HTTP, kết nối, timeout hoặc
-kết quả không đầy đủ sẽ dừng lượt điều tra với lỗi thay vì kích hoạt mở rộng.
-Không thấy IOC trong 14 ngày không đồng nghĩa IOC an toàn. Agent tìm trên
-`wazuh-alerts-*,wazuh-archives-*`, kiểm tra IOC chính xác, phân trang từng 500
-bản ghi và mặc định giới hạn 5.000 bản ghi ứng viên cho mỗi truy vấn
-(`wazuh_config.max_events`). Nếu chạm giới hạn, báo cáo nêu dữ liệu chưa đầy đủ.
-Giới hạn thời gian áp dụng cho trường `timestamp` trong Wazuh; nếu Event Time
-khác Ingest Time hơn 5 phút, báo cáo yêu cầu xác minh đồng hồ và độ trễ nhập log.
-
-Endpoint được truy vấn theo `agent.id` suy ra từ log; bằng chứng được lưu ở
-`live_case_evidence.json`, các quan sát và document IDs ở `evidence_assessment.json`.
-Các bước playbook tái sử dụng dữ liệu case và không được đóng báo động giả chỉ
-vì không thấy flow. Báo cáo phân biệt quan sát, nghi vấn và điều chưa chứng minh.
-Đây là điều tra theo yêu cầu, chưa phải cơ chế giám sát liên tục. Xem
-[đánh giá thực nghiệm](docs/evaluation/WAZUH_SCENARIO_EVALUATION.md) và
-[hướng dẫn điều tra tổng quát](docs/evaluation/INVESTIGATION_GUIDE.md).
-
-### Báo cáo HTML bổ sung cho tất cả mode
-
-Các mode `wazuh_live`, `botsv1_offline`, `benchmark` và các nhánh đóng ca sớm
-đều xuất thêm HTML bên cạnh báo cáo hiện có. Output graph có trường
-`final_report_html_path`; CLI cũng hiển thị đường dẫn HTML.
-
-| Nhánh | HTML bổ sung |
-|---|---|
-| Điều tra live/offline | `IR_REPORT_<IOC>.html` |
-| Đóng báo động giả | `benign_case_summary.html` |
-| Fast path | `fast_path_summary.html` |
-| Benchmark (CLI hoặc graph benchmark_runner) | `BENCHMARK_SCORECARD.html` |
-
-Phần mặc định chỉ hiển thị tổng quan, attack path gộp và timeline graph.
-Command, document ID và toàn bộ tiến trình nằm trong phần mở rộng. Attack
-path chỉ nối nhóm có liên kết GUID được kiểm chứng; đường timeline chỉ thứ
-tự quan sát, không khẳng định nhân quả. Benchmark hiển thị graph skill độc
-lập, không tạo một câu chuyện tấn công từ các dataset khác nhau.
-
-File tự chứa CSS/JavaScript, mở ngoại tuyến, không gọi lại LLM/Wazuh.
-Nếu dữ liệu offline thiếu GUID hoặc timestamp, HTML nêu thiếu dữ liệu thay
-vì dựng cạnh hoặc thời gian giả; tham chiếu `local-result` trỏ vào JSON kết
-quả, không phải document ID SIEM. Lỗi xuất HTML không chặn báo cáo gốc.
-
-Để tạo HTML từ một ca đã chạy, không cần điều tra lại:
-
-```powershell
-python scripts/render_html_report.py --case-dir reports/phishing_docx_studio_01
-```
-
-Nếu dùng container hiện hữu (thư mục scripts chưa được bind mount):
-
-```powershell
-Get-Content -Raw scripts/render_html_report.py | docker exec -i -w /app soc-agent-server python - --case-dir /app/reports/phishing_docx_studio_01
-```
-
-Lượt chạy mới lưu thêm `html_report_context.json` để có thể dựng lại HTML ở
-mọi mode. Ca live cũ vẫn dựng được từ `evidence_assessment.json`,
-`triage_context.json` và `llm_triage_trace.json`. HTML chỉ là đầu ra bổ sung;
-báo cáo Markdown, JSON và logic điều tra hiện tại vẫn được giữ.
+3. Nhấn **Submit ▶️** để quan sát đồ thị LangGraph rẽ nhánh song song, kiểm chứng bằng chứng và tổng hợp báo cáo.
 
 ---
 
-## 🔍 4. Giám sát & Debug Chuyên Sâu qua LangSmith
+## 📊 4. Đầu Ra & Báo Cáo Sự Cố (Outputs & Reports)
 
-Hệ thống đã tích hợp sẵn mô-đun giám sát [`orchestrator/observability.py`](file:///c:/Users/mcbao/Desktop/soc-agent/orchestrator/observability.py) tự động gắn thẻ tags, metadata và run name:
-1. **Quản lý an toàn qua Doppler Cloud**: Sau khi LangSmith hoàn tất bảo trì, bạn chỉ cần truy cập [dashboard.doppler.com](https://dashboard.doppler.com/) $\rightarrow$ Project `soc-agent` $\rightarrow$ Config `dev` và thêm các biến:
-   - `LANGSMITH_TRACING=true`
-   - `LANGSMITH_ENDPOINT=https://api.smith.langchain.com`
-   - `LANGSMITH_API_KEY=lsv2_pt_your_real_key_here`
-   - `LANGSMITH_PROJECT=soc-incident-response`
-2. **Cơ chế Fail-Safe & Zero-Secret**: Tuyệt đối không lưu API Key trong file cấu hình `config.json`. Khi biến `LANGSMITH_API_KEY` chưa được thêm trên Doppler (hoặc khi LangSmith bảo trì), hệ thống tự động nhận diện và chuyển sang chế độ dự phòng an toàn, không phát sinh bất kỳ lỗi sập hay gián đoạn luồng nào.
+Sau khi điều tra hoàn tất, hệ thống tự động xuất song song 2 định dạng báo cáo tại thư mục `reports/`:
+1. **Báo cáo Markdown (`.md`)**: Phục vụ lưu trữ git, phân tích text, và trích xuất vào báo cáo tốt nghiệp.
+2. **Báo cáo HTML Tương tác (`.html`)**: Trình bày trực quan với sơ đồ Timeline, MITRE ATT&CK matrix mapping, và bằng chứng chi tiết.
+
+| Nhánh kết luận | File HTML tương ứng |
+| :--- | :--- |
+| Điều tra đầy đủ (Live / Offline) | `IR_REPORT_<IOC>.html` |
+| Đóng báo động giả (False Positive) | `benign_case_summary.html` |
+| Fast Path (Không phát hiện rủi ro) | `fast_path_summary.html` |
+| Benchmark | `BENCHMARK_SCORECARD.html` |
+
+### Tái tạo lại HTML từ dữ liệu ca điều tra cũ:
+Thư mục `scripts/` đã được bind-mount vào container, bạn có thể tái tạo báo cáo HTML mà không cần chạy lại toàn bộ luồng điều tra:
+
+```powershell
+# Chạy trên máy Host (Local Python):
+python scripts/render_html_report.py --case-dir reports/wazuh_offline_case_192.168.1.166
+
+# Hoặc chạy trong Docker container:
+docker exec -w /app soc-agent-server python scripts/render_html_report.py --case-dir /app/reports/wazuh_offline_case_192.168.1.166
+```
 
 ---
 
-## 🔌 5. Tích hợp Wazuh Docker Local (Tùy chọn)
+## 🔍 5. Giám sát & Tracing Chuyên Sâu qua LangSmith
 
-Nếu bạn muốn kết nối Agent với cụm Wazuh Docker local:
-1. **Trên Doppler Cloud**: Thêm các biến kết nối vào môi trường `dev`:
-   - `WAZUH_API_URL=https://wazuh.manager:55000`
-   - `WAZUH_API_USER=wazuh-wui`
-   - `WAZUH_API_PASSWORD=<mat_khau_wazuh>`
-   - `WAZUH_INDEXER_URL=https://wazuh.indexer:9200`
-2. **`docker-compose.yml`**: Bỏ dấu `#` ở khối `networks:` cuối file để gia nhập mạng của Wazuh:
+Hệ thống tích hợp sẵn mô-đun quan sát [`orchestrator/observability.py`](file:///c:/Users/mcbao/Desktop/soc-agent/orchestrator/observability.py) tự động phân loại tag, metadata theo từng mode và bước điều tra:
+* **Tự động kích hoạt qua Doppler**: Khi chạy lệnh với `doppler run --`, các biến `LANGSMITH_TRACING=true` và `LANGSMITH_API_KEY` được nạp trực tiếp, mọi trace điều tra tự động hiển thị trên Dashboard LangSmith tại project `soc-incident-response`.
+* **Cơ chế Fail-Safe & Zero-Secret**: Khi biến `LANGSMITH_API_KEY` chưa có hoặc mất kết nối mạng, hệ thống tự động fallback an toàn, tuyệt đối không gây crash luồng điều tra chính.
+
+---
+
+## 🔌 6. Tích hợp Wazuh Docker Live Cluster (Tùy chọn)
+
+Để kết nối Agent với cụm Wazuh SIEM đang chạy trên Docker:
+1. **Trên Doppler Cloud**: Cấu hình các biến kết nối trong môi trường `dev`:
+   * `WAZUH_API_URL=https://wazuh.manager:55000`
+   * `WAZUH_API_USER=wazuh-wui`
+   * `WAZUH_API_PASSWORD=<mat_khau_wazuh>`
+   * `WAZUH_INDEXER_URL=https://wazuh.indexer:9200`
+2. **`docker-compose.yml`**: Bỏ chú thích khối `networks:` cuối file để gia nhập chung mạng bridge với Wazuh:
    ```yaml
    networks:
      default:
        name: wazuh-docker_default
        external: true
    ```
-3. **`config.json`**: Bật `"enabled": true` trong mục `wazuh_config`.
+3. Xem hướng dẫn chi tiết tại [docs/guides/04_wazuh_live_cluster.md](docs/guides/04_wazuh_live_cluster.md).

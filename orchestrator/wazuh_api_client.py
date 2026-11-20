@@ -335,9 +335,20 @@ class WazuhLiveClient:
             attempt = {"lookback_hours": hours, "time_range": time_range}
             self.last_search["attempts"].append(attempt)
             self.last_search["time_range"] = time_range
+            def _parse_ts(e):
+                ts = e.get("timestamp") or ""
+                try:
+                    return datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                except Exception:
+                    return datetime.min.replace(tzinfo=timezone.utc)
+
             try:
                 candidates = self._query_indexer(bounded_query)
                 hits = [h for h in candidates if matches_ioc(h, ioc)]
+                if is_historical:
+                    # Lọc bỏ các bản ghi bị lệch ingestion/replay quá xa mốc anchor (chống contamination)
+                    max_allowed_delta = max(hours * 3600 * 2, 24 * 3600)
+                    hits = [h for h in hits if abs((_parse_ts(h) - anchor).total_seconds()) <= max_allowed_delta]
                 if not hits and self.last_query.get("truncated"):
                     raise WazuhQueryError("IOC search candidate limit reached; narrow the scope before concluding no matches")
             except WazuhQueryError:
@@ -349,13 +360,6 @@ class WazuhLiveClient:
                             "result_limit_reached": self.last_query.get("truncated", len(hits) >= size)})
             if hits:
                 # Attack Wave Clustering: ngắt cụm nếu khoảng cách giữa 2 alert > 24 giờ
-                def _parse_ts(e):
-                    ts = e.get("timestamp") or ""
-                    try:
-                        return datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
-                    except Exception:
-                        return datetime.min.replace(tzinfo=timezone.utc)
-
                 sorted_hits = sorted(hits, key=_parse_ts)
                 waves = []
                 current_wave = [sorted_hits[0]]
@@ -368,12 +372,27 @@ class WazuhLiveClient:
                     current_wave.append(curr)
                 waves.append(current_wave)
 
-                # Ưu tiên đợt tấn công gần nhất có chứa alert đạt ngưỡng trigger, nếu không có lấy wave gần nhất
-                high_sev_waves = [
-                    w for w in waves
-                    if any(isinstance(h.get("rule"), dict) and h.get("rule", {}).get("level", 0) >= trigger_threshold for h in w)
-                ]
-                active_wave = high_sev_waves[-1] if high_sev_waves else waves[-1]
+                # Ưu tiên đợt tấn công gần anchor (nếu có target_timestamp) hoặc đợt gần nhất có alert đạt ngưỡng trigger
+                if is_historical:
+                    def _wave_distance(w):
+                        w_ts = _parse_ts(w[0])
+                        return abs((w_ts - anchor).total_seconds())
+
+                    close_waves = [w for w in waves if _wave_distance(w) <= 24 * 3600]
+                    if close_waves:
+                        close_high_sev = [
+                            w for w in close_waves
+                            if any(isinstance(h.get("rule"), dict) and h.get("rule", {}).get("level", 0) >= trigger_threshold for h in w)
+                        ]
+                        active_wave = min(close_high_sev, key=_wave_distance) if close_high_sev else min(close_waves, key=_wave_distance)
+                    else:
+                        active_wave = min(waves, key=_wave_distance)
+                else:
+                    high_sev_waves = [
+                        w for w in waves
+                        if any(isinstance(h.get("rule"), dict) and h.get("rule", {}).get("level", 0) >= trigger_threshold for h in w)
+                    ]
+                    active_wave = high_sev_waves[-1] if high_sev_waves else waves[-1]
 
                 has_alert_levels = any(isinstance(h.get("rule"), dict) and "level" in h["rule"] for h in active_wave)
                 has_trigger_severity = (

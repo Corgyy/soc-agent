@@ -22,11 +22,21 @@ def load_whitelist():
 
 WHITELIST_DOMAINS = load_whitelist()
 
-def is_public_ip(ip_str):
+def is_valid_investigatable_ip(ip_str):
     if not ip_str or not isinstance(ip_str, str): return False
+    clean = ip_str.strip()
+    if clean in ("0.0.0.0", "255.255.255.255", "255.255.255.0", "127.0.0.1", "::1"): return False
+    try:
+        ip = ipaddress.ip_address(clean)
+        return not (ip.is_multicast or ip.is_loopback or ip.is_unspecified or ip.is_reserved or ip.is_link_local)
+    except ValueError:
+        return False
+
+def is_public_ip(ip_str):
+    if not is_valid_investigatable_ip(ip_str): return False
     try:
         ip = ipaddress.ip_address(ip_str.strip())
-        return not (ip.is_private or ip.is_loopback or ip.is_multicast or ip.is_link_local or ip.is_reserved)
+        return not ip.is_private
     except ValueError: return False
 
 def is_valid_hash(hash_str):
@@ -56,7 +66,7 @@ def extract_from_text(text, victim_ip, attacker_ip):
     
     ips = re.findall(ip_pattern, text)
     for ip in ips:
-        if ip not in [victim_ip, attacker_ip]:
+        if ip not in [victim_ip, attacker_ip] and is_valid_investigatable_ip(ip):
             found["ip"].append(ip)
             
     domains = re.findall(domain_pattern, text)
@@ -137,10 +147,13 @@ def extract_iocs(log_file, network_file, triage_file, recon_file, output_file):
                 add_ioc("hash", md5, 100 + p_rarity + r_rarity, f"Execution: {os.path.basename(img)}", "host_proc", entity_name=os.path.basename(img))
             
             dynamic = extract_from_text(cmd, victim_ip, attacker_ip)
+            cmd_lower = cmd.lower()
+            is_pivot_cmd = any(k in cmd_lower for k in ["portproxy", "connectaddress", "listenaddress", "ssh ", "hydra", "nmap"])
             for ip in dynamic["ip"]:
                 is_pub = is_public_ip(ip)
-                score = 150 if is_pub else 50
-                add_ioc("ip", ip, score, f"Found in command of {os.path.basename(img)}", "host_cmd_regex")
+                score = (250 if is_pub else 200) if is_pivot_cmd else (150 if is_pub else 50)
+                ctx = f"Lateral pivot target ({os.path.basename(img)})" if is_pivot_cmd else f"Found in command of {os.path.basename(img)}"
+                add_ioc("ip", ip, score, ctx, "host_cmd_regex")
             
             for dom in dynamic["domain"]:
                 ent = calculate_entropy(dom)

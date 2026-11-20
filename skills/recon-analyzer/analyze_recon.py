@@ -113,9 +113,17 @@ class ReconAgent:
         
         # Aggregation logic thống nhất (0 Hardcode magic numbers)
         is_m = False
-        if res["sources"]["virustotal"].get("malicious_count", 0) > 0: is_m = True
+        vt_mal = res["sources"]["virustotal"].get("malicious_count", 0)
+        vt_rep = res["sources"]["virustotal"].get("reputation", 0)
+        # Single-engine false positive guard: require vt_mal >= 2, or vt_mal >= 1 with strong negative reputation
+        vt_is_threat = (vt_mal >= 2) or (vt_mal >= 1 and vt_rep <= -20)
+        if vt_is_threat: is_m = True
         if ioc_type == "ip" and res["sources"].get("abuseipdb", {}).get("abuse_score", 0) > self.abuse_threshold: is_m = True
         if res["sources"]["threatfox"].get("malicious_count", 0) > 0: is_m = True
+        
+        # Noise IPs (multicast, broadcast, unspecified) are never malicious external IOCs
+        if ioc in ("0.0.0.0", "255.255.255.255", "255.255.255.0", "127.0.0.1", "::1") or str(ioc).startswith("224.") or str(ioc).startswith("239."):
+            is_m = False
         res["is_malicious"] = is_m
 
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)

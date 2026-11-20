@@ -447,7 +447,7 @@ def render_html_report(state, output_dir=None, llm_review=None):
     values = {
         "TITLE": e(f"SOC Case · {ioc}"), "IOC": e(ioc), "STATUS": e(status),
         "HEADING": e("Đánh giá kỹ năng SOC" if benchmark is not None else f"Điều tra IOC {ioc}"),
-        "MODE": e({"wazuh_live": "Wazuh Live", "botsv1_offline": "BOTSv1 Offline", "benchmark": "Skill Benchmark"}.get(mode, mode)),
+        "MODE": e({"wazuh_live": "Wazuh Live", "wazuh_offline": "Wazuh Offline", "botsv1_offline": "BOTSv1 Offline", "benchmark": "Skill Benchmark"}.get(mode, mode)),
         "CONTEXT_HIDDEN": "hidden" if benchmark is not None else "",
         "PATH_TITLE": "Luồng kiểm thử độc lập" if benchmark is not None else "Attack path trọng tâm",
         "PATH_NOTE": ("Mỗi nhánh là một skill trên bộ dữ liệu riêng; không biểu diễn một chuỗi tấn công." if benchmark is not None else
