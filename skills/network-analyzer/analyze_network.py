@@ -2,6 +2,7 @@ import json
 import argparse
 import sys
 import os
+import ipaddress
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from orchestrator.evidence import normalize_event
 import subprocess
@@ -10,6 +11,16 @@ import math
 import statistics
 from datetime import datetime, timedelta, timezone
 from collections import Counter
+
+def is_multicast_or_noise(ip_str):
+    if not ip_str or not isinstance(ip_str, str): return True
+    clean = str(ip_str).split(':')[0].strip()
+    if clean in ("0.0.0.0", "255.255.255.255", "255.255.255.0", "127.0.0.1", "::1"): return True
+    try:
+        ip = ipaddress.ip_address(clean)
+        return ip.is_multicast or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified
+    except ValueError:
+        return False
 
 def calculate_entropy(text):
     """Tính toán Shannon Entropy."""
@@ -249,8 +260,8 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
     suspicious_artifacts = []
     
     for dip, history in ip_history.items():
-        # Idea 1: Beaconing (Z-Score based on global consistency)
-        if len(history["times"]) >= 5:
+        # Idea 1: Beaconing (Z-Score based on global consistency, exclude multicast/noise)
+        if len(history["times"]) >= 5 and not is_multicast_or_noise(dip):
             sorted_times = sorted(history["times"])
             deltas = [(sorted_times[i] - sorted_times[i-1]).total_seconds() for i in range(1, len(sorted_times))]
             ip_std_dev = statistics.stdev(deltas) if len(deltas) > 1 else 999
@@ -381,7 +392,7 @@ def analyze_network(src_ip, target_timestamp_str, input_file="./data/network_str
         },
         "critical_findings": critical_artifacts,
         "contextual_findings": contextual_artifacts,
-        "distinct_dest_ips": list(set(f["dest"] for f in all_flows if f["dest"]))
+        "distinct_dest_ips": list(set(f["dest"] for f in all_flows if f["dest"] and not is_multicast_or_noise(f["dest"])))
     }
 
 def load_config():

@@ -18,6 +18,9 @@ services:
       - ./main.py:/app/main.py
       - ./langgraph.json:/app/langgraph.json
       - ./run_server.py:/app/run_server.py
+      - ./docs:/app/docs:ro
+      - ./README.md:/app/README.md:ro
+      - ./.agents:/app/.agents:ro
       # 2. Đồng bộ dữ liệu, báo cáo và nhật ký
       - ./reports:/app/reports
       - ./data:/app/data:ro
@@ -27,18 +30,18 @@ services:
       - PYTHONIOENCODING=utf-8
       - PYTHONUTF8=1
       # Nhận các biến từ Doppler hoặc .env nạp vào môi trường container
-      - DEEPSEEK_API_KEY
-      - DEEPSEEK_BASE_URL
-      - DEEPSEEK_MODEL
-      - OPENAI_API_KEY
-      - OPENAI_MODEL_NAME
-      - VT_API_KEY
-      - ABUSEIPDB_API_KEY
-      - THREATFOX_API_KEY
-      - LANGSMITH_TRACING
-      - LANGSMITH_ENDPOINT
-      - LANGSMITH_API_KEY
-      - LANGSMITH_PROJECT
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      - DEEPSEEK_MODEL=${DEEPSEEK_MODEL:-deepseek-chat}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_MODEL_NAME=${OPENAI_MODEL_NAME:-gpt-4o-mini}
+      - VT_API_KEY=${VT_API_KEY}
+      - ABUSEIPDB_API_KEY=${ABUSEIPDB_API_KEY}
+      - THREATFOX_API_KEY=${THREATFOX_API_KEY}
+      - LANGSMITH_TRACING=${LANGSMITH_TRACING:-true}
+      - LANGSMITH_ENDPOINT=${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
+      - LANGSMITH_API_KEY=${LANGSMITH_API_KEY}
+      - LANGSMITH_PROJECT=${LANGSMITH_PROJECT:-soc-incident-response}
       - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
       - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
       - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-MyS3cr37P450r.*-}
@@ -70,6 +73,9 @@ services:
       - ./main.py:/app/main.py
       - ./langgraph.json:/app/langgraph.json
       - ./run_server.py:/app/run_server.py
+      - ./docs:/app/docs:ro
+      - ./README.md:/app/README.md:ro
+      - ./.agents:/app/.agents:ro
       - ./reports:/app/reports
       - ./data:/app/data:ro
     environment:
@@ -77,18 +83,18 @@ services:
       - PYTHONIOENCODING=utf-8
       - PYTHONUTF8=1
       # Nhận các biến từ Doppler hoặc .env nạp vào môi trường container
-      - DEEPSEEK_API_KEY
-      - DEEPSEEK_BASE_URL
-      - DEEPSEEK_MODEL
-      - OPENAI_API_KEY
-      - OPENAI_MODEL_NAME
-      - VT_API_KEY
-      - ABUSEIPDB_API_KEY
-      - THREATFOX_API_KEY
-      - LANGSMITH_TRACING
-      - LANGSMITH_ENDPOINT
-      - LANGSMITH_API_KEY
-      - LANGSMITH_PROJECT
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - DEEPSEEK_BASE_URL=${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      - DEEPSEEK_MODEL=${DEEPSEEK_MODEL:-deepseek-chat}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_MODEL_NAME=${OPENAI_MODEL_NAME:-gpt-4o-mini}
+      - VT_API_KEY=${VT_API_KEY}
+      - ABUSEIPDB_API_KEY=${ABUSEIPDB_API_KEY}
+      - THREATFOX_API_KEY=${THREATFOX_API_KEY}
+      - LANGSMITH_TRACING=${LANGSMITH_TRACING:-true}
+      - LANGSMITH_ENDPOINT=${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
+      - LANGSMITH_API_KEY=${LANGSMITH_API_KEY}
+      - LANGSMITH_PROJECT=${LANGSMITH_PROJECT:-soc-incident-response}
       - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
       - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
       - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-MyS3cr37P450r.*-}

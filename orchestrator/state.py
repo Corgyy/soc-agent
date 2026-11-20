@@ -3,7 +3,7 @@ from typing_extensions import TypedDict
 from typing import List, Dict, Any, Optional, Annotated, Literal
 
 # Định nghĩa các chế độ chạy được hỗ trợ (tự động render dropdown menu trên LangGraph Studio)
-InvestigateMode = Literal["benchmark", "botsv1_offline", "wazuh_live"]
+InvestigateMode = Literal["benchmark", "botsv1_offline", "wazuh_live", "wazuh_offline"]
 DatasetMode = Literal["standard", "lab_isolated"]
 InvestigationTier = Literal["fast_path", "single_domain", "full_ir"]
 ReTriageVerdict = Literal["BENIGN", "INCONCLUSIVE", "CONFIRMED_MALICIOUS"]
@@ -19,7 +19,7 @@ class CaseState(TypedDict):
     # 1. Đầu vào kích hoạt (Hỗ trợ Dropdown UI trên LangGraph Studio & Mini-SOAR)
     ioc: Optional[str]                                  # Chỉ số xâm nhập mục tiêu (ví dụ 40.80.148.42 hoặc None nếu kích hoạt tự động theo Case)
     case_data: Optional[Dict[str, Any]]                 # Cấu trúc Case Object từ Mini-SOAR Aggregator (kích hoạt tự động)
-    mode: Optional[InvestigateMode]                     # Chế độ chạy: botsv1_offline (mặc định), wazuh_live, hoặc benchmark
+    mode: Optional[InvestigateMode]                     # Chế độ chạy: botsv1_offline (mặc định), wazuh_live, wazuh_offline, hoặc benchmark
     dataset_mode: Optional[DatasetMode]                 # Chế độ dataset: standard hoặc lab_isolated
     alert_file: Optional[str]                           # Đường dẫn log Suricata alerts
     sysmon_file: Optional[str]                          # Đường dẫn log Sysmon

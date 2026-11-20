@@ -19,6 +19,8 @@ def get_deepseek_llm():
     
     try:
         from orchestrator.analyst_debugger import LLMBrain
+        if not hasattr(LLMBrain, "_llm_type"):
+            return None
         return LLMBrain(
             model=model_name,
             openai_api_key=api_key,
@@ -59,11 +61,18 @@ def generate_ai_analysis(
     abuse_stats = recon_data.get("sources", {}).get("abuseipdb", {})
     
     suspicious_procs = []
-    for p in log_data.get("suspicious_processes", [])[:8]:
+    seen_cmds = set()
+    for p in log_data.get("suspicious_processes", []):
+        cmd = p.get('command_line') or p.get('image')
+        if not cmd or cmd in seen_cmds:
+            continue
+        seen_cmds.add(cmd)
         item = f"- Image: {p.get('image')} | Cmd: {p.get('command_line')}"
         if p.get("decoded_command"):
             item += f" | Decoded: {p.get('decoded_command')}"
         suspicious_procs.append(item)
+        if len(suspicious_procs) >= 15:
+            break
         
     suspicious_uris = [
         f"- URI: {u.get('uri')} (Count: {u.get('count')})"
@@ -153,7 +162,16 @@ def generate_mitre_technique_mapping(
     
     # 1. Nếu có LLM: Yêu cầu DeepSeek phân tích ngữ cảnh các phát hiện thực tế
     if llm:
-        procs_text = "\n".join([f"- Image: {p.get('image')} | Cmd: {p.get('command_line')}" for p in suspicious_processes[:8]])
+        seen_p = set()
+        dedup_procs = []
+        for p in suspicious_processes:
+            c = p.get('command_line') or p.get('image')
+            if c and c not in seen_p:
+                seen_p.add(c)
+                dedup_procs.append(f"- Image: {p.get('image')} | Cmd: {p.get('command_line')}")
+            if len(dedup_procs) >= 12:
+                break
+        procs_text = "\n".join(dedup_procs)
         files_text = "\n".join([f"- File: {f.get('target_filename')} (by {f.get('image')})" for f in file_events[:5]])
         net_text = "\n".join([f"- Type: {n.get('type')} | Value: {n.get('value')} | Context: {n.get('context')}" for n in critical_network[:6]])
         sigs_text = "\n".join([f"- [{s.get('count', 1)}x] {s.get('signature')}" for s in top_signatures[:6]])

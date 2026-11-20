@@ -5,18 +5,28 @@ import ipaddress
 from collections import Counter
 from datetime import datetime, timezone
 
+def is_noise_ip(ip_str):
+    if not ip_str: return True
+    clean = str(ip_str).split(':')[0].strip()
+    if clean in ("0.0.0.0", "255.255.255.255", "255.255.255.0", "127.0.0.1", "::1"): return True
+    try:
+        ip = ipaddress.ip_address(clean)
+        return ip.is_multicast or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified
+    except ValueError:
+        return True
+
 def is_private_ip(ip_str):
-    """Kiểm tra IP có thuộc dải Private (RFC1918) hoặc Loopback/Link-local hay không."""
-    if not ip_str: return False
+    """Kiểm tra IP có thuộc dải Private (RFC1918) hay không."""
+    if not ip_str or is_noise_ip(ip_str): return False
     try:
         ip = ipaddress.ip_address(str(ip_str).strip())
-        return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
+        return ip.is_private
     except ValueError:
         return False
 
 def is_public_ip(ip_str):
     """Kiểm tra IP có phải là Public Internet IP hay không."""
-    if not ip_str: return False
+    if not ip_str or is_noise_ip(ip_str): return False
     try:
         ip = ipaddress.ip_address(str(ip_str).strip())
         return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast)
@@ -211,17 +221,22 @@ def triage(ioc, alert_file, sysmon_file, output_file="./reports/triage_context.j
 
     for data in matched_records:
         w_data = data.get('data', {}) if isinstance(data.get('data'), dict) else {}
-        src = data.get('src_ip') or data.get('srcip') or w_data.get('srcip') or w_data.get('src_ip') or data.get('SourceIp') or data.get('src')
-        dst = data.get('dest_ip') or data.get('dstip') or w_data.get('dstip') or w_data.get('dest_ip') or data.get('DestinationIp') or data.get('dest')
+        win_ev = w_data.get('win', {}).get('eventdata', {}) if isinstance(w_data.get('win'), dict) else {}
+        src = data.get('src_ip') or data.get('srcip') or w_data.get('srcip') or w_data.get('src_ip') or data.get('SourceIp') or data.get('src') or win_ev.get('sourceIp') or win_ev.get('SourceIp')
+        dst = data.get('dest_ip') or data.get('dstip') or w_data.get('dstip') or w_data.get('dest_ip') or data.get('DestinationIp') or data.get('dest') or win_ev.get('destinationIp') or win_ev.get('DestinationIp')
+        agent = data.get('agent', {}) if isinstance(data.get('agent'), dict) else (w_data.get('agent', {}) if isinstance(w_data.get('agent'), dict) else {})
+        agent_ip = agent.get('ip')
         
-        if src: src_ips[src] += 1
-        if dst: dest_ips[dst] += 1
+        if src and not is_noise_ip(src): src_ips[src] += 1
+        if dst and not is_noise_ip(dst): dest_ips[dst] += 1
         
-        # RFC1918 Role Determination:
+        # RFC1918 & Endpoint Role Determination:
         # Nếu src là Private và dst là Public -> Outbound C2/Trojan beacon: dst là Attacker/C2, src là Victim.
         # Nếu src là Public và dst là Private -> Inbound Web/SSH exploit: src là Attacker, dst là Victim.
-        # Nếu cả 2 đều Private hoặc cả 2 đều Public -> Mặc định theo hướng luồng: src là Attacker, dst là Victim.
-        if src and dst:
+        # Nếu cả 2 đều Private hoặc cả 2 đều Public:
+        #   - Nếu src là máy endpoint đang điều tra (hoặc trùng agent.ip) -> Outbound pivot/C2: dst là Attacker/C2, src là Victim.
+        #   - Ngược lại: src là Attacker, dst là Victim.
+        if src and dst and not is_noise_ip(src) and not is_noise_ip(dst):
             src_is_priv = is_private_ip(src)
             dst_is_priv = is_private_ip(dst)
             if src_is_priv and not dst_is_priv:
@@ -231,8 +246,13 @@ def triage(ioc, alert_file, sysmon_file, output_file="./reports/triage_context.j
                 attacker_votes[src] += 1
                 victim_votes[dst] += 1
             else:
-                attacker_votes[src] += 1
-                victim_votes[dst] += 1
+                is_endpoint_outbound = bool(agent_ip and (agent_ip == ioc_clean or src == agent_ip)) or (src == ioc_clean) or bool(win_ev)
+                if is_endpoint_outbound and dst != ioc_clean:
+                    attacker_votes[dst] += 1
+                    victim_votes[src] += 1
+                else:
+                    attacker_votes[src] += 1
+                    victim_votes[dst] += 1
 
         sig = "Unknown"
         rule = data.get('rule', {}) if isinstance(data.get('rule'), dict) else {}

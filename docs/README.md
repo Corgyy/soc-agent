@@ -1,87 +1,98 @@
-# Mục Lục & Hướng Dẫn Điều Hướng Tài Liệu SOC Agent
-*(SOC Incident Response Multi-Agent Orchestrator Documentation)*
+# Mục Lục & Cẩm Nang Điều Hướng Tài Liệu Kỹ Thuật SOC Agent
+*(SOC Incident Response Multi-Agent Orchestrator — Technical Documentation)*
 
-Tài liệu dự án **SOC Agent** được tổ chức thành các phân vùng chuyên biệt tương ứng với từng giai đoạn nghiên cứu, thiết kế kiến trúc, kế hoạch kỹ thuật, báo cáo tiến độ và tài liệu học thuật.
+Tài liệu kỹ thuật của dự án **SOC Agent** được chuẩn hóa theo mô hình kiến trúc tài liệu quốc tế **Diátaxis Documentation Framework**, phân định rõ ràng giữa Hướng dẫn thực hành (Guides), Bản thiết kế (Architecture), Kiểm thử đánh giá (Evaluation) và Lưu trữ lịch sử (Archive).
+
+> [!NOTE]
+> Toàn bộ Hồ sơ Luận văn học thuật Word (`Nhom3.docx`, `thesis_office/`) và Bảng đáp án chuẩn [ground-truth.md](file:///c:/Users/mcbao/Desktop/baocao/ground-truth.md) được quản lý tập trung độc lập tại workspace **`baocao/`** nhằm đảm bảo nguyên tắc Single Source of Truth.
 
 ---
 
-## 🗺️ Sơ Đồ Cấu Trúc Thư Mục `docs/`
+## 🗺️ Sơ Đồ Cấu Trúc Tài Liệu Kỹ Thuật (`docs/`)
 
 ```text
 docs/
-├── folder_design_29_10.md # Bản thiết kế cấu trúc thư mục & bản đồ codebase (29/10/2026)
-├── architecture/       # Kiến trúc hệ thống, đặc tả StateGraph & cẩm nang vận hành
-├── plans/              # Kế hoạch kỹ thuật chi tiết & Lộ trình nâng cấp
-├── reports/            # Báo cáo tiến độ ngày & nghiệm thu các giai đoạn
-├── references/         # Nguồn dữ liệu Telemetry chuẩn & Dataset mẫu
-├── thesis_office/      # Văn bản học thuật Word (.docx) của đề tài / luận văn
-└── archive/            # Lưu trữ thiết kế & mã nguồn mô hình cũ (Pi framework)
+├── PROGRESS.md          # [PROGRESS: Sổ theo dõi tiến độ & đồng bộ tính năng]
+├── guides/              # [HOW-TO GUIDES: Hướng dẫn thực hành từng bước]
+│   ├── 01_setup_doppler_docker.md   # Thiết lập Doppler, API Key và Docker Compose
+│   ├── 02_studio_interactive_ui.md  # Thao tác 4 chế độ trên LangGraph Studio UI
+│   ├── 03_wazuh_offline_mode.md     # Điều tra log xuất ngoại tuyến (Wazuh Offline)
+│   └── 04_wazuh_live_cluster.md     # Kết nối live cụm Wazuh Docker SIEM
+│
+├── architecture/        # [ARCHITECTURE: Bản thiết kế kiến trúc hệ thống]
+│   ├── SOC_AGENT_ADAPTIVE_ARCHITECTURE_GUIDE.md # Cẩm nang vận hành v3 (Re-Triage Loop)
+│   ├── agent-workflow.md                        # Kiến trúc đồ thị StateGraph 6 bước
+│   ├── DE_XUAT_KIEN_TRUC_ADAPTIVE_STATEGRAPH... # Đề xuất nâng cấp kiến trúc v2 -> v3
+│   └── CODEBASE_SKILLS_ASSESSMENT_...           # Khảo sát schema và độ tương thích
+│
+├── evaluation/          # [EVALUATION: Đánh giá thực nghiệm & Tiêu chí nghiệm thu]
+│   ├── evaluation_framework.md      # Khung 4 trụ cột đánh giá toán học (Latency, Acc, Verif, Cost)
+│   ├── lab_scenarios_truth.md       # Tóm tắt 3 kịch bản thực nghiệm và mốc thời gian log
+│   ├── INVESTIGATION_GUIDE.md       # Cẩm nang điều tra dựa trên bằng chứng viễn trắc
+│   └── WAZUH_PHISHING_MANUAL.md     # Sổ tay câu truy vấn OpenSearch DQL/Lucene
+│
+├── references/          # [REFERENCES: Tài liệu tham chiếu dữ liệu]
+│   └── TELEMETRY_DATASETS.md        # Danh mục 7 nguồn log chuẩn (Mordor, Zeek, EVTX...)
+│
+└── archive/             # [HISTORICAL ARCHIVE: Lưu trữ lịch sử phát triển]
+    ├── legacy_pi/           # Cấu hình Pi framework cũ
+    ├── old_design/          # Thiết kế sơ khai ngày 29/10 và workflow thô
+    ├── completed_plans/     # Toàn bộ kế hoạch kỹ thuật đã nghiệm thu xong
+    └── historical_reviews/  # Các bài đánh giá lượt chạy thử nghiệm cũ
 ```
 
 ---
 
-## 🏛️ 1. Kiến Trúc & Thiết Kế Kỹ Thuật (`docs/architecture/`)
+## 📌 0. Theo Dõi Tiến Độ & Quy Tắc Đồng Bộ
 
-Khu vực lưu trữ các tài liệu kiến trúc sống (Living Architecture Specifications) của hệ thống:
-
-| Tài liệu | Tóm tắt nội dung cốt lõi |
-| :--- | :--- |
-| [**`SOC_AGENT_ADAPTIVE_ARCHITECTURE_GUIDE.md`**](architecture/SOC_AGENT_ADAPTIVE_ARCHITECTURE_GUIDE.md) | **Cẩm nang vận hành toàn diện v2**: Chi tiết luồng điều phối Adaptive Tiered StateGraph (3 Tier), 4 điểm chạm LLM có kiểm soát (Neuro-symbolic), và bộ công cụ OpenSearch DSL an toàn. |
-| [**`DE_XUAT_KIEN_TRUC_ADAPTIVE_STATEGRAPH_VA_WAZUH_QUERY_SKILL.md`**](architecture/DE_XUAT_KIEN_TRUC_ADAPTIVE_STATEGRAPH_VA_WAZUH_QUERY_SKILL.md) | **Bản đề xuất nâng cấp kiến trúc**: Cơ sở khoa học đối chiếu với luận văn, giải pháp phân nhánh điều tra động và thiết kế skill sinh truy vấn OpenSearch DSL. |
-| [**`agent-workflow.md`**](architecture/agent-workflow.md) | **Kiến trúc & Quy trình hoạt động**: Báo cáo tổng thể phân tích 5 tầng chức năng của hệ thống (Input, State, Execution, Forensics/LLM) và đồ thị StateGraph 6 bước. |
-| [**`CODEBASE_SKILLS_ASSESSMENT_AND_WAZUH_COMPATIBILITY.md`**](architecture/CODEBASE_SKILLS_ASSESSMENT_AND_WAZUH_COMPATIBILITY.md) | **Khảo sát Codebase & Wazuh Schema**: Đánh giá năng lực đọc log JSON chuẩn Wazuh, phân định ranh giới kiến trúc (SOC Agent 100% thuần JSON) và chỉ ra 3 điểm nghẽn kỹ thuật. |
+* 📋 [**`PROGRESS.md`**](PROGRESS.md): Sổ theo dõi tiến độ tổng thể của dự án, ghi nhận trạng thái từng tính năng, ngày cập nhật và bằng chứng kiểm thử.
+* 🤖 [**`doc_sync.md`**](../.agents/rules/doc_sync.md): Quy tắc bắt buộc đối với AI Agent và Developer khi thay đổi code phải cập nhật tài liệu tương ứng.
 
 ---
 
-## 📋 2. Kế Hoạch Kỹ Thuật & Lộ Trình Triển Khai (`docs/plans/`)
+## 📚 1. Hướng Dẫn Thực Hành Nhanh (`docs/guides/`)
 
-Kế hoạch chi tiết phân rã nhiệm vụ (Task Breakdown) cho các kỹ sư phát triển:
+Dành cho người vận hành, kỹ sư và chuyên viên SOC muốn triển khai hệ thống:
 
-| Tài liệu | Tóm tắt nội dung cốt lõi |
+| Tài liệu | Tóm tắt nội dung |
 | :--- | :--- |
-| [**`KE_HOACH_CHI_TIET.md`**](plans/KE_HOACH_CHI_TIET.md) | **Kế hoạch kỹ thuật chi tiết v2.0.0**: 6 Task dọc (Vertical Slices) nâng cấp codebase xử lý Wazuh Standard JSON, tuân thủ nguyên tắc Anti-Rewrite và kiểm thử sandbox. |
-| [**`KE_HOACH_LANGSMITH_VA_STUDIO_3MODE.md`**](plans/KE_HOACH_LANGSMITH_VA_STUDIO_3MODE.md) | **Kế hoạch quan sát & Tương tác Studio**: Tích hợp LangSmith Observability Fail-Safe và Dropdown 3 Mode (`botsv1_offline`, `wazuh_live`, `benchmark`) trên LangGraph Studio. |
-| [**`PLAN_LANGGRAPH_MIGRATION.md`**](plans/PLAN_LANGGRAPH_MIGRATION.md) | **Kế hoạch chuyển đổi Orchestrator**: Lộ trình thay thế tầng điều phối từ Pi Framework sang LangGraph StateGraph, bảo toàn 100% mã nguồn nghiệp vụ `skills/`. |
-| [**`PLAN_TELEMETRY_STANDARDIZATION_AND_INGESTION.md`**](plans/PLAN_TELEMETRY_STANDARDIZATION_AND_INGESTION.md) | **Kế hoạch chuẩn hóa Telemetry**: Quy trình chuẩn hóa log thô đa nguồn sang Wazuh Document JSON và lộ trình kết nối live cụm Wazuh SIEM. |
+| [**`01_setup_doppler_docker.md`**](guides/01_setup_doppler_docker.md) | Cài đặt Doppler CLI, đồng bộ API Key an toàn và chạy Docker Compose. |
+| [**`02_studio_interactive_ui.md`**](guides/02_studio_interactive_ui.md) | Hướng dẫn thao tác giao diện Studio cổng 2024, cách nhập input cho cả 4 chế độ. |
+| [**`03_wazuh_offline_mode.md`**](guides/03_wazuh_offline_mode.md) | Cách nạp và điều tra log export SIEM (`ossec-alerts-13.json`) không cần mạng. |
+| [**`04_wazuh_live_cluster.md`**](guides/04_wazuh_live_cluster.md) | Cấu hình mạng Docker bridge kết nối live với cụm Wazuh Indexer và Manager. |
 
 ---
 
-## 📊 3. Báo Cáo Tiến Độ & Nghiệm Thu Giai Đoạn (`docs/reports/`)
+## 🏛️ 2. Thiết Kế Kiến Trúc Hệ Thống (`docs/architecture/`)
 
-Nhật ký thực thi và các biên bản nghiệm thu giai đoạn của đề tài:
+Dành cho các nhà nghiên cứu và phát triển muốn hiểu sâu về thuật toán:
 
-| Tài liệu | Tóm tắt nội dung cốt lõi |
+| Tài liệu | Tóm tắt nội dung |
 | :--- | :--- |
-| [**`BAO_CAO_TIEN_DO_27_10.md`**](reports/BAO_CAO_TIEN_DO_27_10.md) | **Báo cáo ngày 27/10/2026**: Tóm tắt bước ngoặt phân định kiến trúc thuần JSON, nâng cấp skill không rewrite, và kiểm toán đối chiếu mã nguồn. |
-| [**`GIAIDOAN1_REPORT.md`**](reports/GIAIDOAN1_REPORT.md) | **Báo cáo nghiệm thu Giai đoạn 1**: Nghiệm thu chuyển đổi thành công sang LangGraph StateGraph, xác minh pipeline và giao diện LangGraph Studio. |
-| [**`GIAIDOAN2_REPORT.md`**](reports/GIAIDOAN2_REPORT.md) | **Báo cáo nghiệm thu Giai đoạn 2**: Nghiệm thu đóng gói container Docker (`soc-agent` server và `soc-cli` headless runner) với thời gian phân tích tối ưu. |
+| [**`SOC_AGENT_ADAPTIVE_ARCHITECTURE_GUIDE.md`**](architecture/SOC_AGENT_ADAPTIVE_ARCHITECTURE_GUIDE.md) | **Cẩm nang kiến trúc v3.0**: Cơ chế State Machine Re-Triage Loop, Adaptive Tiering (3 Tier), 4 điểm chạm LLM và quy trình khớp SOP Playbook. |
+| [**`agent-workflow.md`**](architecture/agent-workflow.md) | Sơ đồ luồng dữ liệu 5 tầng và cơ chế Fan-out phân tích Host/Network song song. |
+| [**`DE_XUAT_KIEN_TRUC_...`**](architecture/DE_XUAT_KIEN_TRUC_ADAPTIVE_STATEGRAPH_VA_WAZUH_QUERY_SKILL.md) | Cơ sở lý luận khoa học đối chiếu với luận văn tốt nghiệp. |
 
 ---
 
-## 🔍 4. Dữ Liệu Tham Chiếu & Dataset Telemetry (`docs/references/`)
+## 📊 3. Khung Đánh Giá Thực Nghiệm (`docs/evaluation/`)
 
-Kho tài liệu phục vụ đối chiếu dữ liệu mẫu và kiểm thử:
+Dành cho người chấm điểm, kiểm thử và đối soát kết quả:
 
-| Tài liệu | Tóm tắt nội dung cốt lõi |
+| Tài liệu | Tóm tắt nội dung |
 | :--- | :--- |
-| [**`TELEMETRY_DATASETS.md`**](references/TELEMETRY_DATASETS.md) | **Danh mục Telemetry Datasets**: 7 nguồn log chuẩn (OTRF Mordor, EVTX-ATTACK-SAMPLES, Zeek CTU-13, BOTSv1/v2, pfSense, Wazuh Ruleset) đã kiểm tra liên kết HTTP 200 OK. |
+| [**`evaluation_framework.md`**](evaluation/evaluation_framework.md) | Công thức toán học và tiêu chuẩn nghiệm thu cho 4 Trụ cột đánh giá Agent. |
+| [**`lab_scenarios_truth.md`**](evaluation/lab_scenarios_truth.md) | Tóm tắt diễn biến 3 kịch bản tấn công và 2 làn sóng thời gian trong log ngày 13/11. |
+| [**`INVESTIGATION_GUIDE.md`**](evaluation/INVESTIGATION_GUIDE.md) | Quy chuẩn 10 bước điều tra, giới hạn bằng chứng và bảng loại trừ báo động giả. |
+| [**`WAZUH_PHISHING_MANUAL.md`**](evaluation/WAZUH_PHISHING_MANUAL.md) | Sổ tay câu lệnh DQL/Lucene phục vụ kiểm tra đối chứng trên Wazuh Discover. |
+| [**`ground-truth.md`**](file:///c:/Users/mcbao/Desktop/baocao/ground-truth.md) | **Bảng Đáp Án Chuẩn Tuyệt Đối** (Nguồn sự thật duy nhất tại `baocao/`). |
 
 ---
 
-## 🎓 5. Hồ Sơ Luận Văn & Báo Cáo Office (`docs/thesis_office/`)
+## 📦 4. Kho Lưu Trữ Lịch Sử (`docs/archive/`)
 
-Tài liệu văn bản Word gốc phục vụ đồ án / luận văn tốt nghiệp:
-
-| Tài liệu | Tóm tắt nội dung cốt lõi |
-| :--- | :--- |
-| [**`Baocaotiendo1.docx`**](thesis_office/Baocaotiendo1.docx) | **Báo cáo tiến độ 1**: Luận văn nghiên cứu gốc (Mục 1.4 & 1.5 làm căn cứ khoa học thiết kế StateGraph và vai trò LLM). |
-| [**`tai_lieu_chi_tiet.docx`**](thesis_office/tai_lieu_chi_tiet.docx) | **Tài liệu chi tiết**: Bản thuyết minh kỹ thuật chi tiết của đề tài. |
-
----
-
-## 📦 6. Tài Liệu Di Sản Lưu Trữ (`docs/archive/`)
-
-Kho lưu trữ phục vụ việc tra cứu lịch sử phát triển:
-
-- [**`archive/legacy_pi/`**](archive/legacy_pi/AGENT.md): Cấu hình agent, prompt và chain theo chuẩn Pi framework cũ.
-- [**`archive/old_design/`**](archive/old_design/README.md): Hồ sơ thiết kế kỹ thuật và mã giả toán học của 6 skill ban đầu trước khi nâng cấp.
+Dành cho việc tra cứu nguồn gốc và lịch sử tiến hóa của dự án:
+- `archive/completed_plans/`: Lưu trữ các kế hoạch chuyển đổi LangGraph và tích hợp Studio đã hoàn thành 100%.
+- `archive/historical_reviews/`: Các bài đánh giá lượt chạy thử nghiệm cũ trước đây.
+- `archive/legacy_pi/`: Cấu hình Pi framework từ giai đoạn đầu đề tài.
+- `archive/old_design/`: Bản phác thảo thiết kế sơ khai ngày 29/10/2026.

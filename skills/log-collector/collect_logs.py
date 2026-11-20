@@ -340,6 +340,23 @@ def collect_logs(dest_ip, target_timestamp, window_minutes=5, input_file="./data
 
         except Exception: continue
 
+    def _score_proc(p):
+        cmd = str(p.get("command_line") or "").lower()
+        s = 0
+        if p.get("decoded_command"): s += 100
+        if p.get("is_lolbin"): s += 50
+        attack_terms = ["mshta", "whoami", "net user", "net1 user", "net accounts", "net localgroup",
+                        "dir c:\\", "findstr", "curl", "wget", "mimikatz", "bypass", "-enc",
+                        "downloadstring", "invoke-", "rundll32.exe", "securitypatch", ".hta", "powershell"]
+        if any(term in cmd for term in attack_terms): s += 80
+        benign_terms = ["resume-vm-default.bat", "gpupdate.exe", "pcasvc.dll", "pushtoinstall",
+                        "wuauserv", "onedrivestandaloneupdater", "pcawallpaperappdetect", "startupscan.dll"]
+        if any(term in cmd for term in benign_terms): s -= 60
+        return s
+
+    result["suspicious_processes"].sort(key=_score_proc, reverse=True)
+    result["suspicious_commands"].sort(key=_score_proc, reverse=True)
+
     result["event_id_counter"] = dict(result["event_id_counter"])
     result["unique_external_ips"] = [ip for ip in result["unique_external_ips"]]
     result["all_hashes"] = [h for h in result["all_hashes"]]

@@ -215,3 +215,122 @@ class TestScenarioDecontamination:
 
         assert "RÀNG BUỘC CHỐNG TRỘN LẪN KỊCH BẢN" in prompt_content
         assert "Cha - Con" in prompt_content or "ParentProcess" in prompt_content
+
+    # =========================================================================
+    # 5. TEST VẤN ĐỀ 5: ƯU TIÊN WAVE THEO TARGET_TIMESTAMP (CHỐNG LỆCH 14 NGÀY)
+    # =========================================================================
+    def test_attack_wave_clustering_anchored_to_target_timestamp_picks_closest_wave(self, monkeypatch):
+        """
+        Kiểm tra cơ chế neo mốc thời gian khi có target_timestamp:
+        Nếu Wave 1 xảy ra ngày 30/10 (Level 12 - Exfiltration) và Wave 2 xảy ra ngày 13/11 (Level 7 - Recon/Scan),
+        khi người dùng yêu cầu target_timestamp="2026-11-13T10:00:00Z", hệ thống BẮT BUỘC phải chọn Wave 2,
+        KHÔNG ĐƯỢC chọn Wave 1 dù Wave 1 có rule level cao hơn.
+        """
+        client = WazuhLiveClient(cfg={"timeout": 1, "recent_hours": 1, "trigger_min_level": 10})
+        target_ioc = "10.10.50.25"
+        target_ts = "2026-11-13T10:00:00Z"
+
+        mock_raw_hits = [
+            # Wave 1: Ngày 30/10/2026 (Exfiltration - Level 12)
+            {
+                "id": "alert-oct30",
+                "timestamp": "2026-10-30T18:49:27.781000+00:00",
+                "data": {"srcip": target_ioc, "dstip": "10.10.40.10"},
+                "rule": {"id": 100100, "level": 12, "description": "Detect exfiltration"}
+            },
+            # Wave 2: Ngày 13/11/2026 (Recon/Scan - Level 7)
+            {
+                "id": "alert-nov13-1",
+                "timestamp": "2026-11-13T10:05:00.000000+00:00",
+                "data": {"srcip": target_ioc, "dstip": "10.10.20.11"},
+                "rule": {"id": 100200, "level": 7, "description": "Port scanning"}
+            },
+            {
+                "id": "alert-nov13-2",
+                "timestamp": "2026-11-13T10:10:00.000000+00:00",
+                "data": {"srcip": target_ioc, "dstip": "10.10.20.11"},
+                "rule": {"id": 100201, "level": 7, "description": "SSH attempt"}
+            }
+        ]
+
+        monkeypatch.setattr(client, "_query_indexer", lambda *args, **kwargs: mock_raw_hits)
+
+        active_hits = client.search_alerts_by_ioc(target_ioc, target_timestamp=target_ts)
+
+        # PHẢI chọn Wave 2 của ngày 13/11
+        assert len(active_hits) == 2
+        hit_ids = [h["id"] for h in active_hits]
+        assert "alert-nov13-1" in hit_ids
+        assert "alert-nov13-2" in hit_ids
+        assert "alert-oct30" not in hit_ids
+
+    # =========================================================================
+    # 6. TEST VẤN ĐỀ 6: BẢO VỆ TARGET_TIMESTAMP TRONG TRIAGE_NODE
+    # =========================================================================
+    def test_triage_node_protects_user_target_timestamp(self, monkeypatch):
+        """
+        Kiểm tra triage_node không được ghi đè target_timestamp của người dùng
+        bằng timeline.first_seen của alert.
+        """
+        from orchestrator.nodes import triage_node
+
+        attacker_ip = "10.10.50.25"
+        user_specified_ts = "2026-11-13T10:00:00Z"
+
+        mock_hits = [
+            {
+                "id": "hit-old",
+                "timestamp": "2026-10-30T18:49:27.781000+00:00",
+                "agent": {"id": "005", "name": "windows01", "ip": "10.10.40.10"},
+                "data": {"srcip": attacker_ip, "dstip": "10.10.40.10"},
+                "rule": {"id": 100100, "level": 12, "description": "Old alert"}
+            }
+        ]
+
+        monkeypatch.setattr(WazuhLiveClient, "search_alerts_by_ioc", lambda self, ioc, target_timestamp=None: mock_hits)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            state = {
+                "ioc": attacker_ip,
+                "target_timestamp": user_specified_ts,
+                "output_dir": tmp_dir,
+                "mode": "wazuh_live"
+            }
+            res = triage_node(state)
+
+            # target_timestamp trong state đầu ra BẮT BUỘC giữ nguyên mốc người dùng yêu cầu
+            assert res["target_timestamp"] == user_specified_ts
+
+    # =========================================================================
+    # 7. TEST VẤN ĐỀ 7: HOST_NODE TRUYỀN ĐÚNG TARGET_TIMESTAMP (KHÔNG TRUYỀN 'None')
+    # =========================================================================
+    def test_host_node_passes_real_target_timestamp_in_live_mode(self, monkeypatch):
+        """
+        Kiểm tra host_node trong chế độ wazuh_live truyền đúng target_timestamp
+        vào run_log_collector thay vì truyền chuỗi hardcode 'None'.
+        """
+        from orchestrator.nodes import host_node
+        import orchestrator.nodes as nodes_module
+
+        captured_args = {}
+
+        def mock_run_log_collector(**kwargs):
+            captured_args.update(kwargs)
+            return {"suspicious_processes": [], "file_creation_events": [], "auth_anomalies": []}
+
+        monkeypatch.setattr(nodes_module, "run_log_collector", mock_log_collector_spy := mock_run_log_collector)
+        monkeypatch.setattr(WazuhLiveClient, "enrich_endpoint_telemetry", lambda *args, **kwargs: [])
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            state = {
+                "victim_ip": "10.10.40.10",
+                "target_timestamp": "2026-11-13T10:00:00Z",
+                "time_window_minutes": 15,
+                "output_dir": tmp_dir,
+                "mode": "wazuh_live"
+            }
+            host_node(state)
+
+            assert captured_args.get("target_timestamp") == "2026-11-13T10:00:00Z"
+            assert captured_args.get("target_timestamp") != "None"
+

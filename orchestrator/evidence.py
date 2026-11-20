@@ -147,32 +147,94 @@ def deduplicate(events):
     return sorted(result.values(), key=lambda e: e.get("timestamp", ""))
 
 
+def _is_noise_ip(ip_str):
+    if not ip_str or not isinstance(ip_str, str):
+        return True
+    ip_clean = str(ip_str).split(":")[0].strip()
+    if ip_clean in ("0.0.0.0", "255.255.255.255", "255.255.255.0", "127.0.0.1", "::1"):
+        return True
+    try:
+        obj = ipaddress.ip_address(ip_clean)
+        return obj.is_multicast or obj.is_loopback or obj.is_unspecified or obj.is_reserved or obj.is_link_local
+    except ValueError:
+        return False
+
+
 def infer_entities(events, ioc):
     """Use endpoint ownership and flow endpoints, never RFC1918 as attacker truth."""
     hosts, peer_votes = Counter(), Counter()
     agent_ids = defaultdict(set)
+    host_ips_by_owner = defaultdict(set)
+
     for event in events:
         data, agent = event.get("data", {}), event.get("agent", {})
         owner = agent.get("ip")
-        src, dst = data.get("SourceIp") or data.get("srcip"), data.get("DestinationIp") or data.get("dstip")
+        aid = agent.get("id")
+        src = data.get("SourceIp") or data.get("srcip")
+        dst = data.get("DestinationIp") or data.get("dstip")
         endpoint = bool(data.get("win") or data.get("EventID"))
-        if owner and agent.get("id") != "000":
-            # A sensor observing a flow is not the victim endpoint.
+
+        if owner and aid != "000":
             if endpoint or (data.get("srcip") and not data.get("dstip")) or owner == ioc:
                 hosts[owner] += 3 if endpoint else 1
-                agent_ids[owner].add(agent.get("id"))
+                agent_ids[owner].add(aid)
+                if src and not _is_noise_ip(src):
+                    host_ips_by_owner[owner].add(src)
+
         if src and dst and ioc in (src, dst):
-            if endpoint and owner:
-                peer_votes[dst if dst != owner else src] += 1
-            elif src == ioc:
+            if src == ioc and not _is_noise_ip(dst):
                 hosts[dst] += 1
+                if aid and aid != "000":
+                    agent_ids[dst].add(aid)
+                if owner and owner != ioc and not _is_noise_ip(owner):
+                    hosts[owner] += 1
+                    agent_ids[owner].add(aid)
+            elif dst == ioc and not _is_noise_ip(src):
+                if endpoint or owner == src:
+                    target = owner or src
+                    hosts[target] += 1
+                    if aid and aid != "000":
+                        agent_ids[target].add(aid)
+
     victim = hosts.most_common(1)[0][0] if hosts else "Unknown"
-    # Input IOC is a suspect peer unless it is an observed endpoint identity.
-    attacker = ioc if victim != ioc else (peer_votes.most_common(1)[0][0] if peer_votes else "Unknown")
     selected_ids = sorted(aid for aid in agent_ids[victim] if aid)
     observed_host_ips = sorted({event.get("data", {}).get("SourceIp") for event in events
                                if event.get("agent", {}).get("id") in selected_ids
-                               and event.get("data", {}).get("SourceIp")})
+                               and event.get("data", {}).get("SourceIp")
+                               and not _is_noise_ip(event.get("data", {}).get("SourceIp"))})
+    all_victim_aliases = set([victim, ioc] + observed_host_ips + list(host_ips_by_owner.get(victim, set())))
+
+    for event in events:
+        data, agent = event.get("data", {}), event.get("agent", {})
+        owner = agent.get("ip")
+        aid = agent.get("id")
+        src = data.get("SourceIp") or data.get("srcip")
+        dst = data.get("DestinationIp") or data.get("dstip")
+        endpoint = bool(data.get("win") or data.get("EventID"))
+        rule = event.get("rule", {})
+        rule_lvl = int(rule.get("level") or 0) if isinstance(rule, dict) else 0
+
+        if src and dst:
+            is_host_event = (owner in all_victim_aliases) or (aid in selected_ids) or (src in all_victim_aliases) or (dst in all_victim_aliases)
+            if is_host_event:
+                # If source is our host, peer is destination; if destination is our host, peer is source
+                if src in all_victim_aliases and dst not in all_victim_aliases:
+                    peer = dst
+                elif dst in all_victim_aliases and src not in all_victim_aliases:
+                    peer = src
+                else:
+                    peer = dst if dst != owner else src
+
+                if not _is_noise_ip(peer) and peer not in all_victim_aliases:
+                    weight = 5 if rule_lvl >= 10 else (3 if rule_lvl >= 7 else 1)
+                    peer_votes[peer] += weight
+            elif ioc in (src, dst):
+                peer = dst if src == ioc else src
+                if not _is_noise_ip(peer):
+                    peer_votes[peer] += 1
+
+    # Input IOC is a suspect peer unless it is an observed endpoint identity.
+    attacker = ioc if victim != ioc else (peer_votes.most_common(1)[0][0] if peer_votes else "Unknown")
     return {"attacker_ip": attacker, "victim_ip": victim, "agent_ids": selected_ids,
             "observed_host_source_ips": observed_host_ips,
             "role_basis": "endpoint ownership and observed flow; peer role remains a hypothesis"}

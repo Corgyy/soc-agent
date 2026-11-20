@@ -39,8 +39,12 @@ try:
             return True
 except Exception:
     class LLMBrain:  # type: ignore
+        """Dummy fallback khi môi trường thiếu thư viện langchain_openai."""
         def __init__(self, *args, **kwargs):
             pass
+
+        def invoke(self, *args, **kwargs):
+            raise NotImplementedError("Thư viện langchain_openai chưa được cài đặt trong môi trường này.")
 
 # =============================================================================
 # TRÌNH ĐIỀU PHỐI KIỂM TOÁN VÀ DEBUG CHO CHUYÊN VIÊN SOC (ANALYST DEBUGGER)
