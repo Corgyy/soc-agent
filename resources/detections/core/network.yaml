@@ -1,0 +1,49 @@
+pack: core
+source: network
+provenance: project
+status: draft
+rules:
+  - id: DET-WEB-INJECTION-URI
+    version: 1
+    provenance: project
+    enabled: true
+    source: any
+    priority: 40
+    description: SQL/command injection-like HTTP request.
+    match:
+      any:
+        - field: http_text
+          contains: sqlmap
+        - field: http_text
+          contains: union%20select
+        - field: http_text
+          contains: union select
+        - field: http_text
+          contains: "' or 1=1"
+        - field: http_text
+          contains: sleep(
+    finding:
+      kind: web_injection_attempt
+      technique: T1190
+      status: suspicious
+      detail: Injection-like HTTP request observed; HTTP status alone does not establish exploitation.
+      detail_template: "Injection-like HTTP request observed; HTTP status alone does not establish exploitation. {url}"
+    tags: [initial-access, web]
+
+  - id: DET-PORTSCAN-FANOUT
+    version: 1
+    provenance: project
+    enabled: true
+    source: network
+    priority: 40
+    description: Temporal fan-out across distinct destination ports.
+    stateful:
+      detector: port_scan_fanout
+      window_seconds: 300
+      min_distinct_ports: 5
+    finding:
+      kind: port_scan_pattern
+      technique: T1046
+      status: suspicious
+      detail: Multiple destination ports contacted within a short window.
+    tags: [discovery, network]

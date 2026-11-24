@@ -1,0 +1,59 @@
+{
+  "severity_threshold": 7,
+  "infrastructure_agents": {
+    "ids": ["002", "003"],
+    "names": ["soc", "sensor"]
+  },
+  "prioritization": {
+    "risk_tokens": [":4444", ":9999", ":1080", ":11601", ":2222"]
+  },
+  "suspicious_keywords": [
+    "powershell", "cmd.exe", "certutil", "rundll32", "regsvr32", "wscript", 
+    "schtasks", "wmic", "bitsadmin", "net.exe", "whoami", "tasklist", "vssadmin"
+  ],
+  "whitelist": {
+    "domains": [
+      "microsoft.com", "google.com", "windows.com", "localhost",
+      "wpad", "local", "internal"
+    ]
+  },
+  "threat_intel": {
+    "abuseipdb_malicious_threshold": 25,
+    "virustotal_min_engines": 1
+  },
+  "correlation_weights": {
+    "process_network_match": 5000,
+    "command_dropper_match": 3000,
+    "decoded_payload_match": 8000
+  },
+  "default_paths": {
+    "alerts": "./data/alerts_trigger_botsv1.json",
+    "sysmon": "./data/sysmon_logs_botsv1.json",
+    "network": "./data/network_streams_botsv1.json",
+    "reports_dir": "./reports"
+  },
+  "benchmark_paths": {
+    "alerts": "./data/logs_json/suricata_alerts_standard.json",
+    "sysmon": "./data/logs_json/mordor_sysmon_standard.json",
+    "network": "./data/logs_json/zeek_flows_standard.json",
+    "firewall": "./data/logs_json/pfsense_standard.json",
+    "auth": "./data/logs_json/linux_auth_standard.json",
+    "reports_dir": "./reports"
+  },
+  "wazuh_config": {
+    "enabled": true,
+    "recent_hours": 1,
+    "max_events": 5000,
+    "trigger_min_level": 10,
+    "correlation_min_level": 5,
+    "index_pattern": "wazuh-alerts-*,wazuh-archives-*",
+    "replay_location_prefix": "soc-replay/",
+    "api_url": "https://localhost:55000",
+    "api_user": "wazuh-wui",
+    "api_password": "",
+    "indexer_url": "https://localhost:9200",
+    "indexer_user": "admin",
+    "indexer_password": "",
+    "verify_ssl": false
+  }
+}

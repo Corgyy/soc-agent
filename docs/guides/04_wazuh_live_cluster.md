@@ -7,20 +7,26 @@
 
 ## 1. Yêu cầu Tiên quyết về Mạng
 
-Cụm Wazuh SIEM chạy trên Docker Desktop thường sử dụng network riêng (ví dụ: `wazuh-docker_default`). Để container `soc-agent` có thể gửi request HTTP(S) sang Wazuh Indexer và Wazuh Manager, cần kết nối chung network:
+Cụm Wazuh SIEM chạy trên Docker Desktop dùng network `docker_default`. Để container `soc-agent` gửi request HTTP(S) sang Wazuh Indexer và Manager, cần kết nối chung network:
+
+> **Lab facts đã kiểm chứng (2026-11-24):**
+> - Từ Windows host, Manager API publish `15150 -> 55000`; trong Docker network vẫn dùng `https://wazuh.manager:55000`.
+> - Custom rules đang mount từ `docker/wazuh_local_rules.xml`, không phải `docker/wazuh_rules/local_rules.xml`.
+> - Decoder Dovecot có thể bị bind-mount drift; kiểm tra `docker inspect docker-wazuh.manager-1` và recreate Manager nếu thiếu mount.
+> - `soc-agent` mount thêm `./docs`, `./README.md`, `./.agents`; recreate container nếu `docker inspect` không thấy các mount này.
 
 1. **Kiểm tra tên mạng Docker của Wazuh:**
    ```powershell
    docker network ls
    ```
-   *(Tìm mạng có tên tương tự `wazuh-docker_default` hoặc `wazuh_default`).*
+   *(Tìm mạng `docker_default`).*
 
 2. **Cấu hình `docker-compose.yml` trong `soc-agent`:**
    Mở `docker-compose.yml`, kiểm tra khối `networks:` ở cuối file:
    ```yaml
    networks:
      default:
-       name: wazuh-docker_default
+       name: docker_default
        external: true
    ```
 
@@ -45,10 +51,12 @@ WAZUH_INDEXER_PASSWORD=<mật_khẩu_indexer_của_bạn>
 
 ## 3. Khởi chạy & Kiểm tra Kết nối
 
-1. **Khởi động lại container với cấu hình mạng mới:**
+1. **Khởi động lại container với cấu hình mạng/mount mới:**
    ```powershell
    doppler run -- docker compose up -d --force-recreate soc-agent
+   docker inspect soc-agent-server --format '{{json .Mounts}}'
    ```
+   *(Nếu thiếu `docs`/`README.md`/`.agents`, container đang chạy compose cũ — recreate lại.)*
 
 2. **Chạy script kiểm tra kết nối Wazuh API:**
    ```powershell

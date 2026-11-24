@@ -1,0 +1,39 @@
+schema_version: 1
+status: draft
+notes: >
+  Rule packs are data only. No loader/engine is wired into the investigation
+  graph yet. Core rules are generic behavior signatures; lab rules are
+  environment/provenance-tagged and must not be used as general ground truth.
+
+packs:
+  - id: core
+    version: 1
+    path: core
+    provenance: project
+    license: internal
+    status: draft
+    description: Generic process/network/auth/file behavior signatures.
+
+  - id: candidate
+    version: 1
+    path: candidate
+    provenance: project
+    license: internal
+    status: draft
+    description: New rules not present in the legacy if/else baseline; excluded from core parity.
+
+  - id: lab
+    version: 1
+    path: lab
+    provenance: lab
+    license: internal
+    status: draft
+    description: Lab-specific Wazuh rule IDs and scenario behaviors.
+
+  - id: suppressions
+    version: 1
+    path: suppressions.yaml
+    provenance: project
+    license: internal
+    status: draft
+    description: Illustrative dual-use/exception policies; engine not implemented.

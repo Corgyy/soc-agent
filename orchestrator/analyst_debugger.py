@@ -1,6 +1,9 @@
 import os
 import json
 import time
+import contextlib
+import contextvars
+import threading
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 
@@ -59,17 +62,7 @@ class AnalystDebugger:
     5. Minh bạch hóa quyết định phân nhánh của các Router trong StateGraph.
     6. Tự động xuất báo cáo Markdown và JSON cho chuyên viên SOC.
     """
-    _instance = None
-
-    def __new__(cls, *args, **kwargs):
-        if cls._instance is None:
-            cls._instance = super(AnalystDebugger, cls).__new__(cls)
-            cls._instance._initialized = False
-        return cls._instance
-
     def __init__(self):
-        if self._initialized:
-            return
         self.timeline_events: List[Dict[str, Any]] = []
         self.file_access_log: List[Dict[str, Any]] = []
         self.skill_execution_log: List[Dict[str, Any]] = []
@@ -77,7 +70,6 @@ class AnalystDebugger:
         self.code_execution_facts: List[Dict[str, Any]] = []
         self.siem_query_log: List[Dict[str, Any]] = []
         self.start_time = datetime.now(timezone.utc)
-        self._initialized = True
 
     def reset(self):
         """Khởi tạo lại trạng thái log cho phiên điều tra mới."""
@@ -575,8 +567,56 @@ class AnalystDebugger:
 
         return {"json": json_path, "markdown": md_path, "architecture_audit": arch_audit_path}
 
-# Thực thể Singleton sử dụng xuyên suốt hệ thống
-debugger = AnalystDebugger()
+# =============================================================================
+# PHẠM VI KIỂM TOÁN THEO TỪNG RUN (RUN-SCOPED AUDIT LOGGING)
+# Mỗi investigation có một AnalystDebugger riêng, khóa theo output_dir/run_id.
+# Proxy `debugger` giữ tương thích với toàn bộ call site cũ.
+# =============================================================================
+_active_debugger: contextvars.ContextVar[Optional[AnalystDebugger]] = contextvars.ContextVar(
+    "soc_active_debugger", default=None
+)
+_debugger_registry: Dict[str, AnalystDebugger] = {}
+_debugger_registry_lock = threading.Lock()
+
+
+def _debugger_key(key: Any) -> str:
+    if not key:
+        return "default"
+    return os.path.normpath(os.path.abspath(str(key)))
+
+
+def get_debugger(key: Any = "default") -> AnalystDebugger:
+    """Trả về logger riêng cho một run (output_dir/run_id)."""
+    normalized = _debugger_key(key)
+    with _debugger_registry_lock:
+        instance = _debugger_registry.get(normalized)
+        if instance is None:
+            if len(_debugger_registry) >= 128:
+                _debugger_registry.pop(next(iter(_debugger_registry)))
+            instance = AnalystDebugger()
+            _debugger_registry[normalized] = instance
+        return instance
+
+
+@contextlib.contextmanager
+def debugger_scope(key: Any):
+    """Kích hoạt logger của đúng run trong suốt một node/router."""
+    token = _active_debugger.set(get_debugger(key))
+    try:
+        yield
+    finally:
+        _active_debugger.reset(token)
+
+
+class _DebuggerProxy:
+    """Proxy tương thích ngược: mọi method/attribute đi tới logger của run hiện tại."""
+
+    def __getattr__(self, name: str):
+        instance = _active_debugger.get() or get_debugger("default")
+        return getattr(instance, name)
+
+
+debugger = _DebuggerProxy()
 
 # =============================================================================
 # CÁC HÀM BỌC STREAMING TRỰC TIẾP LÊN LANGSMITH LIVE RUN TREE (@traceable)

@@ -11,15 +11,36 @@ import hashlib
 import html
 import ipaddress
 import json
+import logging
+import os
 import re
+
+from orchestrator.detection_engine import engine_enabled, get_engine
+from orchestrator.suppressions import apply_suppressions, load_suppressions
+
+logger = logging.getLogger(__name__)
 
 
 def parse_timestamp(value):
+    text = str(value or "").strip()
+    if not text:
+        return None
+    text = text.replace("Z", "+00:00")
+    # Wazuh/OSSEC exports commonly use +0000 (no colon) offsets.
+    if len(text) > 5 and text[-5] in ("+", "-") and text[-3] != ":":
+        text = text[:-2] + ":" + text[-2:]
     try:
-        parsed = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(text)
         return parsed.replace(tzinfo=parsed.tzinfo or timezone.utc).astimezone(timezone.utc)
     except (ValueError, TypeError):
-        return None
+        for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S",
+                    "%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S"):
+            try:
+                stripped = text[:26] if "." in text else text[:19]
+                return datetime.strptime(stripped, fmt).replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+    return None
 
 
 def clean_text(value):
@@ -104,11 +125,21 @@ def normalize_event(record):
                              ("SourcePort", "srcport"), ("DestinationPort", "dstport")):
         if data.get(canonical) is not None:
             data[name] = data[canonical]
-    timestamp = data.get("UtcTime") or system.get("systemTime") or source.get("timestamp") or source.get("@timestamp")
-    parsed = parse_timestamp(timestamp)
-    if parsed:
-        source.setdefault("_ingest_timestamp", source.get("timestamp") or source.get("@timestamp"))
-        source["timestamp"] = parsed.isoformat()
+    # Ingest time is the filter/sort key. Source UtcTime is event metadata and
+    # can be skewed by days on restored/snapshotted hosts.
+    ingest_raw = source.get("timestamp") or source.get("@timestamp")
+    event_raw = data.get("UtcTime") or system.get("systemTime")
+    ingest_dt = parse_timestamp(ingest_raw)
+    event_dt = parse_timestamp(event_raw)
+    if ingest_dt:
+        source["timestamp"] = ingest_dt.isoformat()
+        source["_ingest_timestamp"] = source["timestamp"]
+    elif event_dt:
+        source["timestamp"] = event_dt.isoformat()
+    if event_dt:
+        source["event_time"] = event_dt.isoformat()
+        if ingest_dt:
+            source["clock_skew_seconds"] = (event_dt - ingest_dt).total_seconds()
     if not source.get("_evidence"):
         source["_evidence"] = {"index": record.get("_index"), "id": record.get("_id") or source.get("id")}
     if not source["_evidence"].get("id"):
@@ -160,6 +191,39 @@ def _is_noise_ip(ip_str):
         return False
 
 
+_INFRA_CONFIG = None
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _infra_agent_config():
+    """Infrastructure agent IDs/names come from env or config.json, not code."""
+    global _INFRA_CONFIG
+    if _INFRA_CONFIG is not None:
+        return _INFRA_CONFIG
+    ids = {item.strip() for item in os.getenv("SOC_INFRA_AGENT_IDS", "").split(",") if item.strip()}
+    names = {item.strip().lower() for item in os.getenv("SOC_INFRA_AGENT_NAMES", "").split(",") if item.strip()}
+    if not ids and not names:
+        try:
+            with open(os.path.join(_REPO_ROOT, "config.json"), encoding="utf-8") as handle:
+                config = json.load(handle).get("infrastructure_agents", {})
+            ids = {str(item) for item in config.get("ids", [])}
+            names = {str(item).lower() for item in config.get("names", [])}
+        except (OSError, ValueError):
+            pass
+    _INFRA_CONFIG = (ids, names)
+    return _INFRA_CONFIG
+
+
+def _is_infrastructure_agent(agent):
+    """IDS/Zeek/Suricata sensor agents observe traffic; they are not victims."""
+    if not isinstance(agent, dict):
+        return False
+    ids, names = _infra_agent_config()
+    aid = str(agent.get("id") or "").strip()
+    name = str(agent.get("name") or "").strip().lower()
+    return aid in ids or name in names
+
+
 def infer_entities(events, ioc):
     """Use endpoint ownership and flow endpoints, never RFC1918 as attacker truth."""
     hosts, peer_votes = Counter(), Counter()
@@ -174,7 +238,7 @@ def infer_entities(events, ioc):
         dst = data.get("DestinationIp") or data.get("dstip")
         endpoint = bool(data.get("win") or data.get("EventID"))
 
-        if owner and aid != "000":
+        if owner and aid != "000" and not _is_infrastructure_agent(agent):
             if endpoint or (data.get("srcip") and not data.get("dstip")) or owner == ioc:
                 hosts[owner] += 3 if endpoint else 1
                 agent_ids[owner].add(aid)
@@ -184,13 +248,13 @@ def infer_entities(events, ioc):
         if src and dst and ioc in (src, dst):
             if src == ioc and not _is_noise_ip(dst):
                 hosts[dst] += 1
-                if aid and aid != "000":
+                if aid and aid != "000" and not _is_infrastructure_agent(agent):
                     agent_ids[dst].add(aid)
-                if owner and owner != ioc and not _is_noise_ip(owner):
+                if owner and owner != ioc and not _is_noise_ip(owner) and not _is_infrastructure_agent(agent):
                     hosts[owner] += 1
                     agent_ids[owner].add(aid)
             elif dst == ioc and not _is_noise_ip(src):
-                if endpoint or owner == src:
+                if (endpoint or owner == src) and not _is_infrastructure_agent(agent):
                     target = owner or src
                     hosts[target] += 1
                     if aid and aid != "000":
@@ -240,11 +304,131 @@ def infer_entities(events, ioc):
             "role_basis": "endpoint ownership and observed flow; peer role remains a hypothesis"}
 
 
+_DUAL_USE_KINDS = {
+    "account_discovery", "system_discovery", "file_discovery",
+    "local_file_access_command", "file_transfer_command",
+    "nmap_version_check", "powershell_execution", "portproxy_inventory",
+}
+
+_BASE_RISK_TOKENS = (
+    "powershell -enc", "-encodedcommand", "comsvcs", "mimikatz", "lsass",
+    "svchost.exe -connect", "readallbytes", "downloadstring",
+    "invoke-expression", "rundll32", "regsvr32", "netsh", "portproxy", "mshta",
+)
+_RISK_CONFIG = None
+
+
+def _risk_tokens():
+    """Deployment-specific ports/tokens live in env or config.json."""
+    global _RISK_CONFIG
+    if _RISK_CONFIG is not None:
+        return _RISK_CONFIG
+    configured = {item.strip().lower() for item in os.getenv("SOC_RISK_TOKENS", "").split(",") if item.strip()}
+    if not configured:
+        try:
+            with open(os.path.join(_REPO_ROOT, "config.json"), encoding="utf-8") as handle:
+                configured = {
+                    str(item).lower()
+                    for item in json.load(handle).get("prioritization", {}).get("risk_tokens", [])
+                }
+        except (OSError, ValueError):
+            pass
+    _RISK_CONFIG = tuple(dict.fromkeys(_BASE_RISK_TOKENS + tuple(configured)))
+    return _RISK_CONFIG
+
+
+def _risk_score(item):
+    text = json.dumps(item, ensure_ascii=False).lower() if isinstance(item, dict) else str(item).lower()
+    score = sum(10 for token in _risk_tokens() if token in text)
+    status = str(item.get("status") or "").lower() if isinstance(item, dict) else ""
+    return score + {"critical": 20, "suspicious": 10, "informational": 3}.get(status, 0)
+
+
+def _prioritize(items, limit, diversify_key=None):
+    """Keep high-risk evidence; diversify by kind/image before filling by rank."""
+    if limit <= 0:
+        return []
+    indexed = sorted(enumerate(items), key=lambda pair: (-_risk_score(pair[1]), pair[0]))
+    selected, selected_indices, seen = [], set(), set()
+    if diversify_key:
+        for index, item in indexed:
+            key = item.get(diversify_key) if isinstance(item, dict) else None
+            if key in seen:
+                continue
+            selected.append(item)
+            selected_indices.add(index)
+            seen.add(key)
+            if len(selected) >= limit:
+                return selected
+    for index, item in indexed:
+        if index in selected_indices:
+            continue
+        selected.append(item)
+        if len(selected) >= limit:
+            break
+    return selected[:limit]
+
+
+def prioritize_findings(findings, limit: int = 48):
+    return _prioritize(findings, limit, diversify_key="kind")
+
+
+def prioritize_processes(processes, limit: int = 15):
+    return _prioritize(processes, limit, diversify_key="image")
+
+
+def extract_portproxy_links(events, victim_ip=None):
+    """Parse netsh portproxy commands into cross-host pivot links (LIM-06)."""
+    links = []
+    for event in events or []:
+        data = event.get("data", {}) if isinstance(event.get("data"), dict) else {}
+        text = " ".join(
+            str(part) for part in (
+                data.get("CommandLine"), data.get("commandLine"),
+                event.get("full_log"),
+            ) if part
+        )
+        if "portproxy" not in text.lower():
+            continue
+        listen = re.search(r"listenport\s*=\s*(\d+)", text, re.I)
+        connect = re.search(r"connectaddress\s*=\s*([^\s\"']+)", text, re.I)
+        connect_port = re.search(r"connectport\s*=\s*(\d+)", text, re.I)
+        if not listen or not connect:
+            continue
+        address = connect.group(1).strip("\"'")
+        sources = event.get("_evidence_sources") or []
+        reference = event.get("_evidence") or (sources[0] if sources else {})
+        links.append({
+            "listen_port": int(listen.group(1)),
+            "connect_address": address,
+            "connect_port": int(connect_port.group(1)) if connect_port else None,
+            "pivot_host": (event.get("agent") or {}).get("ip"),
+            "pivot_agent_id": (event.get("agent") or {}).get("id"),
+            "victim_match": bool(victim_ip and address == str(victim_ip)),
+            "technique_id": "T1090",
+            "evidence_ref": reference or {"id": event.get("id")},
+            "command_line": text,
+        })
+    return links
+
+
 def assess_evidence(events):
     """Extract reusable observations, temporal auth chains and process/flow links."""
     events = deduplicate(events)
     findings, processes, connections, auth, files = [], [], [], [], []
     process_by_guid = {}
+    use_engine = engine_enabled()
+    if use_engine:
+        try:
+            get_engine()
+        except Exception as exc:  # fail open: a broken pack must not stop the case
+            logger.warning("Detection engine unavailable, using legacy detectors: %s", exc,
+                           exc_info=True)
+            use_engine = False
+
+    def legacy_finding(*args, **kwargs):
+        if not use_engine:
+            finding(*args, **kwargs)
 
     def finding(kind, technique, event, detail, strength="observed"):
         rule = event.get("rule")
@@ -260,6 +444,7 @@ def assess_evidence(events):
                 strength = "observed"
         findings.append({"kind": kind, "technique_id": technique, "status": strength,
                          "timestamp": event.get("timestamp"), "detail": detail,
+                         "siem_rule_id": rule.get("id") if isinstance(rule, dict) else None,
                          "evidence_refs": event.get("_evidence_sources", [event["_evidence"]])})
 
     for event in events:
@@ -299,30 +484,44 @@ def assess_evidence(events):
             executable = image.replace("\\", "/").split("/")[-1].lower()
             if re.search(r"\.(?:zip|7z|rar|tar|gz)\b", behavior) and executable in (
                     "winrar.exe", "7z.exe", "7za.exe", "unzip", "tar", "powershell.exe"):
-                finding("archive_operation", None, event,
+                legacy_finding("archive_operation", None, event,
                         "Archive operation observed; phishing delivery is not established. " + cmd)
             if executable == "mshta.exe" and (".hta" in behavior or "http" in behavior or "script:" in behavior):
-                finding("signed_binary_script_execution", "T1218.005", event,
+                legacy_finding("signed_binary_script_execution", "T1218.005", event,
                         f"{image}: {cmd}", "suspicious")
             if "powershell" in executable or "powershell" in behavior:
-                finding("powershell_execution", "T1059.001", event, decoded or cmd)
+                legacy_finding("powershell_execution", "T1059.001", event, decoded or cmd)
             if re.search(r"\bwhoami(?:\.exe)?\b", behavior):
-                finding("account_discovery", "T1033", event, cmd)
+                legacy_finding("account_discovery", "T1033", event, cmd)
             if re.search(r"\bsysteminfo(?:\.exe)?\b|\buname\s+-a|\bhostname\b", behavior):
-                finding("system_discovery", "T1082", event, cmd)
+                legacy_finding("system_discovery", "T1082", event, cmd)
             if re.search(r"\bdir\s+.*(?:/s|/b)|get-childitem.*-recurse|\bfind\s+[/~]", behavior):
-                finding("file_discovery", "T1083", event, cmd)
+                legacy_finding("file_discovery", "T1083", event, cmd)
             if "readallbytes" in behavior or re.search(r"get-content|\btype\s+|\bcat\s+", behavior):
-                finding("local_file_access_command", "T1005", event, cmd)
+                legacy_finding("local_file_access_command", "T1005", event, cmd)
             read_file = "readallbytes" in behavior or "get-content" in behavior
             send = any(t in behavior for t in (".write(", "uploadfile", "-method post", "-t ", "--upload-file"))
             if read_file and send:
-                finding("file_transfer_command", "T1048", event,
+                legacy_finding("file_transfer_command", "T1048", event,
                         "File-read and send instructions observed; remote receipt is not established. " + (decoded or cmd),
                         "suspicious")
             if re.search(r"(?:apache|nginx|httpd|w3wp|php|tomcat)", parent, re.I) and executable in ("sh", "bash", "dash", "cmd.exe", "powershell.exe"):
-                finding("web_service_spawned_shell", "T1059.004" if ".exe" not in executable else "T1059.003",
+                legacy_finding("web_service_spawned_shell", "T1059.004" if ".exe" not in executable else "T1059.003",
                         event, f"{parent} -> {image}: {cmd}", "suspicious")
+            if re.search(r"(?:^|[\\/\s\"'])nmap(?:\.exe)?\b", behavior):
+                scan_flags = re.search(r"\s-(?:s[sSvnptuU]|p\s|A\b|O\b|T\d|Pn\b)", behavior)
+                version_only = re.search(r"\s-(?:v|version)\b", behavior) and not scan_flags
+                if version_only:
+                    legacy_finding("nmap_version_check", "T1046", event,
+                            "Nmap version check only; no scan flags observed. " + cmd, "observed")
+                else:
+                    legacy_finding("network_service_discovery", "T1046", event, cmd, "suspicious")
+            if "portproxy" in behavior:
+                if re.search(r"\bportproxy\s+(?:add|set)\b", behavior) or "listenport" in behavior:
+                    legacy_finding("portproxy_pivot", "T1090", event, cmd, "suspicious")
+                else:
+                    legacy_finding("portproxy_inventory", "T1090", event,
+                            "Read-only portproxy inventory; no listener/forward created. " + cmd, "observed")
         src, dst = data.get("SourceIp"), data.get("DestinationIp")
         if src and dst:
             connections.append({**common, "src_ip": src, "destination_ip": dst,
@@ -345,14 +544,26 @@ def assess_evidence(events):
             if eid in ("4624", "4625") or "authentication_failed" in groups or "authentication_success" in groups:
                 outcome = "failure" if eid == "4625" or "authentication_failed" in groups else "success"
         if outcome:
-            auth.append({**common, "user": user, "src_ip": origin, "outcome": outcome})
+            predecoder = event.get("predecoder", {}) if isinstance(event.get("predecoder"), dict) else {}
+            host_name = predecoder.get("hostname")
+            if not host_name:
+                host_match = re.search(r"^\w{3}\s+\d+\s+\d+:\d+:\d+\s+(\S+)\s+sshd", raw)
+                host_name = host_match.group(1) if host_match else None
+            entry = {**common, "user": user, "src_ip": origin, "outcome": outcome}
+            if host_name:
+                entry["host"] = host_name
+            auth.append(entry)
         uri = str(data.get("url") or data.get("uri") or "")
         http = data.get("http", {})
         http_text = json.dumps(http).lower() + " " + uri.lower() + " " + raw.lower()
         if any(t in http_text for t in ("sqlmap", "union%20select", "union select", "' or 1=1", "sleep(")):
-            finding("web_injection_attempt", "T1190", event,
+            legacy_finding("web_injection_attempt", "T1190", event,
                     "Injection-like HTTP request observed; HTTP status alone does not establish exploitation. " + uri,
                     "suspicious")
+        # Evaluate the engine per event so finding order stays identical to the
+        # legacy path; report prioritisation tie-breaks on insertion order.
+        if use_engine:
+            findings.extend(get_engine().evaluate_event(event))
 
     for connection in connections:
         proc = process_by_guid.get((connection["agent_id"], connection.get("process_guid")))
@@ -407,13 +618,46 @@ def assess_evidence(events):
     gaps = ["Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation."]
     clock_skew = []
     for event in events:
-        observed, ingested = parse_timestamp(event.get("timestamp")), parse_timestamp(event.get("_ingest_timestamp"))
+        observed = parse_timestamp(event.get("event_time"))
+        ingested = parse_timestamp(event.get("_ingest_timestamp") or event.get("timestamp"))
         if observed and ingested and abs((ingested - observed).total_seconds()) > 300:
             clock_skew.append({"evidence_ref": event["_evidence"],
                                "event_time": observed.isoformat(), "ingest_time": ingested.isoformat(),
                                "delta_seconds": (ingested - observed).total_seconds()})
     if clock_skew:
         gaps.append(f"{len(clock_skew)} events have more than five minutes of event/ingest time difference; verify endpoint clocks and replay delays before treating chronology as exact.")
+    suppressions_applied = []
+    if use_engine:
+        try:
+            suppressions_applied = apply_suppressions(findings, load_suppressions())
+        except Exception as exc:  # fail open: policies must not stop the case
+            logger.warning("Suppression policies unavailable: %s", exc, exc_info=True)
+        if suppressions_applied:
+            gaps.append(
+                f"{len(suppressions_applied)} finding(s) downgraded by suppression policy ("
+                + ", ".join(sorted(set(suppressions_applied)))
+                + "); verify authorization before treating them as compromise."
+            )
+    # Rule level alone must not turn dual-use administration into compromise.
+    strong_evidence = any(
+        item["status"] in ("suspicious", "critical")
+        and item["kind"] not in _DUAL_USE_KINDS
+        and item["kind"] != "siem_mitre_detection"
+        for item in findings
+    )
+    dual_use_downgraded = []
+    if not strong_evidence:
+        for item in findings:
+            if item["kind"] in _DUAL_USE_KINDS and item["status"] in ("suspicious", "critical"):
+                item["status"] = "observed"
+                item["detail"] += " [dual-use; authorization/context not established]"
+                dual_use_downgraded.append(item["kind"])
+        if dual_use_downgraded:
+            gaps.append(
+                "Dual-use commands observed without corroborating malicious context ("
+                + ", ".join(sorted(set(dual_use_downgraded)))
+                + "); authorization not established, so they are not treated as compromise."
+            )
     if not connections:
         gaps.append("No network telemetry retrieved; this is not evidence of benign activity.")
     if not auth:
@@ -423,8 +667,13 @@ def assess_evidence(events):
     return {"event_count": len(events), "processes": processes, "connections": connections,
             "files": files, "authentication": auth, "auth_chains": auth_chains, "scan_patterns": scans,
             "lineage": lineage, "findings": findings, "telemetry_gaps": gaps,
-            "clock_skew": clock_skew,
-            "requires_investigation": any(f["status"] in ("suspicious", "critical") for f in findings),
+            "clock_skew": clock_skew, "dual_use_downgraded": dual_use_downgraded,
+            "suppressions_applied": suppressions_applied,
+            "requires_investigation": any(
+                f["status"] in ("suspicious", "critical")
+                and f["kind"] != "siem_mitre_detection"
+                for f in findings
+            ),
             "multi_stage": len(kinds) >= 2,
             "techniques": sorted({f["technique_id"] for f in findings if f["technique_id"]})}
 

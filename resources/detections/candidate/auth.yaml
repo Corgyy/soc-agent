@@ -1,0 +1,86 @@
+pack: candidate
+source: auth
+provenance: project
+status: draft
+notes: >
+  New auth observations and stateful chain declarations. The stateful detector
+  remains in code; these rules are not part of the core parity pack.
+
+rules:
+  - id: DET-SSH-FAILED
+    version: 1
+    provenance: project
+    enabled: true
+    source: auth
+    priority: 10
+    description: SSH authentication failure.
+    match:
+      any:
+        - field: rule_groups
+          contains: authentication_failed
+        - field: full_log
+          regex: 'Failed (?:password|publickey)'
+    finding:
+      kind: auth_failure
+      technique: T1110.001
+      status: observed
+      detail: SSH authentication failure observed.
+    tags: [credential-access, auth]
+
+  - id: DET-SSH-SUCCESS
+    version: 1
+    provenance: project
+    enabled: true
+    source: auth
+    priority: 20
+    description: SSH authentication success.
+    match:
+      any:
+        - field: rule_groups
+          contains: authentication_success
+        - field: rule_groups
+          contains: ssh_login_observation
+        - field: full_log
+          regex: 'Accepted (?:password|publickey)'
+    finding:
+      kind: ssh_success
+      technique: T1078
+      status: observed
+      detail: SSH authentication success observed; validate authorization.
+    tags: [credential-access, auth]
+
+  - id: DET-WIN-LOGON-FAILURE
+    version: 1
+    provenance: project
+    enabled: true
+    source: auth
+    priority: 10
+    description: Windows logon failure (4625).
+    match:
+      all:
+        - field: event_id
+          equals: "4625"
+    finding:
+      kind: windows_logon_failure
+      technique: T1110
+      status: observed
+      detail: Windows logon failure observed.
+    tags: [credential-access, auth]
+
+  - id: DET-AUTH-CHAIN
+    version: 1
+    provenance: project
+    enabled: true
+    source: auth
+    priority: 60
+    description: Multiple failures followed by success for same user/source/host.
+    stateful:
+      detector: auth_failure_success_chain
+      window_seconds: 900
+      min_failures: 3
+    finding:
+      kind: authentication_failure_success_chain
+      technique: T1110.001
+      status: suspicious
+      detail: Multiple authentication failures followed by success within the window.
+    tags: [credential-access, lateral-movement, auth]

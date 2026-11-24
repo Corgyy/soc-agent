@@ -1,0 +1,42 @@
+pack: suppressions
+provenance: lab
+status: draft
+notes: >
+  Dual-use/exception policies applied by orchestrator/suppressions.py when
+  DETECTION_ENGINE=1. A policy downgrades matching finding kinds from the
+  listed SIEM rule ids unless a corroborating kind is observed at
+  suspicious/critical status anywhere in the case. Set enabled: false on a
+  policy to disable it.
+
+suppressions:
+  - id: SUP-LAB-INVENTORY
+    version: 1
+    provenance: lab
+    description: whoami/systeminfo rule alerts are inventory, not compromise.
+    when_rule_ids: ["100102", "100103"]
+    downgrade_findings: ["account_discovery", "system_discovery"]
+    unless_any_kind:
+      - signed_binary_script_execution
+      - network_service_discovery
+      - portproxy_pivot
+      - credential_dumping
+      - web_service_spawned_shell
+    action: downgrade_status
+    status: observed
+    reason: Dual-use administration command without malicious context.
+
+  - id: SUP-LAB-BACKUP
+    version: 1
+    provenance: lab
+    description: File read+send can be an approved backup operation.
+    when_rule_ids: ["100105"]
+    downgrade_findings: ["file_transfer_command", "local_file_access_command", "powershell_execution"]
+    unless_any_kind:
+      - signed_binary_script_execution
+      - network_service_discovery
+      - portproxy_pivot
+      - credential_dumping
+      - web_service_spawned_shell
+    action: downgrade_status
+    status: observed
+    reason: Dual-use file transfer; authorization not encoded in telemetry.

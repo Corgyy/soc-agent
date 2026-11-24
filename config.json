@@ -1,5 +1,16 @@
 {
   "severity_threshold": 7,
+  "detection_engine": {
+    "enabled": false,
+    "packs": ["core"]
+  },
+  "infrastructure_agents": {
+    "ids": ["002", "003"],
+    "names": ["soc", "sensor"]
+  },
+  "prioritization": {
+    "risk_tokens": [":4444", ":9999", ":1080", ":11601", ":2222"]
+  },
   "suspicious_keywords": [
     "powershell", "cmd.exe", "certutil", "rundll32", "regsvr32", "wscript", 
     "schtasks", "wmic", "bitsadmin", "net.exe", "whoami", "tasklist", "vssadmin"
@@ -40,12 +51,13 @@
     "trigger_min_level": 10,
     "correlation_min_level": 5,
     "index_pattern": "wazuh-alerts-*,wazuh-archives-*",
+    "replay_location_prefix": "soc-replay/",
     "api_url": "https://localhost:55000",
     "api_user": "wazuh-wui",
-    "api_password": "MyS3cr37P450r.*-",
+    "api_password": "",
     "indexer_url": "https://localhost:9200",
     "indexer_user": "admin",
-    "indexer_password": "SecretPassword",
+    "indexer_password": "",
     "verify_ssl": false
   }
 }

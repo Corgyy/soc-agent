@@ -191,7 +191,7 @@ class TestScenarioDecontamination:
 
         # Mock LLM instance inside llm.py
         import orchestrator.llm as llm_module
-        monkeypatch.setattr(llm_module, "get_deepseek_llm", lambda: DummyLLM())
+        monkeypatch.setattr(llm_module, "get_deepseek_llm", lambda **kwargs: DummyLLM())
 
         res = generate_ai_analysis(
             ioc="40.80.148.42",

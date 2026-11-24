@@ -1,0 +1,18 @@
+playbook_id: "PB-TACTIC-DEFAULT-FALLBACK"
+name: "Quy trình điều tra thích ứng dự phòng (Dynamic Fallback SOP)"
+mitre_attack:
+  tactic: "General"
+  technique: "Any"
+trigger_conditions:
+  wazuh_rule_groups: ["default"]
+recommended_tier: dynamic_re_triage
+target_domain: "all"
+
+investigation_chain:
+  - step: 1
+    hypothesis: "Truy vấn các thực thể liên quan (Host/IP) trong cửa sổ thời gian sự cố"
+    d3fend_countermeasure: "D3-EIA (Event Investigation Analysis)"
+    query_slot:
+      entity_type: "process"
+      target_field: "image"
+      time_window_before_mins: 10

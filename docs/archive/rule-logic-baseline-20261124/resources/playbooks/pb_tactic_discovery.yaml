@@ -1,0 +1,19 @@
+playbook_id: PB-TACTIC-TA0007
+name: Playbook Tiêu chuẩn Chiến thuật Discovery (TA0007)
+mitre_attack:
+  tactic: TA0007 - Discovery
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Discovery
+  - TA0007
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Discovery trên hệ thống
+  d3fend_countermeasure: D3-PSA (Process System Activity)
+  query_slot:
+    entity_type: process
+    target_field: command_line
+    time_window_before_mins: 10

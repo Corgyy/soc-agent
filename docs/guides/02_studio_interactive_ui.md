@@ -23,6 +23,10 @@ Sau khi máy chủ được khởi động (bằng Docker hoặc `python run_ser
 
 Tại thanh công cụ bên trái giao diện Studio, chọn đồ thị **`investigation_orchestrator`**, sau đó nhập payload JSON tương ứng:
 
+> **Lưu ý chọn đồ thị:** Studio có thể mở mặc định `benchmark_runner` (lựa chọn được ghi nhớ phía trình duyệt). Luôn kiểm tra dropdown đồ thị và chọn `investigation_orchestrator` trước khi Submit.
+>
+> **Input schema:** từ 2026-11-24, các trường input đều tùy chọn; chỉ cần một trong `ioc`, `target_timestamp`, `rule_id`, `document_id`, structured selectors (`source_ip`/`dest_ip`/`port`), hoặc cặp `start_time` + `end_time`. Các trường nội bộ như `errors`, `verification_chain` không còn bắt buộc. `ioc` hỗ trợ `IP:Port`; câu tự nhiên được trích xuất IOC đầu tiên.
+
 ### Chế độ 1: `wazuh_offline` — Điều tra Log Xuất Ngoại tuyến (Được khuyến nghị cho Lab)
 Sử dụng tập dữ liệu log thực tế trích xuất từ Wazuh SIEM (`./data/ossec-alerts-13.json` và `./data/ossec-archive-13.json`), không cần mở kết nối cụm Wazuh live:
 
@@ -89,3 +93,9 @@ Chạy kiểm thử hiệu năng độc lập của 5 kỹ năng viễn trắc t
 3. Khi ca điều tra kết thúc, mở node cuối cùng `report_node` để lấy đường dẫn tệp báo cáo:
    - Báo cáo HTML đồ họa tương tác: `reports/<case_id>/IR_REPORT_<IOC>.html`
    - Báo cáo Markdown chi tiết: `reports/<case_id>/IR_REPORT_<IOC>.md`
+
+## 4. Xem Trace / Execution
+
+- **Web local (khuyến nghị):** mở `http://localhost:3000` → Investigation/History → chọn session → tab **Agent Execution** hoặc deep link `#investigation/{session|artifact}/{id}/execution`. Dữ liệu lấy từ checkpoint thật, không cần LangSmith Cloud.
+- **Studio:** tab `Trace` và URL thread trực tiếp có thể yêu cầu đăng nhập LangSmith Cloud. Workaround: mở Studio đã kết nối localhost, dùng **Open thread via ID** rồi dán `thread_id`.
+- Báo cáo HTML đã lưu có thể tải qua Web: `GET /api/web/artifacts/{id}/html` (route backend: `/web/artifacts/{id}/html`).

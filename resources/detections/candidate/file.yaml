@@ -1,0 +1,61 @@
+pack: candidate
+source: file
+provenance: project
+status: draft
+notes: >
+  File-behavior detections that are not part of the legacy if/else baseline.
+
+rules:
+  - id: DET-EXECUTABLE-DROP
+    version: 1
+    provenance: project
+    enabled: true
+    source: file
+    priority: 20
+    description: Executable/script file created.
+    match:
+      all:
+        - field: target_filename
+          regex: '\.(exe|dll|ps1|hta|js|vbs|bat|scr)$'
+    finding:
+      kind: file_creation
+      technique: T1105
+      status: observed
+      detail: Executable or script file creation observed.
+    tags: [execution, file]
+
+  - id: DET-REGISTRY-PERSISTENCE
+    version: 1
+    provenance: project
+    enabled: true
+    source: file
+    priority: 30
+    description: Registry persistence location modified.
+    match:
+      all:
+        - field: target_object
+          regex: '\\Run(?:Once)?\\|\\Services\\|\\Winlogon\\'
+    finding:
+      kind: registry_persistence
+      technique: T1547
+      status: observed
+      detail: Registry persistence location modified.
+    tags: [persistence, registry]
+
+  - id: DET-LSASS-DUMP-FILE
+    version: 1
+    provenance: project
+    enabled: true
+    source: file
+    priority: 90
+    description: LSASS dump file created.
+    match:
+      all:
+        - field: target_filename
+          regex: 'lsass.*\.dmp$'
+    finding:
+      kind: credential_dumping_file
+      technique: T1003.001
+      status: critical
+      detail: LSASS dump file creation observed.
+    tags: [credential-access, critical]

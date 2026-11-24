@@ -33,7 +33,9 @@ desktop.ini
 # Runtime, Temporary & Local Logs
 logs/
 .langgraph_api/
+.superpowers/
 
 # Dataset & Generated Reports (Dung lượng lớn / Đầu ra điều tra)
-data/
-reports/
+# Anchor ở repo root: pattern "data/" từng ẩn cả web/src/data/ khỏi git.
+/data/
+/reports/

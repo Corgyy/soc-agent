@@ -1,0 +1,20 @@
+playbook_id: PB-TACTIC-TA0004
+name: Playbook Tiêu chuẩn Chiến thuật Privilege Escalation (TA0004)
+mitre_attack:
+  tactic: TA0004 - Privilege Escalation
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Privilege Escalation
+  - TA0004
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Privilege Escalation trên hệ
+    thống
+  d3fend_countermeasure: D3-PIA (Process Injection Analysis)
+  query_slot:
+    entity_type: process
+    target_field: parent_image
+    time_window_before_mins: 10

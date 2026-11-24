@@ -1,0 +1,21 @@
+playbook_id: PB-MITRE-T1490
+name: Playbook Điều tra Inhibit System Recovery (T1490)
+mitre_attack:
+  tactic: TA0040 - Impact
+  technique: T1490
+trigger_conditions:
+  technique_id: T1490
+  keywords:
+  - T1490
+  - inhibit system recovery
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện lệnh vssadmin delete shadows, bcdedit /set recoveryenabled
+    No, wbadmin delete catalog
+  d3fend_countermeasure: D3-PLA (Process Lineage Analysis)
+  query_slot:
+    entity_type: process
+    target_field: command_line
+    time_window_before_mins: 15

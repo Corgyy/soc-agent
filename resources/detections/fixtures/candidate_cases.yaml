@@ -1,0 +1,103 @@
+pack: candidate
+status: draft
+notes: Positive/negative fixtures for new rules outside the legacy parity baseline.
+
+cases:
+  - rule_id: DET-POWERSHELL-ENCODED
+    positive:
+      event_id: "1"
+      image: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+      command_line: 'powershell.exe -enc SQBFAFgA'
+    negative:
+      event_id: "1"
+      image: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+      command_line: 'powershell.exe -File update.ps1'
+
+  - rule_id: DET-CREDENTIAL-DUMP
+    positive:
+      event_id: "1"
+      image: 'C:\Windows\System32\rundll32.exe'
+      command_line: 'rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump 624 C:\Temp\lsass.dmp full'
+    negative:
+      event_id: "1"
+      image: 'C:\Windows\System32\rundll32.exe'
+      command_line: 'rundll32.exe shell32.dll,Control_RunDLL'
+
+  - rule_id: DET-SSH-FAILED
+    positive:
+      rule_groups: [syslog, sshd, authentication_failed]
+      full_log: 'Nov 13 08:57:08 app sshd[24635]: Failed password for soc from 198.51.100.50 port 49000 ssh2'
+    negative:
+      rule_groups: [syslog, sshd]
+      full_log: 'Nov 13 08:57:08 app sshd[24635]: Accepted password for soc from 198.51.100.50 port 49000 ssh2'
+
+  - rule_id: DET-SSH-SUCCESS
+    positive:
+      rule_groups: [syslog, sshd]
+      full_log: 'Nov 13 08:57:08 app sshd[24635]: Accepted password for soc from 198.51.100.50 port 49000 ssh2'
+    negative:
+      rule_groups: [syslog, sshd, authentication_failed]
+      full_log: 'Nov 13 08:57:08 app sshd[24635]: Failed password for soc from 198.51.100.50 port 49000 ssh2'
+
+  - rule_id: DET-WIN-LOGON-FAILURE
+    positive:
+      event_id: "4625"
+    negative:
+      event_id: "4624"
+
+  - rule_id: DET-AUTH-CHAIN
+    positive_events:
+      - user: soc
+        source_ip: 198.51.100.50
+        host: app
+        outcome: failure
+        timestamp: "2026-11-13T08:50:00Z"
+      - user: soc
+        source_ip: 198.51.100.50
+        host: app
+        outcome: failure
+        timestamp: "2026-11-13T08:51:00Z"
+      - user: soc
+        source_ip: 198.51.100.50
+        host: app
+        outcome: failure
+        timestamp: "2026-11-13T08:52:00Z"
+      - user: soc
+        source_ip: 198.51.100.50
+        host: app
+        outcome: failure
+        timestamp: "2026-11-13T08:53:00Z"
+      - user: soc
+        source_ip: 198.51.100.50
+        host: app
+        outcome: success
+        timestamp: "2026-11-13T08:54:00Z"
+    negative_events:
+      - user: soc
+        source_ip: 198.51.100.50
+        host: app
+        outcome: failure
+        timestamp: "2026-11-13T08:50:00Z"
+      - user: soc
+        source_ip: 198.51.100.50
+        host: app
+        outcome: success
+        timestamp: "2026-11-13T08:51:00Z"
+
+  - rule_id: DET-EXECUTABLE-DROP
+    positive:
+      target_filename: 'C:\Users\Public\payload.exe'
+    negative:
+      target_filename: 'C:\Users\Public\notes.txt'
+
+  - rule_id: DET-REGISTRY-PERSISTENCE
+    positive:
+      target_object: 'HKLM\Software\Microsoft\Windows\CurrentVersion\Run\Updater'
+    negative:
+      target_object: 'HKLM\Software\Vendor\Config'
+
+  - rule_id: DET-LSASS-DUMP-FILE
+    positive:
+      target_filename: 'C:\Temp\lsass.dmp'
+    negative:
+      target_filename: 'C:\Temp\report.txt'

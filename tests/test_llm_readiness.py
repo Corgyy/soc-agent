@@ -62,7 +62,7 @@ def test_initial_hypothesis_malformed_json_fallback(monkeypatch):
     """Khi LLM trả về JSON dị dạng / vỡ cú pháp, hệ thống phải tự động fallback sang Rule-based."""
     model = Mock()
     model.invoke.return_value = Mock(content="{invalid_json: missing_quotes_and_brackets")
-    monkeypatch.setattr("orchestrator.llm.get_deepseek_llm", lambda: model)
+    monkeypatch.setattr("orchestrator.llm.get_deepseek_llm", lambda **kwargs: model)
 
     result = generate_initial_hypothesis_with_llm(
         ioc="40.80.148.42",
@@ -82,7 +82,7 @@ def test_initial_hypothesis_api_timeout_fallback(monkeypatch):
     """Khi LLM bị Timeout / ngắt kết nối mạng, không được làm sập luồng điều tra Triage."""
     model = Mock()
     model.invoke.side_effect = TimeoutError("DeepSeek API connection timed out (60s)")
-    monkeypatch.setattr("orchestrator.llm.get_deepseek_llm", lambda: model)
+    monkeypatch.setattr("orchestrator.llm.get_deepseek_llm", lambda **kwargs: model)
 
     result = generate_initial_hypothesis_with_llm(
         ioc="10.0.0.99",
@@ -109,7 +109,7 @@ def test_initial_hypothesis_markdown_wrapped_json_parsing(monkeypatch):
 }
 ```"""
     model.invoke.return_value = Mock(content=mock_payload)
-    monkeypatch.setattr("orchestrator.llm.get_deepseek_llm", lambda: model)
+    monkeypatch.setattr("orchestrator.llm.get_deepseek_llm", lambda **kwargs: model)
 
     result = generate_initial_hypothesis_with_llm(
         ioc="40.80.148.42",

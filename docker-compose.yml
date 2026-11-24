@@ -3,7 +3,8 @@ services:
     build:
       context: ./web
     ports:
-      - "127.0.0.1:3000:80"
+      # 3000 nằm trong dải Hyper-V reserve (2931-3030) trên host này.
+      - "127.0.0.1:8080:80"
     restart: unless-stopped
 
   # Service 1: Máy chủ LangGraph Studio API phục vụ giao diện trực quan
@@ -32,6 +33,8 @@ services:
       - ./reports:/app/reports
       - ./data:/app/data:ro
       - ./logs:/app/logs
+      # Persist LangGraph threads/checkpoints across container recreation (LIM-09)
+      - ./.langgraph_api:/app/.langgraph_api
     environment:
       - PYTHONUNBUFFERED=1
       - PYTHONIOENCODING=utf-8
@@ -51,10 +54,10 @@ services:
       - LANGSMITH_PROJECT=${LANGSMITH_PROJECT:-soc-incident-response}
       - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
       - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
-      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-MyS3cr37P450r.*-}
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-}
       - WAZUH_INDEXER_URL=${WAZUH_INDEXER_URL:-https://wazuh.indexer:9200}
       - WAZUH_INDEXER_USER=${WAZUH_INDEXER_USER:-admin}
-      - WAZUH_INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecretPassword}
+      - WAZUH_INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-}
     command: ["python", "run_server.py"]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:2024/ok"]
@@ -104,10 +107,10 @@ services:
       - LANGSMITH_PROJECT=${LANGSMITH_PROJECT:-soc-incident-response}
       - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
       - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
-      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-MyS3cr37P450r.*-}
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-}
       - WAZUH_INDEXER_URL=${WAZUH_INDEXER_URL:-https://wazuh.indexer:9200}
       - WAZUH_INDEXER_USER=${WAZUH_INDEXER_USER:-admin}
-      - WAZUH_INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecretPassword}
+      - WAZUH_INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-}
     entrypoint: ["python", "main.py"]
     profiles:
       - cli
@@ -150,10 +153,10 @@ services:
       - LANGSMITH_PROJECT
       - WAZUH_API_URL=${WAZUH_API_URL:-https://wazuh.manager:55000}
       - WAZUH_API_USER=${WAZUH_API_USER:-wazuh-wui}
-      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-MyS3cr37P450r.*-}
+      - WAZUH_API_PASSWORD=${WAZUH_API_PASSWORD:-}
       - WAZUH_INDEXER_URL=${WAZUH_INDEXER_URL:-https://wazuh.indexer:9200}
       - WAZUH_INDEXER_USER=${WAZUH_INDEXER_USER:-admin}
-      - WAZUH_INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-SecretPassword}
+      - WAZUH_INDEXER_PASSWORD=${WAZUH_INDEXER_PASSWORD:-}
     command: ["python", "scripts/wazuh_alert_listener.py", "--interval", "30", "--min-level", "10"]
     profiles:
       - listener

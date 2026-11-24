@@ -1,0 +1,20 @@
+playbook_id: PB-TACTIC-TA0011
+name: Playbook Tiêu chuẩn Chiến thuật Command and Control (TA0011)
+mitre_attack:
+  tactic: TA0011 - Command and Control
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Command and Control
+  - TA0011
+recommended_tier: dynamic_re_triage
+target_domain: network
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Command and Control trên hệ
+    thống
+  d3fend_countermeasure: D3-NTA (Network Beaconing Analysis)
+  query_slot:
+    entity_type: network
+    target_field: dest_ip
+    time_window_before_mins: 10

@@ -8,8 +8,14 @@ from typing import Dict, Any, List, Optional, Tuple
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PYTHON_EXE = sys.executable
 
-def _run_subprocess(cmd_list: List[str], cwd: Optional[str] = None) -> Tuple[int, str, str]:
-    """Chạy script bằng chính Python của môi trường ảo."""
+def _run_subprocess(cmd_list: List[str], cwd: Optional[str] = None,
+                    timeout: Optional[float] = None) -> Tuple[int, str, str]:
+    """Chạy script bằng chính Python của môi trường ảo, có timeout an toàn."""
+    if timeout is None:
+        try:
+            timeout = float(os.getenv("SKILL_TIMEOUT_SECONDS", "120"))
+        except ValueError:
+            timeout = 120.0
     proc = subprocess.Popen(
         cmd_list,
         stdout=subprocess.PIPE,
@@ -19,7 +25,16 @@ def _run_subprocess(cmd_list: List[str], cwd: Optional[str] = None) -> Tuple[int
         encoding='utf-8',
         errors='ignore'
     )
-    stdout, stderr = proc.communicate()
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            stdout, stderr = proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            stdout, stderr = "", ""
+        message = f"[timeout] skill exceeded {timeout:.0f}s and was terminated"
+        return -1, stdout or "", ((stderr or "") + "\n" + message).strip()
     return proc.returncode, stdout, stderr
 
 def run_alert_triage(

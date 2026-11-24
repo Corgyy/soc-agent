@@ -1,0 +1,21 @@
+playbook_id: PB-MITRE-T1082
+name: Playbook Điều tra System Information Discovery (T1082)
+mitre_attack:
+  tactic: TA0007 - Discovery
+  technique: T1082
+trigger_conditions:
+  technique_id: T1082
+  keywords:
+  - T1082
+  - system information discovery
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện chuỗi lệnh thu thập cấu hình hệ thống (systeminfo, hostname,
+    whoami, ipconfig)
+  d3fend_countermeasure: D3-PLA (Process Lineage Analysis)
+  query_slot:
+    entity_type: process
+    target_field: image
+    time_window_before_mins: 10

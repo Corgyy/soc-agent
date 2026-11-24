@@ -1,0 +1,20 @@
+playbook_id: PB-MITRE-T1053.005
+name: Playbook Điều tra Scheduled Task (T1053.005)
+mitre_attack:
+  tactic: TA0003 - Persistence
+  technique: T1053.005
+trigger_conditions:
+  technique_id: T1053.005
+  keywords:
+  - T1053.005
+  - scheduled task
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Tìm lệnh schtasks.exe tạo tác vụ lập lịch mới (Action /create)
+  d3fend_countermeasure: D3-PLA (Process Lineage Analysis)
+  query_slot:
+    entity_type: process
+    target_field: command_line
+    time_window_before_mins: 15

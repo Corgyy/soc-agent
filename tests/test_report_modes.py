@@ -9,7 +9,6 @@ from orchestrator.report_data import assessment_from_results, attach_html_output
 
 @pytest.mark.parametrize("node_name,status,filename", [
     ("close_benign_node", "closed_false_positive", "benign_case_summary"),
-    ("fast_path_node", "closed_noise", "fast_path_summary"),
 ])
 def test_early_exits_export_both_formats(tmp_path, node_name, status, filename):
     from orchestrator import nodes

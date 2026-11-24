@@ -1,0 +1,162 @@
+[
+  {
+    "id": "CASE-024",
+    "title": "SSH authentication attempts",
+    "desc": "APP01 · SSH / TCP 22",
+    "host": "APP01",
+    "ip": "10.10.50.25",
+    "severity": "High",
+    "status": "Needs review",
+    "date": "14/11/2026",
+    "window": "08:24:45 – 08:26:05",
+    "summary": "Các bản ghi mô phỏng cho thấy nhiều lần xác thực SSH thất bại trên APP01 và có dữ liệu mạng liên quan. Chưa có bằng chứng xác nhận đăng nhập thành công.",
+    "hypothesis": "Các lần thử có thể phù hợp với hành vi credential guessing; ý định của tác nhân chưa được chứng minh.",
+    "missing": [
+      "Tìm đăng nhập SSH thành công sau chuỗi thất bại.",
+      "Đối chiếu đủ thuộc tính của flow qua pfSense, Suricata và Zeek.",
+      "Kiểm tra NAT mapping và kết quả rule firewall."
+    ],
+    "events": [
+      {
+        "id": "E01",
+        "date": "2026-11-14",
+        "time": "08:24:50",
+        "source": "pfSense",
+        "title": "SSH connection permitted",
+        "detail": "Quyết định firewall cho phép traffic thử nghiệm đến dịch vụ SSH (dữ liệu mô phỏng).",
+        "ref": "DEMO-PFS-1",
+        "kind": "network"
+      },
+      {
+        "id": "E02",
+        "date": "2026-11-14",
+        "time": "08:24:58",
+        "source": "Zeek",
+        "title": "TCP connection metadata",
+        "detail": "Zeek ghi nhận metadata của kết nối tại interface quan sát; đây không phải quyết định IPS.",
+        "ref": "DEMO-ZEK-7",
+        "kind": "network"
+      },
+      {
+        "id": "E03",
+        "date": "2026-11-14",
+        "time": "08:25:02",
+        "source": "Linux",
+        "title": "SSH authentication failed",
+        "detail": "APP01 auth log ghi nhận xác thực thất bại trong kịch bản lab.",
+        "ref": "DEMO-LNX-12",
+        "kind": "auth"
+      },
+      {
+        "id": "E04",
+        "date": "2026-11-14",
+        "time": "08:25:07",
+        "source": "Linux",
+        "title": "Repeated SSH failures",
+        "detail": "Có thêm lần xác thực thất bại. Không có bằng chứng đăng nhập thành công từ mẫu hiện tại.",
+        "ref": "DEMO-LNX-13",
+        "kind": "auth"
+      },
+      {
+        "id": "E05",
+        "date": "2026-11-14",
+        "time": "08:25:11",
+        "source": "Suricata",
+        "title": "Flow inspection metadata",
+        "detail": "Dòng traffic được ghi trong mẫu Suricata. Không được suy ra hành động DROP.",
+        "ref": "DEMO-SUR-9",
+        "kind": "network"
+      },
+      {
+        "id": "E06",
+        "date": "2026-11-14",
+        "time": "08:25:16",
+        "source": "Wazuh",
+        "title": "Repeated failures alert",
+        "detail": "Alert phái sinh từ Linux authentication telemetry (bản DEMO).",
+        "ref": "DEMO-WAZ-4",
+        "kind": "alert"
+      },
+      {
+        "id": "E07",
+        "date": "2026-11-14",
+        "time": "08:26:01",
+        "source": "AI",
+        "title": "Evidence correlated (demo)",
+        "detail": "Bản mô phỏng kết quả điều tra AI; không phải run thực tế.",
+        "ref": "DEMO-AI-1",
+        "kind": "derived"
+      }
+    ]
+  },
+  {
+    "id": "CASE-023",
+    "title": "Network reconnaissance",
+    "desc": "Suricata ET SCAN · APP01",
+    "host": "APP01",
+    "ip": "10.10.50.25",
+    "severity": "Medium",
+    "status": "Investigating",
+    "date": "13/11/2026",
+    "window": "23:41:20 – 23:41:30",
+    "summary": "Mẫu demo chứa cảnh báo ET SCAN Nmap và tín hiệu kết nối từ pfSense. Dữ liệu này chưa chứng minh có truy cập hoặc khai thác thành công.",
+    "hypothesis": "Mẫu tín hiệu phù hợp với hoạt động trinh sát cổng dịch vụ, nhưng chưa xác định đầy đủ toàn bộ phạm vi quét.",
+    "missing": [
+      "Xem danh sách cổng và các verdict trong filterlog gốc.",
+      "Đối chiếu source/destination/flow tại Suricata và Zeek.",
+      "Kiểm chứng mục tiêu, thời gian và độ đầy đủ của log."
+    ],
+    "events": [
+      {
+        "id": "R01",
+        "date": "2026-11-13",
+        "time": "23:41:22",
+        "source": "Suricata",
+        "title": "ET SCAN Nmap activity",
+        "detail": "Cảnh báo Suricata trong tập alert demo về hoạt động Nmap.",
+        "ref": "DEMO-AL-100",
+        "kind": "alert"
+      },
+      {
+        "id": "R02",
+        "date": "2026-11-13",
+        "time": "23:41:25",
+        "source": "pfSense",
+        "title": "Repeated connection probes",
+        "detail": "Tín hiệu pfSense liên quan, chưa xác minh từng firewall verdict.",
+        "ref": "DEMO-AL-099",
+        "kind": "network"
+      }
+    ]
+  },
+  {
+    "id": "CASE-022",
+    "title": "Suspicious web access",
+    "desc": "Nginx · Web application",
+    "host": "APP01",
+    "ip": "External (chưa rõ)",
+    "severity": "Low",
+    "status": "Review",
+    "date": "13/11/2026",
+    "window": "21:12:00 – 21:12:10",
+    "summary": "Dữ liệu demo hiện chỉ có một cảnh báo liên quan đến request Web bất thường. Không đủ căn cứ để mô tả một chuỗi tấn công hoàn chỉnh.",
+    "hypothesis": "Có thể là truy cập bất thường, nhưng cần request gốc và thêm context trước khi phân loại.",
+    "missing": [
+      "Truy xuất Nginx access/error log ở cùng khoảng thời gian.",
+      "Xác định source IP, URL/path, HTTP status và user-agent.",
+      "Đối chiếu Suricata/Zeek nếu traffic thực sự qua điểm quan sát."
+    ],
+    "events": [
+      {
+        "id": "W01",
+        "date": "2026-11-13",
+        "time": "21:12:03",
+        "source": "Nginx",
+        "title": "Nginx request anomaly",
+        "detail": "Alert mẫu về request bất thường. Chưa có HTTP raw request hay bằng chứng khai thác.",
+        "ref": "DEMO-AL-098",
+        "kind": "alert"
+      }
+    ]
+  }
+]

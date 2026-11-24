@@ -20,7 +20,7 @@
 ```
 
 ### Kịch bản 1: Phishing, Thực thi HTA, C2 Reverse Shell & Đánh cắp Dữ liệu
-* **Mục tiêu:** Máy trạm Windows `windows01` (Wazuh Agent `005`, IP `10.10.40.10` / `10.10.10.11`).
+* **Mục tiêu:** Máy trạm Windows `windows01` (Wazuh Agent `005`, IP `10.10.40.10` / `10.10.10.11`, user `Thanh`).
 * **Kẻ tấn công:** `10.10.50.25` (Kali Linux).
 * **Chuỗi MITRE ATT&CK:** `T1566.001` (Phishing) $\rightarrow$ `T1218.005` (Mshta) $\rightarrow$ `T1071.001` (C2 Port 4444) $\rightarrow$ `T1033` (whoami /groups) $\rightarrow$ `T1083` (dir C:\*.txt) $\rightarrow$ `T1048` (Exfiltration qua socket :9999).
 * **Quy tắc Wazuh phát hiện:** `100100`, `100120`, `100102`, `100104`, `100108`, `100105`, `100121`.
@@ -37,6 +37,7 @@
 ### Kịch bản 3: Dò quét Mật khẩu SSH thông qua Windows Pivot (SSH Brute-Force)
 * **Mục tiêu:** Dịch vụ SSH trên Linux Server `10.10.20.11:22` (User `soc`).
 * **Trạm trung chuyển (Pivot):** Máy Windows `windows01` (Port Proxy TCP `2222`).
+* **IP nguồn thấy trên `app`:** `10.10.20.1` là gateway/NAT, **không** phải Kali gốc `10.10.50.25`; cần liên kết với portproxy trên `windows01` để tìm nguồn thật.
 * **Chuỗi MITRE ATT&CK:** `T1090` (Proxy Portproxy) $\rightarrow$ `T1110.001` (Hydra Brute-Force) $\rightarrow$ `T1021.004` (SSH) $\rightarrow$ `T1078` (Valid Account `soc`).
 * **Dấu vết log thực tế:**
   - Cấu hình portproxy: `netsh interface portproxy add v4tov4 listenport=2222 ...` (Rule `100140`).

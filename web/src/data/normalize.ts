@@ -1,0 +1,368 @@
+import type {
+  Investigation,
+  Evidence,
+  GraphNode,
+  GraphEdge,
+  Finding,
+} from "./types";
+export type Json = Record<string, any>;
+export interface Capability {
+  id: string;
+  name: string;
+  available: boolean;
+  operations: string[];
+  source: string;
+  checkedAt: string;
+  reason?: string;
+  version?: string;
+}
+export interface Discovery {
+  capabilities: Capability[];
+  checkedAt: string;
+  sources: {
+    indexer: boolean;
+    manager: boolean;
+    agents: Json[];
+    agent_error?: string;
+  };
+  model: Json;
+  querySchema: Record<string, Record<string, string>>;
+}
+export interface Snapshot {
+  coverage?: Json;
+  nextCursor?: string;
+  querySpec?: Json;
+  answer?: string;
+  id: string;
+  runId?: string;
+  snapshotType: "retrieval" | "session" | "artifact";
+  title?: string;
+  state?: Json;
+  assessment?: Json;
+  events?: Json[];
+  report?: string;
+  execution?: Json[];
+  queries?: Json[];
+  runs?: Json[];
+  runStatus?: string;
+  createdAt?: string;
+  limitations?: string[];
+  recon?: Json;
+  window?: Json;
+  durationMs?: number;
+}
+export interface LiveInvestigation extends Investigation {
+  sourceType: string;
+  dataMode?: string;
+  execution: Json[];
+  queries: Json[];
+  runs: Json[];
+  techniques: string[];
+  enrichment: Json;
+  metadata: Json;
+  report?: string;
+  runStatus?: string;
+}
+const reference = (r: Json | undefined) =>
+  r?.id ? `${r.index || "source"}/${r.id}` : "";
+function sourceName(e: Json) {
+  const name =
+    e.event?.dataset ||
+    e.event?.module ||
+    e.data?.integration ||
+    e.decoder?.name ||
+    e.decoder?.parent ||
+    e.location ||
+    "Wazuh";
+  const text = JSON.stringify([
+    name,
+    e.data?.win?.system?.providerName,
+  ]).toLowerCase();
+  if (text.includes("sysmon")) return "Windows / Sysmon";
+  if (text.includes("suricata")) return "Suricata";
+  if (text.includes("zeek")) return "Zeek";
+  if (text.includes("filterlog") || text.includes("pfsense")) return "pfSense";
+  if (text.includes("auth") || text.includes("sshd"))
+    return "Linux authentication";
+  return String(name);
+}
+export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
+  const state = s.state || {},
+    a = s.assessment || state.evidence_assessment || {},
+    evidence = new Map<string, Evidence>();
+  const limitations = [...(s.limitations || []), ...(a.telemetry_gaps || [])];
+  function add(
+    ref: Json | undefined,
+    time: unknown,
+    source: string,
+    title: string,
+    fields: Json,
+    raw?: Json,
+  ) {
+    const id = reference(ref);
+    if (!id) return "";
+    const old = evidence.get(id);
+    evidence.set(id, {
+      ...old,
+      id,
+      timestamp: old?.timestamp || String(time || ""),
+      source: old?.source || source,
+      title: old?.title || title,
+      description: old?.description || title,
+      reference: id,
+      kind:
+        old?.kind ||
+        (raw?.event?.kind === "alert" || raw?.rule?.id
+          ? "siem_alert"
+          : "source_event"),
+      fields: { ...old?.fields, ...fields },
+      raw: old?.raw || raw,
+      metadata: { ...(old?.metadata || {}), sourceReference: ref },
+      entity:
+        old?.entity ||
+        String(fields.host || fields.src_ip || fields.agent?.name || ""),
+    });
+    return id;
+  }
+  for (const e of s.events || []) {
+    const d = e.data || {};
+    add(
+      e._evidence || { index: e._index, id: e._id || e.id },
+      e.timestamp || e["@timestamp"],
+      sourceName(e),
+      e.rule?.description ||
+        d.CommandLine ||
+        d.Image ||
+        e.event?.action ||
+        "Source event",
+      {
+        ...d,
+        agent: e.agent,
+        rule: e.rule,
+        ingestTime: e._ingest_timestamp,
+        location: e.location,
+      },
+      e,
+    );
+  }
+  for (const [collection, source] of [
+    ["processes", "Endpoint process"],
+    ["connections", "Network"],
+    ["authentication", "Authentication"],
+    ["files", "File"],
+  ] as const) {
+    for (const item of a[collection] || []) {
+      add(
+        item.evidence_ref,
+        item.time,
+        source,
+        item.command_line ||
+          item.image ||
+          item.target_filename ||
+          (item.src_ip
+            ? `${item.src_ip} → ${item.destination_ip || item.outcome || ""}`
+            : collection),
+        item,
+      );
+    }
+  }
+  const findings: Finding[] = (
+    a.findings?.length
+      ? a.findings
+      : state.correlation_results?.findings?.length
+        ? state.correlation_results.findings
+        : state.attack_timeline || []
+  ).map((f: Json, i: number) => {
+    const refs = (f.evidence_refs || [])
+      .map((r: Json) =>
+        add(
+          r,
+          f.timestamp,
+          "Assessment reference",
+          f.detail || f.kind || "Finding",
+          { finding: f },
+        ),
+      )
+      .filter(Boolean);
+    return {
+      id: `finding:${i}`,
+      type:
+        f.status === "hypothesis" || f.type === "hypothesis"
+          ? "hypothesis"
+          : f.status === "correlated" || f.type === "correlated"
+            ? "correlated"
+            : "observed",
+      text: f.detail || f.description || f.kind || JSON.stringify(f),
+      evidenceIds: refs,
+      techniqueId: f.technique_id,
+      confidence: f.confidence,
+      metadata: f,
+    };
+  });
+  const nodes = new Map<string, GraphNode>(),
+    edges: GraphEdge[] = [];
+  function node(
+    id: string,
+    label: string,
+    kind: string,
+    refs: string[],
+    subtitle: string,
+  ) {
+    if (!id) return;
+    const old = nodes.get(id);
+    nodes.set(id, {
+      id,
+      label: label.length > 70 ? label.slice(0, 67) + "…" : label,
+      subtitle,
+      kind,
+      status: "observed",
+      evidenceIds: [...new Set([...(old?.evidenceIds || []), ...refs])],
+      metadata: { label },
+    });
+  }
+  function eventNode(ref: Json | undefined, kind = "event") {
+    const id = reference(ref),
+      ev = evidence.get(id);
+    if (ev && !nodes.has(id)) node(id, ev.title, kind, [id], ev.source);
+    return id;
+  }
+  function edge(
+    source: string,
+    target: string,
+    relation: string,
+    refs: string[],
+    kind: string,
+    status: "observed" | "correlated" = "observed",
+  ) {
+    if (source && target && source !== target) {
+      const id = `${source}:${relation}:${target}`;
+      const old = edges.find((e) => e.id === id);
+      if (old) old.evidenceIds = [...new Set([...old.evidenceIds, ...refs])];
+      else
+        edges.push({
+          id,
+          source,
+          target,
+          relation,
+          status,
+          evidenceIds: refs,
+          kind,
+        });
+    }
+  }
+  for (const p of a.processes || []) {
+    const id = reference(p.evidence_ref);
+    if (evidence.has(id)) {
+      const image = String(p.image || evidence.get(id)!.title);
+      node(
+        id,
+        image.split(/[\\/]/).at(-1) || image,
+        "process",
+        [id],
+        [p.host, p.user, p.process_guid].filter(Boolean).join(" · "),
+      );
+      nodes.get(id)!.metadata = { ...p, label: image };
+    }
+  }
+  for (const l of a.lineage || []) {
+    const parent = eventNode(l.parent, "process"),
+      child = eventNode(l.child, "process");
+    edge(
+      parent,
+      child,
+      "ParentProcessGuid match",
+      [parent, child],
+      "process-lineage",
+    );
+  }
+  for (const flow of a.connections || []) {
+    const id = reference(flow.evidence_ref),
+      src = flow.src_ip,
+      dst = flow.destination_ip;
+    if (!id || !evidence.has(id)) continue;
+    if (src && dst) {
+      const from = `ip:${src}`,
+        to = `ip:${dst}`;
+      node(from, src, "ip", [id], "Observed source");
+      node(to, dst, "ip", [id], "Observed destination");
+      edge(
+        from,
+        to,
+        `${flow.destination_port ? ":" + flow.destination_port + " · " : ""}${flow.action || "connection observed"}`,
+        [id],
+        "network-flow",
+      );
+      if (flow.process_evidence_ref) {
+        const proc = eventNode(flow.process_evidence_ref, "process");
+        edge(proc, from, "ProcessGuid / flow", [proc, id], "process-network");
+      }
+    }
+  }
+  for (const auth of a.authentication || []) {
+    const id = reference(auth.evidence_ref);
+    if (!id || !evidence.has(id) || !auth.src_ip || !auth.user || !auth.host)
+      continue;
+    const src = "ip:" + auth.src_ip,
+      target = "account:" + auth.host + ":" + auth.user;
+    node(src, auth.src_ip, "ip", [id], "Observed authentication source");
+    node(target, auth.user, "account", [id], auth.host);
+    edge(src, target, "Authentication events", [id], "authentication");
+  }
+  // Group identical isolated observations for readability, preserving every source ref. No causal edges.
+  for (const e of evidence.values())
+    if (!nodes.has(e.id) && !edges.some((x) => x.evidenceIds.includes(e.id)))
+      node(
+        "observation:" + e.source + ":" + e.title,
+        e.title,
+        "evidence-group",
+        [e.id],
+        e.source,
+      );
+  if (!evidence.size)
+    limitations.push("No source-cited evidence in this snapshot yet.");
+  const hypothesis = state.initial_hypothesis || {};
+  return {
+    id: s.id,
+    runId: s.runId || "",
+    mode: "live",
+    sourceType: s.snapshotType,
+    dataMode: state.mode || "wazuh_live",
+    title: s.title || `${state.ioc || "Investigation"} · ${s.snapshotType}`,
+    host: state.victim_ip || "",
+    ip: state.ioc || state.attacker_ip || "",
+    status: state.status || s.runStatus || "retrieved",
+    runStatus: s.runStatus,
+    severity: hypothesis.threat_level || "Unrated",
+    summary:
+      s.answer ||
+      state.re_triage_reasoning ||
+      state.triage_context?.summary ||
+      `${evidence.size} source-cited records · ${findings.length} findings. ${s.snapshotType === "retrieval" ? "Structured retrieval and existing Python evidence assessment; no LLM was invoked." : ""}`,
+    hypothesis: hypothesis.suspected_intent || "No hypothesis supplied.",
+    missingEvidence: [...new Set(limitations)],
+    evidence: [...evidence.values()].sort(
+      (x, y) => (Date.parse(x.timestamp) || 0) - (Date.parse(y.timestamp) || 0),
+    ),
+    findings,
+    nodes: [...nodes.values()],
+    edges,
+    execution: s.execution || [],
+    queries: s.queries || [],
+    runs: s.runs || [],
+    techniques: a.techniques || [],
+    enrichment: s.recon || state.initial_recon || {},
+    metadata: {
+      snapshot: s,
+      coverage: s.coverage,
+      nextCursor: s.nextCursor,
+      querySpec: s.querySpec,
+      answer: s.answer,
+      assessment: a,
+      state,
+      window: s.window,
+      createdAt: s.createdAt,
+      durationMs: s.durationMs,
+    },
+    report: s.report || state.final_report_md,
+  };
+}

@@ -4,6 +4,8 @@
 > **Căn cứ khoa học:** Luận văn tốt nghiệp `docs/thesis_office/Baocaotiendo1.docx` (Trọng tâm: Mục 1.4 & Mục 1.5).  
 > **Trạng thái:** Tài liệu vận hành chính thức (Living Architecture Specification).
 
+> **Trạng thái triển khai (2026-11-24):** Runtime hiện tại dùng 10-node graph — `triage`, `reject_input`, `step_executor`, `close_benign`, `recon`, `host_investigation`, `network_investigation`, `correlation`, `pivot_recon`, `reporting`. Không còn `fast_path`; `INFORMATIONAL_ONLY` đi full IR. Báo cáo không sinh Sigma Rule; `dsl_builder`/`build_wazuh_query` hiện được dùng bởi Web query engine, còn `check_case_first` là utility có test. Guardrail kiểm tra LOLBins/indicator, không kiểm tra path `\Temp\`. Các mô tả Sigma/dsl_builder bên dưới là thiết kế đề xuất, không phải hành vi runtime hiện tại.
+
 ---
 
 ## 1. TỔNG QUAN HỆ THỐNG VÀ TRIẾT LÝ THIẾT KẾ MỚI

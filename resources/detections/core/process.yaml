@@ -1,0 +1,286 @@
+pack: core
+source: process
+provenance: project
+status: draft
+rules:
+  - id: DET-NMAP-SCAN
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 50
+    description: Nmap service/port discovery (not version-only).
+    match:
+      all:
+        - field: command_line
+          regex: (?:^|[\\/\s"'])nmap(\.exe)?\b
+      none:
+        - field: command_line
+          regex: (?:^|[\\/\s"'])nmap(\.exe)?\s+-V\b
+    finding:
+      kind: network_service_discovery
+      technique: T1046
+      status: suspicious
+      detail: Nmap scan flags observed on the endpoint.
+      detail_template: "{command_line}"
+    tags: [discovery, network]
+
+  - id: DET-NMAP-VERSION
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 5
+    description: Nmap version check only; dual-use tool inventory.
+    match:
+      all:
+        - field: command_line
+          regex: (?:^|[\\/\s"'])nmap(\.exe)?\s+-V\b
+    finding:
+      kind: nmap_version_check
+      technique: T1046
+      status: observed
+      detail: Nmap version check only; no scan flags observed.
+      detail_template: "Nmap version check only; no scan flags observed. {command_line}"
+      dual_use: true
+    tags: [discovery, dual-use]
+
+  - id: DET-PORTPROXY
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 80
+    description: netsh portproxy pivot command.
+    match:
+      all:
+        - field: command_line
+          contains: portproxy
+      any:
+        - field: command_line
+          regex: '\bportproxy\s+(?:add|set)\b'
+        - field: command_line
+          contains: listenport
+    finding:
+      kind: portproxy_pivot
+      technique: T1090
+      status: suspicious
+      detail: Portproxy pivot command observed; correlate listen/connect endpoints.
+      detail_template: "{command_line}"
+    tags: [lateral-movement, pivot]
+
+  - id: DET-PORTPROXY-INVENTORY
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 5
+    description: Read-only portproxy inventory; not a pivot.
+    match:
+      all:
+        - field: command_line
+          contains: portproxy
+      none:
+        - field: command_line
+          regex: '\bportproxy\s+(?:add|set)\b|listenport'
+    finding:
+      kind: portproxy_inventory
+      technique: T1090
+      status: observed
+      detail: Read-only portproxy inventory; no listener/forward created.
+      detail_template: "Read-only portproxy inventory; no listener/forward created. {command_line}"
+      dual_use: true
+    tags: [dual-use, pivot]
+
+  - id: DET-MSHTA-HTA
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 70
+    description: MSHTA executing HTA/HTTP/script content.
+    match:
+      all:
+        - field: image
+          regex: '(^|[\\/])mshta(\.exe)?$'
+      any:
+        - field: command_line
+          contains: .hta
+        - field: command_line
+          contains: http
+        - field: command_line
+          contains: 'script:'
+    finding:
+      kind: signed_binary_script_execution
+      technique: T1218.005
+      status: suspicious
+      detail: MSHTA executed HTA/HTTP/script content.
+      detail_template: "{image}: {command_line}"
+    tags: [execution, defense-evasion]
+
+  - id: DET-POWERSHELL-EXECUTION
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 10
+    description: PowerShell process or command observed.
+    match:
+      any:
+        - field: image
+          contains: powershell
+        - field: command_line
+          contains: powershell
+    finding:
+      kind: powershell_execution
+      technique: T1059.001
+      status: observed
+      detail: PowerShell execution observed.
+      detail_template: "{effective_command_line}"
+      dual_use: true
+    tags: [execution, dual-use]
+
+  - id: DET-WHOAMI
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 10
+    description: Account discovery via whoami.
+    match:
+      all:
+        - field: command_line
+          regex: '\bwhoami(\.exe)?\b'
+    finding:
+      kind: account_discovery
+      technique: T1033
+      status: observed
+      detail: Account discovery command observed.
+      detail_template: "{command_line}"
+      dual_use: true
+    tags: [discovery, dual-use]
+
+  - id: DET-SYSTEMINFO
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 10
+    description: System discovery via systeminfo/uname/hostname.
+    match:
+      all:
+        - field: command_line
+          regex: '\b(systeminfo(\.exe)?|uname\s+-a|hostname)\b'
+    finding:
+      kind: system_discovery
+      technique: T1082
+      status: observed
+      detail: System discovery command observed.
+      detail_template: "{command_line}"
+      dual_use: true
+    tags: [discovery, dual-use]
+
+  - id: DET-FILE-DISCOVERY
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 10
+    description: File discovery via dir/get-childitem/find.
+    match:
+      all:
+        - field: command_line
+          regex: '\bdir\s+.*(?:/s|/b)|get-childitem.*-recurse|\bfind\s+[/~]'
+    finding:
+      kind: file_discovery
+      technique: T1083
+      status: observed
+      detail: File discovery command observed.
+      detail_template: "{command_line}"
+      dual_use: true
+    tags: [discovery, dual-use]
+
+  - id: DET-LOCAL-FILE-READ
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 10
+    description: Local file read command.
+    match:
+      all:
+        - field: command_line
+          regex: 'readallbytes|get-content|\btype\s+|\bcat\s+'
+    finding:
+      kind: local_file_access_command
+      technique: T1005
+      status: observed
+      detail: Local file read instruction observed.
+      detail_template: "{command_line}"
+      dual_use: true
+    tags: [collection, dual-use]
+
+  - id: DET-FILE-TRANSFER
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 60
+    description: File read plus send/upload instruction.
+    match:
+      all:
+        - field: command_line
+          regex: 'readallbytes|get-content'
+        - field: command_line
+          regex: '\.write\(|uploadfile|-method post|-t\s+|--upload-file'
+    finding:
+      kind: file_transfer_command
+      technique: T1048
+      status: suspicious
+      detail: File-read and send instructions observed; remote receipt is not established.
+      detail_template: "File-read and send instructions observed; remote receipt is not established. {effective_command_line}"
+      dual_use: true
+    tags: [exfiltration, dual-use]
+
+  - id: DET-WEBSHELL-SPAWN
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 70
+    description: Web service spawned a shell process.
+    match:
+      all:
+        - field: parent_image
+          regex: 'apache|nginx|httpd|w3wp|php|tomcat'
+        - field: image
+          regex: '(^|[\\/])(sh|bash|dash|cmd|powershell)(\.exe)?$'
+    finding:
+      kind: web_service_spawned_shell
+      technique: T1059.003
+      status: suspicious
+      detail: Web service parent spawned a shell.
+      detail_template: "{parent_image} -> {image}: {command_line}"
+    tags: [execution, webshell]
+
+  - id: DET-ARCHIVE-OPERATION
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 5
+    description: Archive operation observed.
+    match:
+      all:
+        - field: command_line
+          regex: '\.(zip|7z|rar|tar|gz)\b'
+        - field: image
+          regex: '(^|[\\/])(winrar|7z|7za|unzip|tar|powershell)(\.exe)?$'
+    finding:
+      kind: archive_operation
+      technique: null
+      status: observed
+      detail: Archive operation observed; phishing delivery is not established.
+      detail_template: "Archive operation observed; phishing delivery is not established. {command_line}"
+    tags: [collection]
+

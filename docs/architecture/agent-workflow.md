@@ -1,6 +1,18 @@
 # Báo cáo Kiến trúc & Quy trình Hoạt động Thực tế của SOC Agent
 *(SOC Incident Response Multi-Agent Orchestrator)*
 
+> **Cập nhật 2026-11-24 — Trạng thái triển khai hiện tại**
+>
+> Graph `investigation_orchestrator` gồm 10 node:
+> `triage` → (`reject_input` nếu input không hợp lệ) → `step_executor` / `close_benign` → `recon` → `host_investigation` + `network_investigation` → `correlation` → `pivot_recon` → `reporting`.
+>
+> - Không còn `fast_path`; `INFORMATIONAL_ONLY` đi `recon` và full IR, chỉ `close_benign` được đóng sớm khi có bằng chứng.
+> - Không sinh Sigma Rule; báo cáo đầu ra là Markdown + HTML.
+> - `build_wazuh_query`/`SCHEMA_DICT` được dùng bởi Web query engine; `check_case_first` là utility có test.
+> - Guardrail kiểm tra LOLBins/indicator (không kiểm tra path `\Temp\` như bản thiết kế cũ).
+>
+> Các sơ đồ 7 node và mô tả bên dưới là **phiên bản lịch sử**; dùng đoạn này làm chuẩn hiện tại.
+
 ---
 
 ## 🏛️ 1. Giới thiệu Kiến trúc Hiện tại của Agent

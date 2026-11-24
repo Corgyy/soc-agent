@@ -1,0 +1,98 @@
+pack: lab
+source: any
+provenance: lab
+status: draft
+notes: >
+  Environment-specific Wazuh rule IDs. These are provenance-tagged and must not
+  be treated as generic ground truth or used to tune a general detector.
+
+rules:
+  - id: DET-LAB-MSHTA-100100
+    version: 1
+    provenance: lab
+    enabled: true
+    source: process
+    priority: 90
+    description: Lab rule 100100 — mshta HTA execution.
+    match:
+      all:
+        - field: rule_id
+          equals: "100100"
+    finding:
+      kind: signed_binary_script_execution
+      technique: T1218.005
+      status: critical
+      detail: Lab rule 100100 matched mshta/HTA execution.
+    tags: [lab, execution]
+
+  - id: DET-LAB-NMAP-100130
+    version: 1
+    provenance: lab
+    enabled: true
+    source: process
+    priority: 70
+    description: Lab rule 100130 — Nmap service/port discovery.
+    match:
+      all:
+        - field: rule_id
+          equals: "100130"
+    finding:
+      kind: network_service_discovery
+      technique: T1046
+      status: suspicious
+      detail: Lab rule 100130 matched Nmap discovery.
+    tags: [lab, discovery]
+
+  - id: DET-LAB-PORTPROXY-100140
+    version: 1
+    provenance: lab
+    enabled: true
+    source: process
+    priority: 80
+    description: Lab rule 100140 — netsh portproxy.
+    match:
+      all:
+        - field: rule_id
+          equals: "100140"
+    finding:
+      kind: portproxy_pivot
+      technique: T1090
+      status: critical
+      detail: Lab rule 100140 matched portproxy.
+    tags: [lab, lateral-movement]
+
+  - id: DET-LAB-SSH-BRUTE
+    version: 1
+    provenance: lab
+    enabled: true
+    source: auth
+    priority: 60
+    description: Lab SSH brute-force rules (100202, 5760, 5763).
+    match:
+      all:
+        - field: rule_id
+          in: ["100202", "5760", "5763"]
+    finding:
+      kind: ssh_bruteforce
+      technique: T1110.001
+      status: suspicious
+      detail: Lab SSH brute-force rule matched.
+    tags: [lab, credential-access]
+
+  - id: DET-LAB-SSH-SUCCESS
+    version: 1
+    provenance: lab
+    enabled: true
+    source: auth
+    priority: 50
+    description: Lab SSH success rules (40112, 100205).
+    match:
+      all:
+        - field: rule_id
+          in: ["40112", "100205"]
+    finding:
+      kind: ssh_success
+      technique: T1078
+      status: observed
+      detail: Lab SSH success rule matched; authorization requires validation.
+    tags: [lab, credential-access]

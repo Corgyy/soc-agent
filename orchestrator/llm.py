@@ -2,32 +2,41 @@ import os
 import json
 from typing import Optional, Dict, Any
 from dotenv import load_dotenv
+from orchestrator.evidence import prioritize_findings, prioritize_processes
 
 load_dotenv()
 
-def get_deepseek_llm():
+def get_deepseek_llm(temperature: float = 0.2):
     """
     Khởi tạo LLMBrain client kết nối tới API DeepSeek (tương thích OpenAI SDK).
     Tự động chuẩn hóa tên hiển thị thành 'LLMBrain' trung lập trên Trace / Run Tree / Studio.
     """
-    api_key = os.getenv("DEEPSEEK_API_KEY") or os.getenv("OPENAI_API_KEY")
-    if not api_key or api_key.strip() == "":
+    deepseek_key = (os.getenv("DEEPSEEK_API_KEY") or "").strip()
+    openai_key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    if deepseek_key:
+        api_key = deepseek_key
+        base_url = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
+        model_name = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+    elif openai_key:
+        api_key = openai_key
+        base_url = os.getenv("OPENAI_BASE_URL")
+        model_name = os.getenv("OPENAI_MODEL_NAME", "gpt-4o-mini")
+    else:
         return None
-    
-    base_url = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-    model_name = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
-    
+
     try:
         from orchestrator.analyst_debugger import LLMBrain
         if not hasattr(LLMBrain, "_llm_type"):
             return None
-        return LLMBrain(
-            model=model_name,
-            openai_api_key=api_key,
-            openai_api_base=base_url,
-            temperature=0.2,
-            timeout=90
-        )
+        kwargs = {
+            "model": model_name,
+            "openai_api_key": api_key,
+            "temperature": temperature,
+            "timeout": 90,
+        }
+        if base_url:
+            kwargs["openai_api_base"] = base_url
+        return LLMBrain(**kwargs)
     except Exception as e:
         print(f"[LLMBrain] Không thể khởi tạo LLMBrain cho DeepSeek: {e}")
         return None
@@ -62,7 +71,7 @@ def generate_ai_analysis(
     
     suspicious_procs = []
     seen_cmds = set()
-    for p in log_data.get("suspicious_processes", []):
+    for p in prioritize_processes(log_data.get("suspicious_processes", []), limit=15):
         cmd = p.get('command_line') or p.get('image')
         if not cmd or cmd in seen_cmds:
             continue
@@ -105,7 +114,7 @@ Hãy phân tích hồ sơ vụ việc điều tra từ hệ thống Multi-Agent 
 - Các IOC mở rộng phát hiện độc hại: {json.dumps(pivot_iocs, ensure_ascii=False)}
 
 ### 6. QUAN SÁT CÓ ĐỊNH DANH NGUỒN:
-{json.dumps((triage_data.get('evidence_assessment') or {}).get('findings', [])[:48], ensure_ascii=False)}
+{json.dumps(prioritize_findings((triage_data.get('evidence_assessment') or {}).get('findings', []), limit=48), ensure_ascii=False)}
 Giới hạn viễn trắc: {json.dumps((triage_data.get('evidence_assessment') or {}).get('telemetry_gaps', []), ensure_ascii=False)}
 
 RÀNG BUỘC KIỂM CHỨNG:
@@ -470,7 +479,18 @@ def generate_initial_hypothesis_with_llm(
     Điểm chạm 1: Sinh giả thuyết điều tra ban đầu từ cảnh báo thô.
     Lưu vết đầy đủ prompt và sigs_text phục vụ khả năng giải trình (Explainable AI / Tracing).
     """
-    llm = get_deepseek_llm()
+    if matched_count == 0:
+        return {
+            "suspected_intent": "Không có bản ghi cảnh báo nào khớp IOC; không đủ dữ liệu để suy đoán ý đồ",
+            "mitre_technique_hypothesis": None,
+            "threat_level": "UNKNOWN",
+            "what_to_verify_next": "Mở rộng thời gian/IOC hoặc kiểm tra nguồn telemetry trước khi kết luận.",
+            "sigs_text": "",
+            "raw_prompt": "",
+            "llm_provider": "no_evidence_gate",
+        }
+
+    llm = get_deepseek_llm(temperature=0.0)
     sigs_text = "\n".join([f"- [{s.get('count', 1)}x] {s.get('signature')}" for s in top_signatures[:10]])
     sigs_lower = sigs_text.lower()
     

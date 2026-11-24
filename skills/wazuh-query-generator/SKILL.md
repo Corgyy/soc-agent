@@ -26,3 +26,7 @@ skills/wazuh-query-generator/
 2. **Dynamic Time Windowing:** Tự động tính toán mốc `gte` và `lte` ISO 8601 quanh thời điểm xảy ra sự cố.
 3. **Query Injection Sanitization:** Làm sạch giá trị đầu vào chống các tấn công can thiệp cú pháp OpenSearch.
 4. **Case-First Retrieval Support:** Tích hợp kiểm tra `queries_history` để tái sử dụng kết quả đã truy vấn, tránh gửi request trùng lặp gây quá tải SIEM Indexer.
+
+## Trạng thái tích hợp Production
+- `build_wazuh_query` + `SCHEMA_DICT`: được dùng bởi Web query engine (`orchestrator/web_api.py`, `web_query.py`, `web_query_agent.py`).
+- `check_case_first`/`calculate_time_window`: public utility APIs, được kiểm thử trong `tests/test_adaptive_graph.py`; investigation graph hiện dùng `evidence.py`/`WazuhLiveClient` và không gọi trực tiếp.

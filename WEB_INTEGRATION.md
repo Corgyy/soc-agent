@@ -1,6 +1,6 @@
 # Web integration — SOC Sentinel (2026-11-24)
 
-URL: **http://localhost:3000**. LIVE is the default; DEMO remains an explicit separate workspace. This change reuses the existing React/Vite UI, React Flow, vis-timeline, LangGraph server, Wazuh client and evidence assessment. No Case Store, database, microservice or new runtime dependency was added.
+URL: **http://localhost:8080** (host port 3000 is inside a reserved Hyper-V range on this machine; CORS still allows both). LIVE is the default; DEMO remains an explicit separate workspace. This change reuses the existing React/Vite UI, React Flow, vis-timeline, LangGraph server, Wazuh client and evidence assessment. No Case Store, database, microservice or new runtime dependency was added.
 
 ## Verified capability map
 
@@ -21,7 +21,7 @@ URL: **http://localhost:3000**. LIVE is the default; DEMO remains an explicit se
 | Threat intelligence | Existing `recon_node`, `initial_recon`, saved `recon_result.json` | Read existing output in snapshot | Read integration; no new provider request triggered by viewing | Overview/Evidence details |
 | Model/provider | Environment names used by `get_deepseek_llm`; no keys returned | Safe model metadata in discovery | Configuration status only; not a provider health claim | Overview, System Info |
 | Saved reports | Existing `reports/**/html_report_context.json`, evidence JSON, Markdown | GET `/api/web/artifacts`, `/artifacts/{id}` | Connected, 42 pre-existing artifacts found at audit time (plus new test run artifact) | Cases/history, Investigation, Report |
-| Persistent cases/review | No Case Store/review write module found | Reserved capability + future adapter | Not integrated: implementation is absent | Cases explicit message, session-only review |
+| Persistent cases/review | `reports/*/` artifacts + `case.json` sidecar | GET `/api/web/cases`, `/cases/{id}`; PATCH `{analystStatus,note}`; POST `/ask`, `/query-plan` | Connected read-only MVP: case catalog + analyst status/notes + grounded Q&A with validated citations; no DB, no automatic SIEM query | Cases |
 | Response / host commands / SIEM administration | Outside local Web scope | Not exposed | Out of scope | None |
 
 "Connected" denotes an actual request/output verification, not merely a rendered widget. Threat-intelligence rendering reads saved results; individual external providers were not retested. Model metadata does not assert inference availability.
@@ -63,7 +63,7 @@ Fresh backend images include the wrapper through the existing Dockerfile COPY of
 
 ## Verification and limits
 
-See `web/LIVE_TEST_RESULTS.md` for actual requests, UI checks, tests and changed files. LangGraph dev history retains its existing persistence characteristics; no new durability guarantee is made. Session discovery and run lists follow all offset pages; exact-run checkpoint history follows metadata-scoped before cursors. Artifact discovery scans all accessible context directories. UI lists page 20 items after full-list search/sort. These are metadata lists, not an eagerly loaded raw-log store. Exact source-document retrieval may fail if the Indexer retention has removed it; the saved snapshot and other modules remain usable.
+See `web/LIVE_TEST_RESULTS.md` for actual requests, UI checks, tests and changed files. `docker-compose.yml` now bind-mounts `./.langgraph_api:/app/.langgraph_api`, so LangGraph thread/checkpoint state survives container recreation (LIM-09). This is still the dev runtime's storage, not a production Case Store. Session discovery and run lists follow all offset pages; exact-run checkpoint history follows metadata-scoped before cursors. Artifact discovery scans all accessible context directories. UI lists page 20 items after full-list search/sort. These are metadata lists, not an eagerly loaded raw-log store. Exact source-document retrieval may fail if the Indexer retention has removed it; the saved snapshot and other modules remain usable.
 
 
 ## Full data and Query Agent update — 2026-11-24
