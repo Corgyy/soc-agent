@@ -16,9 +16,11 @@ import httpx
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, StreamingResponse, FileResponse
 from starlette.routing import Route
+from orchestrator import case_qa, case_store
 from orchestrator.evidence import assess_evidence, matches_ioc
 from orchestrator.wazuh_api_client import WazuhLiveClient
 from orchestrator.wazuh_query_generator import build_wazuh_query, SCHEMA_DICT
+from orchestrator.schemas import validate_case_input
 
 REPORTS = Path('reports').resolve()
 _cache = None
@@ -109,7 +111,7 @@ async def capabilities(request):
                 cap('investigation', 'Investigation Agent', available, ['ioc', 'time-window', 'start', 'history', 'cancel'], 'investigation_orchestrator / LangGraph'),
                 cap('artifacts', 'Saved investigation artifacts', REPORTS.is_dir(), ['list', 'read'], 'reports/*/html_report_context.json'),
                 cap('assessment', 'Evidence / MITRE / relationships', True, ['assess'], 'orchestrator.evidence.assess_evidence'),
-                cap('case-store', 'Persistent Case Store', False, [], 'No implementation found', 'Sessions and reports are not persistent cases'),
+                cap('case-store', 'Persistent Case Store', REPORTS.is_dir(), ['list', 'get', 'update', 'ask', 'query-plan'], 'reports/*/case.json + artifacts', 'Read-only Q&A; no automatic SIEM query'),
                 cap('review', 'Persistent analyst review', False, [], 'No write contract found', 'Live notes remain session-only')],
                 'sources': sources, 'model': {'provider': 'LLMBrain / OpenAI-compatible', 'model': os.getenv('DEEPSEEK_MODEL', 'deepseek-chat'),
                     'configured': bool(os.getenv('DEEPSEEK_API_KEY') or os.getenv('OPENAI_API_KEY')), 'status': 'configuration only; inference not probed'}, 'querySchema': SCHEMA_DICT}
@@ -288,9 +290,17 @@ async def start(request):
             raise ValueError('Window must be 1–120 minutes')
         if timestamp and datetime.fromisoformat(str(timestamp).replace('Z', '+00:00')).tzinfo is None:
             raise ValueError('Timestamp requires timezone')
+        _, errors = validate_case_input({
+            'ioc': ioc or None,
+            'target_timestamp': timestamp,
+            'mode': 'wazuh_live',
+            'time_window_minutes': minutes,
+        })
+        if errors:
+            raise ValueError('; '.join(errors))
         identifier = str(uuid4())
         await graph_api('/threads', 'POST', {'thread_id': identifier, 'metadata': {'origin': 'soc-web', 'graph_id': 'investigation_orchestrator', 'ioc': ioc}})
-        inputs = {'mode': 'wazuh_live', 'output_dir': f'reports/web_{identifier}', 'investigation_budget': 4, 'time_window_minutes': minutes}
+        inputs = {'mode': 'wazuh_live', 'output_dir': f'reports/web_{identifier}_{uuid4().hex[:8]}', 'investigation_budget': 4, 'time_window_minutes': minutes}
         if ioc:
             inputs['ioc'] = ioc
         if timestamp:
@@ -427,6 +437,33 @@ async def artifact_export(request):
         return JSONResponse({'error': 'Artifact unavailable'}, status_code=400)
 
 
+def artifact_html_sync(request):
+    directory = artifact_path(request.path_params['identifier'])
+    state = read_json(directory / 'html_report_context.json', {}) or {}
+    declared = state.get('final_report_html_path')
+    if declared:
+        try:
+            path = safe_file(declared)
+        except ValueError:
+            return None
+        if path.parent == directory and path.is_file() and path.suffix == '.html':
+            return path
+    for candidate in sorted(directory.glob('*.html')):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+async def artifact_html(request):
+    try:
+        path = await asyncio.to_thread(artifact_html_sync, request)
+        if path is None:
+            return JSONResponse({'error': 'HTML report unavailable'}, status_code=404)
+        return FileResponse(path, filename=path.name, media_type='text/html')
+    except (ValueError, OSError):
+        return JSONResponse({'error': 'Invalid or unavailable artifact'}, status_code=400)
+
+
 async def workflow(request):
     try:
         return JSONResponse(public(await graph_api('/assistants/investigation_orchestrator/graph?xray=true')))
@@ -434,10 +471,102 @@ async def workflow(request):
         return JSONResponse({'error': 'Workflow unavailable', 'reason': type(exc).__name__}, status_code=503)
 
 
-app = Starlette(routes=[Route('/web/capabilities', capabilities), Route('/web/query', query, methods=['POST']),
+def _case_directory(identifier):
+    return case_store.case_path(identifier, root=case_store.REPORTS)
+
+
+async def cases_list(request):
+    try:
+        items = await asyncio.to_thread(
+            case_store.list_cases,
+            search=request.query_params.get('search', ''),
+            analyst_status=request.query_params.get('status', ''),
+            root=case_store.REPORTS)
+        return JSONResponse(public({'items': items, 'total': len(items), 'kind': 'case-store'}))
+    except Exception as exc:
+        return JSONResponse({'error': 'Case Store unavailable', 'reason': type(exc).__name__}, status_code=503)
+
+
+async def case_detail(request):
+    try:
+        detail = await asyncio.to_thread(case_store.get_case,
+                                         request.path_params['identifier'],
+                                         root=case_store.REPORTS)
+        return JSONResponse(public(detail))
+    except case_store.CaseNotFound:
+        return JSONResponse({'error': 'Case not found'}, status_code=404)
+    except (ValueError, OSError):
+        return JSONResponse({'error': 'Invalid case'}, status_code=400)
+    except Exception as exc:
+        return JSONResponse({'error': 'Case Store unavailable', 'reason': type(exc).__name__}, status_code=503)
+
+
+async def case_update(request):
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise ValueError('JSON object required')
+        detail = await asyncio.to_thread(case_store.update_case,
+                                         request.path_params['identifier'],
+                                         analyst_status=body.get('analystStatus'),
+                                         note=body.get('note'),
+                                         root=case_store.REPORTS)
+        return JSONResponse(public(detail))
+    except case_store.CaseNotFound:
+        return JSONResponse({'error': 'Case not found'}, status_code=404)
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({'error': str(exc)}, status_code=400)
+    except Exception as exc:
+        return JSONResponse({'error': 'Case update failed', 'reason': type(exc).__name__}, status_code=503)
+
+
+async def case_ask(request):
+    try:
+        body = await request.json()
+        question = str((body or {}).get('question') or '').strip()
+        directory = _case_directory(request.path_params['identifier'])
+        answer = await asyncio.wait_for(
+            asyncio.to_thread(case_qa.answer_question, directory, question), timeout=60)
+        return JSONResponse(public(answer))
+    except case_store.CaseNotFound:
+        return JSONResponse({'error': 'Case not found'}, status_code=404)
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({'error': str(exc)}, status_code=400)
+    except asyncio.TimeoutError:
+        return JSONResponse({'error': 'Case answer timed out'}, status_code=503)
+    except Exception as exc:
+        return JSONResponse({'error': 'Case answer unavailable', 'reason': type(exc).__name__}, status_code=503)
+
+
+async def case_query_plan(request):
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise ValueError('JSON object required')
+        directory = _case_directory(request.path_params['identifier'])
+        plan = await asyncio.wait_for(asyncio.to_thread(
+            case_qa.query_plan, directory, body.get('entity_type'), body.get('params'),
+            body.get('time_range'), str(body.get('question') or '')), timeout=20)
+        return JSONResponse(public(plan))
+    except case_store.CaseNotFound:
+        return JSONResponse({'error': 'Case not found'}, status_code=404)
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({'error': str(exc)}, status_code=400)
+    except asyncio.TimeoutError:
+        return JSONResponse({'error': 'Query plan timed out'}, status_code=503)
+    except Exception as exc:
+        return JSONResponse({'error': 'Query plan unavailable', 'reason': type(exc).__name__}, status_code=503)
+
+
+app = Starlette(routes=[Route('/web/cases', cases_list), Route('/web/cases/{identifier}', case_detail),
+    Route('/web/cases/{identifier}', case_update, methods=['PATCH']),
+    Route('/web/cases/{identifier}/ask', case_ask, methods=['POST']),
+    Route('/web/cases/{identifier}/query-plan', case_query_plan, methods=['POST']),
+    Route('/web/capabilities', capabilities), Route('/web/query', query, methods=['POST']),
     Route('/web/query/page', paged_query, methods=['POST']), Route('/web/query/natural', paged_query, methods=['POST']),
     Route('/web/data/summary', paged_query, methods=['POST']), Route('/web/query/export', query_export), Route('/web/workflow', workflow),
     Route('/web/artifacts/{identifier}/events', artifact_events), Route('/web/artifacts/{identifier}/export', artifact_export),
+    Route('/web/artifacts/{identifier}/html', artifact_html),
     Route('/web/artifacts', artifacts), Route('/web/artifacts/{identifier}', artifact), Route('/web/sessions', sessions),
     Route('/web/sessions/start', start, methods=['POST']), Route('/web/sessions/{identifier}', session),
     Route('/web/sessions/{identifier}/runs/{run_id}/cancel', cancel, methods=['POST'])])

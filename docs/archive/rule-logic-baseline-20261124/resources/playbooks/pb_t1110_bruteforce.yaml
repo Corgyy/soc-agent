@@ -1,0 +1,27 @@
+playbook_id: "PB-MITRE-T1110-BRUTEFORCE"
+name: "Điều tra tấn công dò quét mật khẩu (Brute Force)"
+mitre_attack:
+  tactic: "TA0006 - Credential Access"
+  technique: "T1110"
+trigger_conditions:
+  wazuh_rule_groups: ["authentication_failed", "sshd", "win_security_4625"]
+  keywords: ["authentication failure", "failed password", "logon failure", "eventid 4625"]
+recommended_tier: dynamic_re_triage
+target_domain: "all"
+
+investigation_chain:
+  - step: 1
+    hypothesis: "Kiểm tra xem có sự kiện đăng nhập thành công (EventID 4624 / SSH Accept) sau chuỗi thất bại không"
+    d3fend_countermeasure: "D3-UAA (User Account Authentication Analysis)"
+    query_slot:
+      entity_type: "auth"
+      target_field: "target_user"
+      time_window_after_mins: 15
+
+  - step: 2
+    hypothesis: "Nếu đăng nhập thành công, tìm tiến trình con sinh ra ngay sau phiên đăng nhập"
+    d3fend_countermeasure: "D3-PLA (Process Lineage Analysis)"
+    query_slot:
+      entity_type: "process"
+      target_field: "user"
+      pivot_condition: "logon_success == True"

@@ -22,11 +22,11 @@ class TestTieredThresholding:
     # =========================================================================
     # 1. TEST CASE 1: CHẶN CẢNH BÁO MỨC THẤP (TIER 1 TRIGGER THRESHOLD)
     # =========================================================================
-    def test_low_severity_alerts_classified_informational_fast_path(self, monkeypatch):
+    def test_low_severity_alerts_are_investigated_not_closed(self, monkeypatch):
         """
         Giả lập Wazuh trả về các cảnh báo chỉ có mức cao nhất là Level 6 (< trigger_min_level 10):
-        Hệ thống PHẢI đánh dấu INFORMATIONAL_ONLY, đặt investigation_tier='fast_path',
-        và route_after_triage điều hướng sang fast_path (0 LLM Token).
+        Hệ thống giữ nhãn INFORMATIONAL_ONLY nhưng vẫn điều tra đầy đủ (A2),
+        không đóng sớm fast_path/closed_noise.
         """
         low_sev_hits = [
             {
@@ -60,11 +60,11 @@ class TestTieredThresholding:
 
             assert res is not None
             assert res.get("triage_context", {}).get("status") == "INFORMATIONAL_ONLY"
-            assert res.get("investigation_tier") == "fast_path"
+            assert res.get("investigation_tier") != "fast_path"
 
-            # Kiểm tra route_after_triage rẽ sang fast_path
+            # A2: vẫn đi trục điều tra chuyên sâu
             next_step = route_after_triage({**state, **res})
-            assert next_step == "fast_path"
+            assert next_step == "recon"
 
     # =========================================================================
     # 2. TEST CASE 2: KÉO TRỌN VẸN CHỨNG CỨ DO THÁM LEVEL 7 Ở TIER 2

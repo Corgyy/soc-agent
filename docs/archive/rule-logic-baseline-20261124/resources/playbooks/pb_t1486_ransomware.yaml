@@ -1,0 +1,21 @@
+playbook_id: PB-MITRE-T1486
+name: Playbook Điều tra Data Encrypted for Impact (Ransomware) (T1486)
+mitre_attack:
+  tactic: TA0040 - Impact
+  technique: T1486
+trigger_conditions:
+  technique_id: T1486
+  keywords:
+  - T1486
+  - data encrypted for impact (ransomware)
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện tỷ lệ đổi tên file và ghi đè phần mở rộng lạ hàng loạt trong
+    thời gian ngắn
+  d3fend_countermeasure: D3-FAA (File Access Analysis)
+  query_slot:
+    entity_type: file
+    target_field: target_filename
+    time_window_before_mins: 20

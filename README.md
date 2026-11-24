@@ -39,6 +39,8 @@ Dự án áp dụng cấu trúc tài liệu theo mô hình tiêu chuẩn **Diát
    * `LANGSMITH_PROJECT`: `soc-incident-response`
    * `WAZUH_*` *(Tùy chọn khi chạy Live)*: URL, credentials kết nối Indexer & Manager.
 
+> Repo không chứa credential Wazuh mặc định; toàn bộ `WAZUH_API_PASSWORD`/`WAZUH_INDEXER_PASSWORD` phải được cấp qua Doppler hoặc biến môi trường.
+
 ### Bước 2: Cài đặt Doppler CLI trên máy tính
 Mở PowerShell và chạy lệnh:
 ```powershell
@@ -72,6 +74,9 @@ doppler run -- docker compose up -d soc-agent
 # Hoặc chạy điều tra nhanh qua dòng lệnh (CLI):
 doppler run -- docker compose run --rm soc-cli --ioc 40.80.148.42
 
+# Mini-SOAR listener (profile listener):
+doppler run -- docker compose --profile listener up -d soc-listener
+
 # Dừng dịch vụ khi xong:
 docker compose down
 ```
@@ -88,7 +93,15 @@ doppler run -- python run_server.py
 
 # Hoặc chạy điều tra nhanh qua dòng lệnh (CLI):
 doppler run -- python main.py --ioc 40.80.148.42
+
+# Selector nâng cao:
+doppler run -- python main.py --ioc 10.10.50.25:4444 --mode wazuh_live   # IP:Port
+doppler run -- python main.py --rule-id 100100 --mode wazuh_live
+doppler run -- python main.py --document-id Q_M91KEBeQJcZ7Z3k9Fd --mode wazuh_live
+doppler run -- python main.py --source-ip 10.10.20.1 --dest-ip 10.10.40.11 --port 22 --mode wazuh_live
 ```
+
+IOC dạng câu tự nhiên được trích xuất IP/domain/hash đầu tiên; nếu không có IOC hợp lệ, input bị từ chối (`INVALID_INPUT`).
 
 ---
 
@@ -97,6 +110,8 @@ doppler run -- python main.py --ioc 40.80.148.42
 1. Sau khi khởi động máy chủ (bằng Docker hoặc Python), mở trình duyệt truy cập:  
    👉 **[https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024](https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024)**  
    *(Nếu Chrome báo lỗi kết nối, vào biểu tượng cài đặt bên trái thanh URL $\rightarrow$ chuyển **"Local network access"** hoặc **"Apps on device"** sang **Allow** rồi tải lại trang).*
+
+> **Bảo mật lab:** API `:2024` không có authentication và chỉ bind `127.0.0.1`. CORS đã giới hạn về origin Studio/Web (`http://localhost:8080`, `http://127.0.0.1:8080`; giữ thêm `:3000` cho tương thích). Không mở cổng ra mạng ngoài khi chưa thêm reverse proxy/auth.
 
 2. Tại bảng **Inputs** bên trái, hệ thống hỗ trợ **4 chế độ điều tra chuyên biệt**:
 
@@ -168,8 +183,9 @@ Sau khi điều tra hoàn tất, hệ thống tự động xuất song song 2 đ
 | :--- | :--- |
 | Điều tra đầy đủ (Live / Offline) | `IR_REPORT_<IOC>.html` |
 | Đóng báo động giả (False Positive) | `benign_case_summary.html` |
-| Fast Path (Không phát hiện rủi ro) | `fast_path_summary.html` |
 | Benchmark | `BENCHMARK_SCORECARD.html` |
+
+> Mọi cảnh báo — kể cả dưới ngưỡng mở ca (`INFORMATIONAL_ONLY`) — đều đi qua điều tra đầy đủ. Chỉ đóng sớm khi bằng chứng chứng minh false-positive (`close_benign`).
 
 ### Tái tạo lại HTML từ dữ liệu ca điều tra cũ:
 Thư mục `scripts/` đã được bind-mount vào container, bạn có thể tái tạo báo cáo HTML mà không cần chạy lại toàn bộ luồng điều tra:
@@ -204,13 +220,15 @@ Hệ thống tích hợp sẵn mô-đun quan sát [`orchestrator/observability.p
    ```yaml
    networks:
      default:
-       name: wazuh-docker_default
+       name: docker_default
        external: true
    ```
 3. Xem hướng dẫn chi tiết tại [docs/guides/04_wazuh_live_cluster.md](docs/guides/04_wazuh_live_cluster.md).
 
+> **Log export/replay:** dữ liệu replay có `location: soc-replay/...` bị loại mặc định khỏi điều tra live. Khi đánh giá export, đặt `WAZUH_INCLUDE_REPLAY=1` hoặc dùng `--mode wazuh_offline`. Nếu client trả 0 kết quả, `wazuh_search.warning` sẽ nhắc điều này.
+
 ## SOC Web local
 
-Web tại http://localhost:3000 — xem [Web README](web/README.md) và [kết quả kiểm thử](web/TEST_RESULTS.md).
+Web tại http://localhost:8080 — xem [Web README](web/README.md) và [kết quả kiểm thử](web/TEST_RESULTS.md).
 
 Khả năng LIVE của Web, API wrapper và hướng dẫn nối module mới: [WEB_INTEGRATION.md](WEB_INTEGRATION.md).

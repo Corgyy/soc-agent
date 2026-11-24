@@ -1,6 +1,6 @@
 # SOC Web — localhost
 
-Open **http://localhost:3000**. Service `web` belongs to existing Compose project `soc-agent`, binds `127.0.0.1:3000`, and uses `restart: unless-stopped`.
+Open **http://localhost:8080**. Service `web` belongs to existing Compose project `soc-agent`, binds `127.0.0.1:8080` (host port 3000 is inside a reserved Hyper-V range on this machine), and uses `restart: unless-stopped`.
 
 The Web now defaults to **LIVE**, connected to existing Wazuh retrieval, structured query generation, LangGraph sessions/runs, evidence assessment and saved report artifacts. DEMO remains an explicit separate workspace. Case Store is not required to query evidence or run an investigation.
 
@@ -37,7 +37,7 @@ Read [WEB_INTEGRATION.md](../WEB_INTEGRATION.md) for the audited capability tabl
 
 AI Query exposes the structured retrieval that actually exists; there is no standalone natural-language Query Agent. Start investigation explicitly invokes the existing IOC/time-based agent and may call configured LLM/enrichment providers. Opening a page never invokes an LLM.
 
-Persistent cases/review are not implemented by this Web. Existing sessions and saved artifacts are labeled separately. Live notes are session-only and included in export; no persistent save is claimed. Retrieval snapshots are browser memory only and disappear on reload. A historical session uses only checkpoints belonging to its actual run ID. No live timestamp or source event is fabricated.
+Cases is a read-only MVP over one report folder per investigation: catalog, analyst status/notes stored in `case.json`, query history per case, and grounded Q&A over saved artifacts with evidence citations. Q&A never calls SIEM and never auto-runs a query; "Generate query" only shows DSL for the analyst. Cases without saved query history or raw events show explicit empty states. Sessions and saved artifacts remain separate labels. Live notes are session-only; case notes are the only persisted analyst review. Retrieval snapshots are browser memory only and disappear on reload. A historical session uses only checkpoints belonging to its actual run ID. No live timestamp or source event is fabricated.
 
 Timeline: Key Events, clustered Forensic Timeline with density, and paginated Event Table share filters. Graph: Attack Chain, Entity Relationship, Network Route, Investigation Notes; expand groups/focus/search/all entity pages replace the former 120-node preview. All source IDs remain unchanged.
 

@@ -1,0 +1,19 @@
+playbook_id: PB-TACTIC-TA0010
+name: Playbook Tiêu chuẩn Chiến thuật Exfiltration (TA0010)
+mitre_attack:
+  tactic: TA0010 - Exfiltration
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Exfiltration
+  - TA0010
+recommended_tier: dynamic_re_triage
+target_domain: network
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Exfiltration trên hệ thống
+  d3fend_countermeasure: D3-NTA (Outbound Data Analysis)
+  query_slot:
+    entity_type: network
+    target_field: dest_port
+    time_window_before_mins: 10

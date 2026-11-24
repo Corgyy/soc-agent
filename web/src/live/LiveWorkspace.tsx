@@ -4,6 +4,7 @@ import { request } from "../data/live";
 import { WorkflowView } from "./WorkflowView";
 import { QueryWorkspace as QueryPanel, DataOverview } from "./QueryWorkspace";
 import { ArtifactRaw } from "./ArtifactRaw";
+import { CasesWorkspace } from "./CasesWorkspace";
 import { PanelBoundary } from "../components/PanelBoundary";
 import {
   useCallback,
@@ -772,12 +773,10 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
             />
           </div>
           {page === "cases" && (
-            <section className="panel">
-              <h3>Cases</h3>
-              <p>Persistent Case Store is not configured.</p>
-              <a href="#history">Investigation History</a> ·{" "}
-              <a href="#reports">Reports</a>
-            </section>
+            <CasesWorkspace
+              caseId={parts[1]}
+              onOpenCase={(id) => go(`cases/${id}`)}
+            />
           )}
           {["history", "reports"].includes(page) && (
             <>

@@ -1,0 +1,20 @@
+playbook_id: PB-TACTIC-TA0042
+name: Playbook Tiêu chuẩn Chiến thuật Resource Development (TA0042)
+mitre_attack:
+  tactic: TA0042 - Resource Development
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Resource Development
+  - TA0042
+recommended_tier: dynamic_re_triage
+target_domain: network
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Resource Development trên hệ
+    thống
+  d3fend_countermeasure: D3-TI (Threat Intel Correlation)
+  query_slot:
+    entity_type: network
+    target_field: src_ip
+    time_window_before_mins: 10

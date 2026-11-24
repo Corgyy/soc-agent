@@ -1,0 +1,46 @@
+pack: lab
+status: draft
+notes: >
+  Positive/negative fixtures for environment-specific Wazuh rule IDs. These
+  fixtures are for parity tests only and are not generic ground truth.
+
+cases:
+  - rule_id: DET-LAB-MSHTA-100100
+    positive:
+      rule_id: "100100"
+      command_line: 'mshta.exe "C:\Users\Public\patch.hta"'
+    negative:
+      rule_id: "100130"
+      command_line: 'nmap.exe -sV -p 22 192.0.2.10'
+
+  - rule_id: DET-LAB-NMAP-100130
+    positive:
+      rule_id: "100130"
+      command_line: 'nmap.exe -sV -p 22,80 192.0.2.10'
+    negative:
+      rule_id: "100100"
+      command_line: 'mshta.exe "C:\Users\Public\patch.hta"'
+
+  - rule_id: DET-LAB-PORTPROXY-100140
+    positive:
+      rule_id: "100140"
+      command_line: 'netsh interface portproxy add v4tov4 listenport=2222 connectaddress=192.0.2.10 connectport=22'
+    negative:
+      rule_id: "100130"
+      command_line: 'nmap.exe -sV -p 22 192.0.2.10'
+
+  - rule_id: DET-LAB-SSH-BRUTE
+    positive:
+      rule_id: "5760"
+      full_log: 'Nov 13 08:57:08 app sshd[24635]: Failed password for soc from 198.51.100.50 port 49000 ssh2'
+    negative:
+      rule_id: "100100"
+      command_line: 'mshta.exe "C:\Users\Public\patch.hta"'
+
+  - rule_id: DET-LAB-SSH-SUCCESS
+    positive:
+      rule_id: "100205"
+      full_log: 'Nov 13 09:22:29 app sshd[24879]: Accepted password for soc from 198.51.100.50 port 49000 ssh2'
+    negative:
+      rule_id: "5760"
+      full_log: 'Nov 13 08:57:08 app sshd[24635]: Failed password for soc from 198.51.100.50 port 49000 ssh2'

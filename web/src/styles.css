@@ -1272,3 +1272,15 @@ dd {
 }
 
 .round-entity{width:150px;height:150px;min-height:150px;padding:19px}.round-entity small{max-height:28px;overflow:hidden}.round-entity strong{font-size:13px}.round-entity .eyebrow{letter-spacing:.4px}
+
+.case-rows{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.case-row{display:grid;grid-template-columns:1fr auto;gap:4px 12px;text-align:left;padding:12px;border:1px solid #24343a;border-radius:8px;background:#101a1e;color:inherit;cursor:pointer}
+.case-row span{color:#9db0b6;font-size:12px}
+.case-row .badge{justify-self:start}
+.case-detail{display:flex;flex-direction:column;gap:14px}
+.case-detail textarea{width:100%;min-height:80px;margin-top:8px;background:#0c1417;color:inherit;border:1px solid #24343a;border-radius:6px;padding:8px}
+.case-note{font-size:12px;color:#9db0b6}
+.case-answer{border-left:3px solid #2f6f72;padding-left:12px;margin-top:10px}
+.case-answer .chip,.case-peek button{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid #2f6f72;background:#10262a;color:#8ed3d0;cursor:pointer}
+.case-peek pre,.case-detail pre{max-height:280px;overflow:auto;background:#0c1417;padding:8px;border-radius:6px;font-size:11px}
+.case-row:hover{border-color:#2f6f72}

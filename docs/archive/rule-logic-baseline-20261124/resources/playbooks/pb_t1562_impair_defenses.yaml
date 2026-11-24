@@ -1,0 +1,21 @@
+playbook_id: PB-MITRE-T1562.001
+name: Playbook Điều tra Disable or Modify Tools (T1562.001)
+mitre_attack:
+  tactic: TA0005 - Defense Evasion
+  technique: T1562.001
+trigger_conditions:
+  technique_id: T1562.001
+  keywords:
+  - T1562.001
+  - disable or modify tools
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện lệnh tắt Windows Defender, dừng dịch vụ bảo mật (net stop,
+    Set-MpPreference -DisableRealtimeMonitoring)
+  d3fend_countermeasure: D3-PMA (Process Modification Analysis)
+  query_slot:
+    entity_type: process
+    target_field: command_line
+    time_window_before_mins: 10

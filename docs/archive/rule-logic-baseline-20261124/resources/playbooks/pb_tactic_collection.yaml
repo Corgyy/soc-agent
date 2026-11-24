@@ -1,0 +1,19 @@
+playbook_id: PB-TACTIC-TA0009
+name: Playbook Tiêu chuẩn Chiến thuật Collection (TA0009)
+mitre_attack:
+  tactic: TA0009 - Collection
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Collection
+  - TA0009
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Collection trên hệ thống
+  d3fend_countermeasure: D3-FAA (File Archive Analysis)
+  query_slot:
+    entity_type: file
+    target_field: target_filename
+    time_window_before_mins: 10

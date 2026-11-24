@@ -1,0 +1,19 @@
+playbook_id: PB-TACTIC-TA0002
+name: Playbook Tiêu chuẩn Chiến thuật Execution (TA0002)
+mitre_attack:
+  tactic: TA0002 - Execution
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Execution
+  - TA0002
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Execution trên hệ thống
+  d3fend_countermeasure: D3-PLA (Process Lineage Analysis)
+  query_slot:
+    entity_type: process
+    target_field: image
+    time_window_before_mins: 10

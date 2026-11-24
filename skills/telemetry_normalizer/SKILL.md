@@ -35,3 +35,6 @@ python skills/telemetry_normalizer/normalize_telemetry.py --input data/logs_exam
 ## 3. Ràng Buộc Kỹ Thuật
 - **Không dùng Git:** Quá trình chuẩn hóa chỉ thao tác qua Python File System API, tuyệt đối không dùng Git CLI.
 - **Định dạng:** 100% Standard JSON hợp lệ, nạp được bằng `json.load()`. Tuyệt đối không dùng NDJSON.
+
+## 4. Trạng thái Runtime
+Skill độc lập, được kiểm thử bởi `tests/test_telemetry_normalizer.py`. Investigation graph dùng `orchestrator/evidence.py` và `orchestrator/telemetry_engine.py`; skill này được giữ cho pipeline chuẩn hóa dữ liệu offline (không xóa).

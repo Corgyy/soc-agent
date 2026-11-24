@@ -1,0 +1,19 @@
+playbook_id: PB-TACTIC-TA0040
+name: Playbook Tiêu chuẩn Chiến thuật Impact (TA0040)
+mitre_attack:
+  tactic: TA0040 - Impact
+  technique: Any
+trigger_conditions:
+  tactic_match:
+  - Impact
+  - TA0040
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phân tích dấu vết chính của chiến thuật Impact trên hệ thống
+  d3fend_countermeasure: D3-FRA (File Recovery Analysis)
+  query_slot:
+    entity_type: process
+    target_field: command_line
+    time_window_before_mins: 10

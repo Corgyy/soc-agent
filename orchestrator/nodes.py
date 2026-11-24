@@ -2,10 +2,16 @@ import os
 import re
 import json
 import time
+import hashlib
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any
 from orchestrator.evidence import (deduplicate, infer_entities, assess_evidence,
-                                   assessment_markdown, normalize_event, matches_ioc)
+                                   assessment_markdown, normalize_event, matches_ioc,
+                                   parse_timestamp, prioritize_processes,
+                                   extract_portproxy_links)
+from orchestrator.schemas import validate_case_input
+from orchestrator.ioc_parser import parse_ioc
+from orchestrator.run_paths import resolve_output_dir
 from orchestrator.html_report import render_html_report
 from orchestrator.report_data import attach_html_output
 from orchestrator.analyst_debugger import debugger, live_trace_router_decision
@@ -49,6 +55,26 @@ def clean_ioc(raw_ioc: Any) -> str:
     s = s.replace("\n", "").replace("\r", "").strip()
     return s
 
+def _derive_ioc_from_events(events) -> str:
+    for event in events or []:
+        data = event.get("data", {}) if isinstance(event.get("data"), dict) else {}
+        value = (data.get("srcip") or data.get("SourceIp") or event.get("src_ip")
+                 or event.get("agent", {}).get("ip"))
+        if value:
+            return str(value)
+    return "UNKNOWN_SELECTOR"
+
+
+def safe_report_basename(ioc: Any, max_len: int = 64) -> str:
+    """Filesystem-safe, bounded report filename component (BUG-07)."""
+    raw = str(ioc if ioc is not None else "UNKNOWN")
+    safe = re.sub(r"[^\w.-]", "_", raw).strip("._") or "UNKNOWN"
+    if len(safe) > max_len:
+        digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+        safe = safe[: max_len - 9] + "_" + digest
+    return safe
+
+
 def is_rfc1918(ip: Any) -> bool:
     """Kiểm tra xem địa chỉ IP có thuộc dải mạng nội bộ RFC1918 hay không."""
     if not ip or str(ip) == "Unknown":
@@ -73,7 +99,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     Phase 0: Định danh Use Case, Sàng lọc cảnh báo ban đầu & Khởi tạo Giả thuyết (OODA Step 1).
     Sử dụng LLM DeepSeek để nhận diện ý đồ đối thủ (Initial Hypothesis), xóa bỏ hardcode phỏng đoán.
     """
-    out_dir = state.get("output_dir", "./reports")
+    out_dir = resolve_output_dir(state.get("output_dir"), state.get("ioc"))
     os.makedirs(out_dir, exist_ok=True)
     triage_path = os.path.join(out_dir, "triage_context.json")
     raw_ioc = state.get("ioc")
@@ -90,10 +116,52 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         except Exception:
             pass
 
+    normalized_state, input_errors = validate_case_input(state)
+    if input_errors:
+        report_file = os.path.join(out_dir, "invalid_input_summary.md")
+        content = (
+            "# YÊU CẦU ĐIỀU TRA KHÔNG HỢP LỆ (INVALID INPUT)\n\n"
+            + "\n".join(f"- {error}" for error in input_errors)
+            + "\n"
+        )
+        with open(report_file, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        return {
+            "ioc": None,
+            "mode": state.get("mode"),
+            "status": "INVALID_INPUT",
+            "final_report_path": report_file,
+            "final_report_md": content,
+            "triage_context": {"status": "INVALID_INPUT", "errors": input_errors},
+            "errors": input_errors,
+            "verification_chain": [{
+                "phase": "Input validation",
+                "tool": "validate_case_input",
+                "timestamp": str(datetime.now(timezone.utc)),
+                "status": "REJECTED",
+                "errors": input_errors,
+            }],
+        }
+
+    state = normalized_state
+    raw_ioc = state.get("ioc")
     target_ts = state.get("target_timestamp")
-    window_min = state.get("time_window_minutes") or 15
+    start_time = state.get("start_time")
+    end_time = state.get("end_time")
+    user_window = state.get("time_window_minutes")
+    window_min = user_window or 15
     min_lvl = state.get("min_severity_level")
     ioc = clean_ioc(raw_ioc) if raw_ioc and str(raw_ioc).strip() not in ("", "unknown_ioc", "None") else "unknown_ioc"
+    original_ioc = ioc
+    ioc_info = parse_ioc(ioc)
+    ioc = ioc_info["value"]
+    ioc_port = ioc_info["port"]
+    rule_id = state.get("rule_id")
+    document_id = state.get("document_id")
+    document_index = state.get("document_index")
+    source_ip = state.get("source_ip")
+    dest_ip = state.get("dest_ip")
+    structured_port = state.get("port")
     wazuh_search = None
     evidence_assessment = None
     wazuh_case_file = None
@@ -132,6 +200,76 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                     "status": "matched",
                     "attempts": [{"returned_count": len(live_hits), "candidates_evaluated": len(live_hits)}]
                 }
+            elif document_id:
+                live_hits = client.search_by_document_id(
+                    document_id,
+                    index_pattern=document_index or "wazuh-alerts-*,wazuh-archives-*",
+                )
+                if ioc and ioc != "unknown_ioc":
+                    live_hits = [event for event in live_hits if matches_ioc(event, ioc)]
+                else:
+                    ioc = _derive_ioc_from_events(live_hits)
+                wazuh_search = {
+                    "time_range": None,
+                    "status": "matched" if live_hits else "not_found",
+                    "attempts": [{"returned_count": len(live_hits),
+                                  "candidates_evaluated": len(live_hits)}],
+                    "selectors": {"document_id": document_id, "document_index": document_index},
+                }
+            elif source_ip or dest_ip or structured_port:
+                live_hits = client.search_alerts_by_entities(
+                    source_ip=source_ip, dest_ip=dest_ip, port=structured_port,
+                    rule_id=rule_id, start_time=start_time, end_time=end_time,
+                )
+                if ioc and ioc != "unknown_ioc":
+                    live_hits = [event for event in live_hits if matches_ioc(event, ioc)]
+                else:
+                    ioc = _derive_ioc_from_events(live_hits)
+                wazuh_search = {
+                    "time_range": {"gte": start_time, "lte": end_time} if start_time and end_time else None,
+                    "status": "matched" if live_hits else "not_found",
+                    "attempts": [{"returned_count": len(live_hits),
+                                  "candidates_evaluated": len(live_hits)}],
+                    "selectors": {"source_ip": source_ip, "dest_ip": dest_ip,
+                                  "port": structured_port, "rule_id": rule_id},
+                }
+            elif rule_id:
+                time_range = {"gte": start_time, "lte": end_time} if start_time and end_time else None
+                live_hits = client.search_alerts_by_rule_id(rule_id, time_range=time_range)
+                if ioc and ioc != "unknown_ioc":
+                    live_hits = [event for event in live_hits if matches_ioc(event, ioc)]
+                else:
+                    ioc = _derive_ioc_from_events(live_hits)
+                wazuh_search = {
+                    "time_range": time_range,
+                    "status": "matched" if live_hits else "not_found",
+                    "attempts": [{"returned_count": len(live_hits),
+                                  "candidates_evaluated": len(live_hits)}],
+                    "selectors": {"rule_id": rule_id},
+                }
+            elif start_time and end_time:
+                candidate_alerts = client.search_alerts_by_time_window(
+                    start_time, end_time, min_level=min_lvl or 0
+                )
+                if ioc and ioc != "unknown_ioc":
+                    candidate_alerts = [event for event in candidate_alerts if matches_ioc(event, ioc)]
+                live_hits = candidate_alerts
+                wazuh_search = {
+                    "time_range": {"gte": start_time, "lte": end_time},
+                    "status": "matched" if candidate_alerts else "not_found",
+                    "attempts": [{"returned_count": len(candidate_alerts),
+                                  "candidates_evaluated": len(candidate_alerts)}],
+                }
+                if candidate_alerts and (not ioc or ioc == "unknown_ioc"):
+                    trigger = candidate_alerts[0]
+                    t_data = trigger.get("data", {}) if isinstance(trigger.get("data"), dict) else {}
+                    ioc = (
+                        t_data.get("srcip")
+                        or t_data.get("SourceIp")
+                        or trigger.get("src_ip")
+                        or trigger.get("agent", {}).get("ip")
+                        or "Unknown_Src"
+                    )
             elif (not raw_ioc or str(raw_ioc).strip() in ("", "unknown_ioc", "None")) and target_ts:
                 # TIME-FIRST HUNTING (Zero-IOC)
                 try:
@@ -161,14 +299,21 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                     live_hits = []
                     ioc = "TIME_WINDOW_NO_ALERT"
             else:
-                ioc = clean_ioc(raw_ioc)
                 if target_ts:
                     try:
+                        live_hits = client.search_alerts_by_ioc(
+                            ioc, target_timestamp=target_ts,
+                            window_minutes=user_window, port=ioc_port,
+                        )
+                    except TypeError:
                         live_hits = client.search_alerts_by_ioc(ioc, target_timestamp=target_ts)
+                else:
+                    try:
+                        live_hits = client.search_alerts_by_ioc(
+                            ioc, window_minutes=user_window, port=ioc_port
+                        )
                     except TypeError:
                         live_hits = client.search_alerts_by_ioc(ioc)
-                else:
-                    live_hits = client.search_alerts_by_ioc(ioc)
                 wazuh_search = client.last_search
 
             trigger_threshold = (
@@ -203,6 +348,48 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                             except Exception:
                                 pass
 
+            if start_time and end_time:
+                start_dt = parse_timestamp(start_time)
+                end_dt = parse_timestamp(end_time)
+                if start_dt and end_dt:
+                    offline_events = [
+                        event for event in offline_events
+                        if (event_dt := parse_timestamp(event.get("timestamp")))
+                        and start_dt <= event_dt <= end_dt
+                    ]
+
+            if rule_id:
+                offline_events = [
+                    event for event in offline_events
+                    if str((event.get("rule") or {}).get("id")) == str(rule_id)
+                ]
+            if document_id:
+                offline_events = [
+                    event for event in offline_events
+                    if str((event.get("_evidence") or {}).get("id")) == str(document_id)
+                    or str(event.get("id")) == str(document_id)
+                ]
+            if source_ip:
+                offline_events = [
+                    event for event in offline_events
+                    if (event.get("data") or {}).get("srcip") == source_ip
+                    or (event.get("data") or {}).get("SourceIp") == source_ip
+                ]
+            if dest_ip:
+                offline_events = [
+                    event for event in offline_events
+                    if (event.get("data") or {}).get("dstip") == dest_ip
+                    or (event.get("data") or {}).get("DestinationIp") == dest_ip
+                ]
+            port_filter = structured_port or ioc_port
+            if port_filter:
+                offline_events = [
+                    event for event in offline_events
+                    if str((event.get("data") or {}).get("dstport")) == str(port_filter)
+                    or str((event.get("data") or {}).get("destinationPort")) == str(port_filter)
+                    or str((event.get("data") or {}).get("DestinationPort")) == str(port_filter)
+                ]
+
             filtered_hits = []
             clean_target_ioc = ioc if ioc not in ("unknown_ioc", "None", "") else ""
             for ev in offline_events:
@@ -219,7 +406,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
             live_hits = filtered_hits or offline_events
             trigger_threshold = state.get("trigger_min_level") or state.get("min_severity_level") or 10
             wazuh_search = {
-                "time_range": None,
+                "time_range": {"gte": start_time, "lte": end_time} if start_time and end_time else None,
                 "status": "matched" if live_hits else "not_found",
                 "attempts": [{"returned_count": len(live_hits), "candidates_evaluated": len(offline_events)}]
             }
@@ -227,15 +414,26 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         max_alert_level = max([hit.get("rule", {}).get("level", 0) for hit in live_hits if isinstance(hit.get("rule"), dict)], default=0)
 
         if live_hits and has_alert_rules and max_alert_level < trigger_threshold:
-            # Tất cả cảnh báo phát hiện đều dưới ngưỡng mở ca (Tier 1 Trigger Threshold)
+            # A2: vẫn đánh giá bằng chứng và phân tầng host/network trước khi full IR.
+            informational_roles = infer_entities(live_hits, ioc)
+            informational_assessment = assess_evidence(live_hits)
+            evidence_assessment = informational_assessment
+            wazuh_case_file = os.path.join(out_dir, "live_case_evidence.json")
+            with open(wazuh_case_file, "w", encoding="utf-8") as f:
+                json.dump(live_hits, f, ensure_ascii=False, indent=2)
+            with open(os.path.join(out_dir, "evidence_assessment.json"), "w", encoding="utf-8") as f:
+                json.dump(informational_assessment, f, ensure_ascii=False, indent=2)
+            query_history = client.query_audit if ('client' in locals() and client) else []
             result = {
                 "ioc_investigated": ioc,
                 "matched_records_count": len(live_hits),
                 "status": "INFORMATIONAL_ONLY",
                 "warnings": [
-                    f"Các cảnh báo phát hiện (Level cao nhất: {max_alert_level}) dưới ngưỡng kích hoạt ca điều tra (Level {trigger_threshold}). Đóng ca sớm qua Fast-Path."
+                    f"Các cảnh báo phát hiện (Level cao nhất: {max_alert_level}) dưới ngưỡng kích hoạt ca điều tra (Level {trigger_threshold}). Vẫn tiếp tục điều tra đầy đủ (A2), không đóng sớm."
                 ],
-                "inferred_entities": {"attacker_ip": ioc, "victim_ip": "Unknown"},
+                "inferred_entities": informational_roles,
+                "evidence_assessment": informational_assessment,
+                "query_history": query_history,
                 "timeline": {"first_seen": live_hits[0].get("timestamp", "Unknown"), "duration_minutes": 0, "recommended_window_minutes": 10}
             }
             with open(triage_path, "w", encoding="utf-8") as f:
@@ -355,54 +553,85 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         target_ts = user_target_ts
     else:
         target_ts = timeline.get("first_seen") or inferred.get("target_timestamp") or target_ts or "Unknown"
-    window = timeline.get("recommended_window_minutes") or inferred.get("recommended_window_minutes", 10)
+    recommended_window = (
+        timeline.get("recommended_window_minutes")
+        or inferred.get("recommended_window_minutes")
+    )
+    window = user_window or recommended_window or 10
     top_signatures = result.get("top_signatures", [])
     matched_count = result.get("matched_records_count", 0)
     is_victim_internal = is_rfc1918(victim_ip)
     
     if result.get("status") == "INFORMATIONAL_ONLY":
+        # A2: dưới ngưỡng KHÔNG có nghĩa là vô hại. Không gán kỹ thuật/scan giả định;
+        # vẫn phân tầng theo thực thể quan sát và điều tra đầy đủ.
         initial_hypothesis = {
-            "mitre_technique_hypothesis": "T1595",
-            "suspected_intent": "Cảnh báo dưới ngưỡng mở ca điều tra (INFORMATIONAL_ONLY)",
-            "threat_level": "LOW",
-            "llm_provider": "fast_path_heuristic"
+            "mitre_technique_hypothesis": None,
+            "suspected_intent": "Cảnh báo dưới ngưỡng mở ca; cần kiểm chứng bằng bằng chứng thực tế",
+            "threat_level": "UNKNOWN",
+            "llm_provider": "informational_gate"
         }
-        investigation_tier = "fast_path"
-        target_domains = ["network"]
-        tech_id = "T1595"
-        threat_level = "LOW"
+        tech_id = None
+        threat_level = "UNKNOWN"
         mitre_context = {
-            "technique": {"id": "T1595", "name": "Active Scanning", "tactics": ["Reconnaissance"]},
-            "playbook_id": "PB-T1595",
-            "playbook_name": "Active Scanning & Recon Playbook",
-            "resolution_level": "TECHNIQUE_EXACT",
+            "technique": {"id": "UNKNOWN", "name": "Informational / below trigger", "tactics": []},
+            "playbook_id": None,
+            "playbook_name": None,
+            "resolution_level": "INFORMATIONAL_GATE",
             "investigation_chain": []
         }
+        has_concrete_victim = bool(
+            inferred.get("agent_ids")
+            or (victim_ip and victim_ip not in ("Unknown", "local_or_internal"))
+        )
+        if has_concrete_victim:
+            investigation_tier = "full_ir"
+            target_domains = ["host", "network"]
+        elif victim_ip not in (None, "", "Unknown") and (
+            attacker_ip in (None, "", "Unknown") or attacker_ip == victim_ip
+        ):
+            investigation_tier = "single_domain"
+            target_domains = ["host"]
+        elif attacker_ip not in (None, "", "Unknown"):
+            investigation_tier = "single_domain"
+            target_domains = ["network"]
+        else:
+            investigation_tier = "full_ir"
+            target_domains = ["host", "network"]
     else:
         # =========================================================================
         # ĐIỂM CHẠM 1: Sinh Giả thuyết Điều tra Ban đầu (LLM Initial Hypothesis)
         # Triệt tiêu hoàn toàn lỗi suy đoán chuỗi 'scan' hardcoded trước đây!
         # =========================================================================
-        initial_hypothesis = generate_initial_hypothesis_with_llm(
-            ioc=ioc,
-            attacker_ip=attacker_ip,
-            victim_ip=victim_ip,
-            is_victim_internal=is_victim_internal,
-            top_signatures=top_signatures,
-            matched_count=matched_count
-        )
-        if evidence_assessment and initial_hypothesis.get("llm_provider") == "rule_based_fallback":
-            candidates = [item for item in evidence_assessment["findings"] if item.get("technique_id")]
-            candidates.sort(key=lambda item: item["status"] not in ("suspicious", "critical"))
-            if candidates:
-                primary = candidates[0]
-                initial_hypothesis.update({
-                    "mitre_technique_hypothesis": primary["technique_id"],
-                    "suspected_intent": f"Hành vi cần xác minh: {primary['kind']}",
-                    "threat_level": "HIGH" if primary["status"] in ("suspicious", "critical") else "MEDIUM"
-                })
-        
-        tech_id = initial_hypothesis.get("mitre_technique_hypothesis") or "T1190"
+        if matched_count == 0:
+            # No evidence means no basis for a technique hypothesis (BUG-11).
+            initial_hypothesis = {
+                "mitre_technique_hypothesis": None,
+                "suspected_intent": "Không có bản ghi cảnh báo nào khớp IOC; không đủ dữ liệu để suy đoán ý đồ",
+                "threat_level": "UNKNOWN",
+                "llm_provider": "no_evidence_gate",
+            }
+        else:
+            initial_hypothesis = generate_initial_hypothesis_with_llm(
+                ioc=ioc,
+                attacker_ip=attacker_ip,
+                victim_ip=victim_ip,
+                is_victim_internal=is_victim_internal,
+                top_signatures=top_signatures,
+                matched_count=matched_count
+            )
+            if evidence_assessment and initial_hypothesis.get("llm_provider") == "rule_based_fallback":
+                candidates = [item for item in evidence_assessment["findings"] if item.get("technique_id")]
+                candidates.sort(key=lambda item: item["status"] not in ("suspicious", "critical"))
+                if candidates:
+                    primary = candidates[0]
+                    initial_hypothesis.update({
+                        "mitre_technique_hypothesis": primary["technique_id"],
+                        "suspected_intent": f"Hành vi cần xác minh: {primary['kind']}",
+                        "threat_level": "HIGH" if primary["status"] in ("suspicious", "critical") else "MEDIUM"
+                    })
+
+        tech_id = initial_hypothesis.get("mitre_technique_hypothesis") or "UNKNOWN"
         threat_level = initial_hypothesis.get("threat_level", "MEDIUM")
         
         mitre_provider = MitreAttckProvider()
@@ -499,7 +728,15 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     }
     
     return {
-        "ioc": ioc,
+        "output_dir": out_dir,
+        "ioc": original_ioc if original_ioc not in ("", "unknown_ioc") else ioc,
+        "ioc_port": ioc_port,
+        "rule_id": rule_id,
+        "document_id": document_id,
+        "document_index": document_index,
+        "source_ip": source_ip,
+        "dest_ip": dest_ip,
+        "port": structured_port,
         "mode": state.get("mode"),
         "alert_file": alert_f if "alert_f" in locals() else state.get("alert_file"),
         "sysmon_file": sysmon_f if "sysmon_f" in locals() else state.get("sysmon_file"),
@@ -508,7 +745,8 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         "victim_ip": victim_ip,
         "matched_records_count": matched_count,
         "target_timestamp": target_ts,
-        "time_window_minutes": window,
+        "time_window_minutes": user_window if user_window else window,
+        "recommended_window_minutes": recommended_window,
         "min_severity_level": min_lvl,
         "trigger_min_level": trigger_threshold if (state.get("mode") in ("wazuh_live", "wazuh_offline") or is_wazuh_offline) else state.get("trigger_min_level"),
         "correlation_min_level": state.get("correlation_min_level"),
@@ -533,6 +771,11 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         "verification_chain": [audit_entry],
         "errors": [result["error"]] if "error" in result else []
     }
+
+def reject_input_node(state: CaseState) -> Dict[str, Any]:
+    """Terminal guard for invalid input; triage already wrote the rejection report."""
+    return {}
+
 
 def close_benign_node(state: CaseState) -> Dict[str, Any]:
     """
@@ -781,53 +1024,6 @@ def step_executor_node(state: CaseState) -> Dict[str, Any]:
         "verification_chain": [audit_entry]
     }
 
-def fast_path_node(state: CaseState) -> Dict[str, Any]:
-    """
-    Tier 1: Sàng lọc nhanh ngoại biên (Fast-Path Triage), 0 Token LLM, hoàn thành trong <1s.
-    Bảo đảm hợp đồng dữ liệu đầy đủ cho main.py (final_report_path, status, verification_chain).
-    """
-    out_dir = state.get("output_dir", "./reports")
-    os.makedirs(out_dir, exist_ok=True)
-    report_file = os.path.join(out_dir, "fast_path_summary.md")
-    ioc = clean_ioc(state.get("ioc", "UNKNOWN"))
-    
-    tech = state.get("mitre_context", {}).get("technique", {})
-    tech_id = tech.get("id", "T1595")
-    tech_name = tech.get("name", "Active Scanning")
-    tactic = tech.get("tactics", ["Reconnaissance"])[0] if tech.get("tactics") else "Reconnaissance"
-    
-    summary_content = (
-        f"# BÁO CÁO SÀNG LỌC NGOẠI BIÊN NHANH (TIER 1 FAST-PATH TRIAGE)\n\n"
-        f"- **Mục tiêu IOC:** `{ioc}`\n"
-        f"- **Mốc thời gian:** `{state.get('target_timestamp', 'N/A')}`\n"
-        f"- **Kỹ thuật MITRE:** `{tactic} - {tech_id} ({tech_name})`\n"
-        f"- **Trạng thái phòng thủ:** Lưu lượng thăm dò/quét cổng ngoại biên đã bị Tường lửa/IDS phát hiện và chặn đứng (Drop/Block/Reject).\n"
-        f"- **Đánh giá rủi ro:** Không phát hiện dấu hiệu xâm nhập sâu vào máy trạm nội bộ (False Alarm / Noise Reduction).\n"
-        f"- **Kết luận điều tra:** Vụ việc được phân loại là rác cảnh báo và đóng tự động trong <1 giây.\n"
-        f"- **Trạng thái:** `closed_noise`\n"
-    )
-    
-    with open(report_file, "w", encoding="utf-8") as f:
-        f.write(summary_content)
-    debugger.record_file_access(report_file, "WRITE", "Lưu báo cáo sàng lọc nhanh ngoại vi Fast-Path")
-    debugger.export_debug_reports(output_dir=out_dir, ioc=ioc)
-        
-    audit_entry = {
-        "phase": "Tier 1 - Fast-Path",
-        "tool": "fast_path_node",
-        "timestamp": str(datetime.now(timezone.utc)),
-        "ioc": ioc,
-        "status": "SUCCESS",
-        "verdict": "CLOSED_NOISE"
-    }
-    
-    return attach_html_output(state, {
-        "final_report_path": report_file,
-        "final_report_md": summary_content,
-        "status": "closed_noise",
-        "verification_chain": [audit_entry]
-    }, renderer=render_html_report)
-
 def re_triage_router(state: CaseState) -> str:
     """
     Router điều khiển chu trình Re-Triage trong LangGraph StateGraph (State Machine OODA):
@@ -944,7 +1140,21 @@ def host_node(state: CaseState) -> Dict[str, Any]:
     log_path = os.path.join(out_dir, "log_collector_result.json")
     victim_ip = state.get("victim_ip", "Unknown")
     target_ts = state.get("target_timestamp", "Unknown")
-    
+
+    existing_host = state.get("host_evidence")
+    if existing_host and existing_host.get("status") != "SKIPPED" and existing_host.get("output_file"):
+        return {
+            "host_evidence": {**existing_host, "status": "REUSED"},
+            "verification_chain": [{
+                "phase": "Phase 2 - Host Evidence Collection",
+                "tool": "collect_logs.py",
+                "timestamp": str(datetime.now(timezone.utc)),
+                "status": "REUSED",
+                "output_file": existing_host.get("output_file"),
+                "note": "Reused host evidence already collected in this investigation",
+            }],
+        }
+
     # Ở chế độ single_domain chỉ có Network: Bỏ qua thu thập Host chỉ khi không có danh tính nạn nhân cụ thể
     has_victim = bool(
         (victim_ip and victim_ip not in ("Unknown", "local_or_internal"))
@@ -1099,7 +1309,21 @@ def network_node(state: CaseState) -> Dict[str, Any]:
     net_path = os.path.join(out_dir, "network_analyzer_result.json")
     attacker_ip = state.get("attacker_ip") or state["ioc"]
     target_ts = state.get("target_timestamp", "Unknown")
-    
+
+    existing_net = state.get("network_evidence")
+    if existing_net and existing_net.get("status") != "SKIPPED" and existing_net.get("output_file"):
+        return {
+            "network_evidence": {**existing_net, "status": "REUSED"},
+            "verification_chain": [{
+                "phase": "Phase 2 - Network Evidence Collection",
+                "tool": "analyze_network.py",
+                "timestamp": str(datetime.now(timezone.utc)),
+                "status": "REUSED",
+                "output_file": existing_net.get("output_file"),
+                "note": "Reused network evidence already collected in this investigation",
+            }],
+        }
+
     # Ở chế độ single_domain chỉ có Host: Bỏ qua thu thập Network nhưng vẫn ghi vết kiểm toán
     if state.get("target_domains") == ["host"]:
         audit_entry = {
@@ -1207,12 +1431,29 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
         assessment = state.get("evidence_assessment") or {}
         # Co-occurrence or a reputation lookup is not confirmation of compromise.
         # Live correlation uses host-scoped GUID links and temporal auth chains.
+        portproxy_links = []
+        portproxy_error = None
+        if state.get("mode") == "wazuh_live":
+            try:
+                from orchestrator.wazuh_api_client import WazuhLiveClient
+                portproxy_links = extract_portproxy_links(
+                    WazuhLiveClient().search_portproxy_events(
+                        time_range=(state.get("wazuh_search") or {}).get("time_range")
+                    ),
+                    victim_ip=state.get("victim_ip"),
+                )
+            except Exception as exc:
+                portproxy_error = type(exc).__name__
         correlation = {"lineage": assessment.get("lineage", []),
                        "process_network_links": [conn for conn in assessment.get("connections", [])
                                                  if conn.get("process_evidence_ref")],
                        "auth_chains": assessment.get("auth_chains", []),
-                       "scan_patterns": assessment.get("scan_patterns", [])}
+                       "scan_patterns": assessment.get("scan_patterns", []),
+                       "portproxy_links": portproxy_links}
+        if portproxy_error:
+            correlation["portproxy_error"] = portproxy_error
         manifest = {"iocs": [], "commands": [], "correlation": correlation,
+                    "portproxy_links": portproxy_links,
                     "note": "Observed peers remain evidence; no automatic malicious confirmation from co-occurrence."}
         with open(manifest_path, "w", encoding="utf-8") as f:
             json.dump(manifest, f, ensure_ascii=False, indent=2)
@@ -1220,7 +1461,8 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
                 "needs_pivot": False,
                 "verification_chain": [{"phase": "Phase 3 - Source-cited Correlation", "status": "SUCCESS",
                                         "lineage_links": len(correlation["lineage"]),
-                                        "process_network_links": len(correlation["process_network_links"])}]}
+                                        "process_network_links": len(correlation["process_network_links"]),
+                                        "portproxy_links": len(portproxy_links)}]}
     log_path = os.path.join(out_dir, "log_collector_result.json")
     net_path = os.path.join(out_dir, "network_analyzer_result.json")
     triage_path = os.path.join(out_dir, "triage_context.json")
@@ -1345,12 +1587,21 @@ def _report_live_case(state: CaseState) -> Dict[str, Any]:
                "", assessment_markdown(assessment, state.get("wazuh_search")), "",
                "## Tiến trình và tài khoản quan sát được", "",
                "| UTC | Tài khoản | Image | Parent | Command | Evidence ID |", "|---|---|---|---|---|---|"]
-    for proc in assessment.get("processes", [])[:200]:
+    for proc in prioritize_processes(assessment.get("processes", []), limit=200):
         values = [proc.get("time"), proc.get("user"), proc.get("image"), proc.get("parent_image"),
                   proc.get("command_line"), proc["evidence_ref"]["id"]]
         content.append("| " + " | ".join(str(v or "").replace("|", "\\|").replace("\n", " ") for v in values) + " |")
     if len(assessment.get("processes", [])) > 200:
-        content.append("Bảng hiển thị 200 tiến trình đầu; xem evidence_assessment.json để có toàn bộ dữ liệu.")
+        content.append("Bảng hiển thị 200 tiến trình ưu tiên theo rủi ro; xem evidence_assessment.json để có toàn bộ dữ liệu.")
+    portproxy_links = (state.get("correlation_results") or {}).get("portproxy_links") or []
+    if portproxy_links:
+        content.extend(["", "## Pivot portproxy (T1090)", ""])
+        for link in portproxy_links:
+            content.append(
+                f"- Pivot host `{link.get('pivot_host')}` listen `:{link.get('listen_port')}` "
+                f"→ `{link.get('connect_address')}:{link.get('connect_port')}` "
+                f"(evidence `{link.get('evidence_ref')}`)"
+            )
     content.extend(["", "## Các bước điều tra và thẩm định", ""])
     for step in state.get("re_triage_history", []):
         content.append(f"- Bước {step['step']}: {step.get('hypothesis')}. Kết quả `{step.get('verdict')}`: {step.get('reasoning')}.")
@@ -1362,11 +1613,15 @@ def _report_live_case(state: CaseState) -> Dict[str, Any]:
                     "- Đối chiếu ProcessGuid, ParentProcessGuid, timestamp và tài khoản trong các document ID đã dẫn.",
                     "- Bổ sung mail/application/audit và flow telemetry còn thiếu; xác minh quyền thực thi và hành vi chuyển dữ liệu.",
                     "- Analyst kiểm tra trước khi quyết định ứng phó; agent không thay đổi endpoint hoặc SIEM."])
+    host_for_llm = dict(state.get("host_evidence") or {})
+    host_for_llm["suspicious_processes"] = prioritize_processes(
+        assessment.get("processes", []), limit=15
+    )
     ai_review = generate_ai_analysis(
         ioc=ioc, attacker_ip=state.get("attacker_ip") or "Unknown",
         victim_ip=state.get("victim_ip") or "Unknown", target_timestamp=state.get("target_timestamp") or "Unknown",
         triage_data=state.get("triage_context") or {}, recon_data=state.get("initial_recon") or {},
-        log_data=state.get("host_evidence") or {}, net_data=state.get("network_evidence") or {},
+        log_data=host_for_llm, net_data=state.get("network_evidence") or {},
         manifest_data=state.get("pivot_manifest") or {}, pivot_summary=state.get("pivot_summary") or {}
     )
     if ai_review:
@@ -1374,7 +1629,7 @@ def _report_live_case(state: CaseState) -> Dict[str, Any]:
     else:
         content.extend(["", "LLM chưa cung cấp diễn giải trong lượt chạy này; kết quả trên dùng phân tích Python có thể kiểm chứng."])
     content = "\n".join(content)
-    path = os.path.join(out_dir, "IR_REPORT_" + re.sub(r"[^\w.-]", "_", ioc) + ".md")
+    path = os.path.join(out_dir, "IR_REPORT_" + safe_report_basename(ioc) + ".md")
     with open(path, "w", encoding="utf-8") as f:
         f.write(content)
     debug_files = debugger.export_debug_reports(output_dir=out_dir, ioc=ioc)
@@ -1668,7 +1923,7 @@ def report_node(state: CaseState) -> Dict[str, Any]:
 
     report_content = "\n".join(lines)
     
-    safe_ioc_filename = re.sub(r'[^\w\.-]', '_', ioc)
+    safe_ioc_filename = safe_report_basename(ioc)
     main_report_file = os.path.join(out_dir, f"IR_REPORT_{safe_ioc_filename}.md")
     backup_report_file = os.path.join(out_dir, "BAO_CAO_IR.md")
     

@@ -28,10 +28,10 @@ def load_wazuh_config() -> Dict[str, Any]:
         "enabled": True,
         "api_url": "https://localhost:55000",
         "api_user": "wazuh-wui",
-        "api_password": "MyS3cr37P450r.*-",
+        "api_password": "",
         "indexer_url": "https://localhost:9200",
         "indexer_user": "admin",
-        "indexer_password": "SecretPassword",
+        "indexer_password": "",
         "verify_ssl": False,
         "timeout": 5,
         "recent_hours": 1,
@@ -99,6 +99,14 @@ class WazuhLiveClient:
         self.api_auth = (self.cfg["api_user"], self.cfg["api_password"])
         self.verify_ssl = self.cfg.get("verify_ssl", False)
         self.timeout = self.cfg.get("timeout", 5)
+        self.time_field = (os.getenv("WAZUH_TIME_FIELD") or self.cfg.get("time_field") or "timestamp").strip()
+        if self.time_field not in ("timestamp", "soc_time"):
+            raise ValueError("time_field must be 'timestamp' or 'soc_time'")
+        self.replay_prefix = (
+            os.getenv("WAZUH_REPLAY_PREFIX")
+            or self.cfg.get("replay_location_prefix")
+            or ""
+        ).strip()
         self._jwt_token: Optional[str] = None
         self.last_search: Dict[str, Any] = {}
         self.last_query: Dict[str, Any] = {}
@@ -218,6 +226,21 @@ class WazuhLiveClient:
                 except Exception:
                     pass
 
+    def _replay_excluded(self) -> bool:
+        """Exclude the configured replay location prefix from live investigations."""
+        if not self.replay_prefix:
+            return False
+        env = os.getenv("WAZUH_INCLUDE_REPLAY", "").strip().lower()
+        if env in ("1", "true", "yes", "on"):
+            return False
+        return not bool(self.cfg.get("include_replay", False))
+
+    def _apply_replay_filter(self, query: Dict[str, Any]) -> Dict[str, Any]:
+        if self._replay_excluded():
+            clause = {"bool": {"must_not": [{"prefix": {"location": self.replay_prefix}}]}}
+            query.setdefault("query", {}).setdefault("bool", {}).setdefault("filter", []).append(clause)
+        return query
+
     @staticmethod
     def _time_range(time_range: Optional[Dict[str, str]] = None) -> Dict[str, str]:
         """All live searches are bounded to at most fourteen days."""
@@ -253,16 +276,103 @@ class WazuhLiveClient:
             "query": {
                 "bool": {
                     "filter": [
-                        {"range": {"timestamp": t_range}},
+                        {"range": {self.time_field: t_range}},
                         {"range": {"rule.level": {"gte": threshold}}}
                     ]
                 }
             },
-            "sort": [{"rule.level": {"order": "desc"}}, {"timestamp": {"order": "desc"}}]
+            "sort": [{"rule.level": {"order": "desc"}}, {self.time_field: {"order": "desc"}}]
         }
+        self._apply_replay_filter(query)
         return self._query_indexer(query, index_pattern="wazuh-alerts-*")
 
-    def search_alerts_by_ioc(self, ioc: str, size: int = 500, target_timestamp: Optional[str] = None) -> List[Dict[str, Any]]:
+    @staticmethod
+    def _port_clause(port: int) -> Dict[str, Any]:
+        values = [port, str(port)]
+        fields = (
+            "data.dstport", "data.destinationPort", "data.destport",
+            "data.win.eventdata.destinationPort",
+        )
+        should = [{ "term": {field: value}} for field in fields for value in values]
+        return {"bool": {"should": should, "minimum_should_match": 1}}
+
+    def search_alerts_by_rule_id(self, rule_id: str, size: int = 500,
+                                 time_range: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
+        query = {
+            "size": min(max(1, size), 500),
+            "query": {"bool": {"filter": [
+                {"term": {"rule.id": str(rule_id)}},
+                {"range": {self.time_field: self._time_range(time_range)}},
+            ]}},
+            "sort": [{self.time_field: {"order": "desc"}}],
+        }
+        self._apply_replay_filter(query)
+        return self._query_indexer(query, index_pattern="wazuh-alerts-*")
+
+    def search_by_document_id(self, document_id: str,
+                              index_pattern: str = "wazuh-alerts-*,wazuh-archives-*") -> List[Dict[str, Any]]:
+        query = {"size": 1, "query": {"ids": {"values": [str(document_id)]}}}
+        return self._query_indexer(query, index_pattern=index_pattern)
+
+    def search_portproxy_events(self, time_range: Optional[Dict[str, str]] = None,
+                                size: int = 200) -> List[Dict[str, Any]]:
+        """Find netsh portproxy commands across hosts (S3 pivot)."""
+        query = {
+            "size": min(max(1, size), 500),
+            "query": {"bool": {"filter": [
+                {"range": {self.time_field: self._time_range(time_range)}},
+                {"bool": {"should": [
+                    {"match_phrase": {"data.win.eventdata.commandLine": "portproxy"}},
+                    {"match_phrase": {"data.CommandLine": "portproxy"}},
+                    {"match_phrase": {"full_log": "portproxy"}},
+                ], "minimum_should_match": 1}},
+            ]}},
+            "sort": [{self.time_field: {"order": "desc"}}],
+        }
+        self._apply_replay_filter(query)
+        return self._query_indexer(query)
+
+    def search_alerts_by_entities(self, source_ip: Optional[str] = None,
+                                  dest_ip: Optional[str] = None,
+                                  port: Optional[int] = None,
+                                  rule_id: Optional[str] = None,
+                                  start_time: Optional[str] = None,
+                                  end_time: Optional[str] = None,
+                                  size: int = 500) -> List[Dict[str, Any]]:
+        filters = []
+        if source_ip:
+            filters.append({"bool": {"should": [
+                {"match_phrase": {"data.srcip": source_ip}},
+                {"match_phrase": {"data.SourceIp": source_ip}},
+                {"match_phrase": {"data.win.eventdata.sourceIp": source_ip}},
+            ], "minimum_should_match": 1}})
+        if dest_ip:
+            filters.append({"bool": {"should": [
+                {"match_phrase": {"data.dstip": dest_ip}},
+                {"match_phrase": {"data.DestinationIp": dest_ip}},
+                {"match_phrase": {"data.win.eventdata.destinationIp": dest_ip}},
+            ], "minimum_should_match": 1}})
+        if port is not None:
+            filters.append(self._port_clause(port))
+        if rule_id:
+            filters.append({"term": {"rule.id": str(rule_id)}})
+        if start_time and end_time:
+            filters.append({"range": {self.time_field: self._time_range(
+                {"gte": start_time, "lte": end_time}
+            )}})
+        else:
+            filters.append({"range": {self.time_field: self._time_range(None)}})
+        query = {
+            "size": min(max(1, size), 500),
+            "query": {"bool": {"filter": filters}},
+            "sort": [{self.time_field: {"order": "desc"}}],
+        }
+        self._apply_replay_filter(query)
+        return self._query_indexer(query)
+
+    def search_alerts_by_ioc(self, ioc: str, size: int = 500, target_timestamp: Optional[str] = None,
+                             window_minutes: Optional[int] = None,
+                             port: Optional[int] = None) -> List[Dict[str, Any]]:
         """Search recent alerts first; expand lookback on zero hits. Supports target_timestamp."""
         recent_hours = float(self.cfg.get("recent_hours", 1))
         if not 0 < recent_hours <= 7 * 24:
@@ -285,7 +395,7 @@ class WazuhLiveClient:
             lookback_list = [recent_hours, 7 * 24, 14 * 24]
 
         self.last_search = {"attempts": [], "max_lookback_days": 14,
-                            "status": "searching"}
+                            "status": "searching", "replay_excluded": self._replay_excluded()}
         query = {
             "size": size,
             "query": {
@@ -305,8 +415,11 @@ class WazuhLiveClient:
                     "minimum_should_match": 1
                 }
             },
-            "sort": [{"timestamp": {"order": "desc"}}]
+            "sort": [{self.time_field: {"order": "desc"}}]
         }
+        self._apply_replay_filter(query)
+        if port is not None:
+            query["query"]["bool"].setdefault("filter", []).append(self._port_clause(port))
         trigger_threshold = int(
             os.getenv("WAZUH_TRIGGER_MIN_LEVEL")
             or os.getenv("WAZUH_MIN_ALERT_LEVEL")
@@ -314,14 +427,21 @@ class WazuhLiveClient:
         )
         fallback_wave = None
         fallback_search_meta = None
-        unique_lookbacks = list(dict.fromkeys(lookback_list))
+        if window_minutes is not None:
+            requested = int(window_minutes)
+            if requested <= 0:
+                raise ValueError("window_minutes must be greater than zero")
+            lookback_minutes = [requested, 60, 360, 1440]
+        else:
+            lookback_minutes = [int(hours * 60) for hours in lookback_list]
+        unique_lookbacks = list(dict.fromkeys(lookback_minutes))
 
-        for idx, hours in enumerate(unique_lookbacks):
+        for idx, minutes in enumerate(unique_lookbacks):
             if is_historical:
-                t_gte = (anchor - timedelta(hours=hours)).isoformat()
-                t_lte = (anchor + timedelta(hours=hours)).isoformat()
+                t_gte = (anchor - timedelta(minutes=minutes)).isoformat()
+                t_lte = (anchor + timedelta(minutes=minutes)).isoformat()
             else:
-                t_gte = (anchor - timedelta(hours=hours)).isoformat()
+                t_gte = (anchor - timedelta(minutes=minutes)).isoformat()
                 t_lte = anchor.isoformat()
 
             time_range = self._time_range({
@@ -329,14 +449,16 @@ class WazuhLiveClient:
                 "lte": t_lte
             })
             bounded_query = deepcopy(query)
+            existing_filter = bounded_query["query"]["bool"].get("filter", [])
             bounded_query["query"]["bool"]["filter"] = [
-                {"range": {"timestamp": time_range}}
-            ]
-            attempt = {"lookback_hours": hours, "time_range": time_range}
+                {"range": {self.time_field: time_range}}
+            ] + existing_filter
+            attempt = {"lookback_minutes": minutes, "lookback_hours": round(minutes / 60, 6),
+                       "time_range": time_range}
             self.last_search["attempts"].append(attempt)
             self.last_search["time_range"] = time_range
             def _parse_ts(e):
-                ts = e.get("timestamp") or ""
+                ts = e.get(self.time_field) or e.get("timestamp") or ""
                 try:
                     return datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
                 except Exception:
@@ -347,7 +469,7 @@ class WazuhLiveClient:
                 hits = [h for h in candidates if matches_ioc(h, ioc)]
                 if is_historical:
                     # Lọc bỏ các bản ghi bị lệch ingestion/replay quá xa mốc anchor (chống contamination)
-                    max_allowed_delta = max(hours * 3600 * 2, 24 * 3600)
+                    max_allowed_delta = max(minutes * 60 * 2, 24 * 3600)
                     hits = [h for h in hits if abs((_parse_ts(h) - anchor).total_seconds()) <= max_allowed_delta]
                 if not hits and self.last_query.get("truncated"):
                     raise WazuhQueryError("IOC search candidate limit reached; narrow the scope before concluding no matches")
@@ -410,8 +532,8 @@ class WazuhLiveClient:
                         {
                             "wave_index": w_idx + 1,
                             "count": len(w),
-                            "first_seen": w[0].get("timestamp"),
-                            "last_seen": w[-1].get("timestamp")
+                            "first_seen": w[0].get(self.time_field) or w[0].get("timestamp"),
+                            "last_seen": w[-1].get(self.time_field) or w[-1].get("timestamp")
                         }
                         for w_idx, w in enumerate(waves)
                     ]
@@ -432,6 +554,11 @@ class WazuhLiveClient:
             self.last_search.update(fallback_search_meta)
             return fallback_wave
         self.last_search["status"] = "not_found"
+        if self._replay_excluded():
+            self.last_search["warning"] = (
+                f"{self.replay_prefix} records were excluded; set WAZUH_INCLUDE_REPLAY=1 "
+                "to query a replay export."
+            )
         return []
 
     def enrich_endpoint_telemetry(self, dest_ip: str, size: int = 500,
@@ -453,13 +580,14 @@ class WazuhLiveClient:
             "size": min(max(1, size), 500),
             "query": {
                 "bool": {
-                    "filter": [{"range": {"timestamp": self._time_range(time_range)}}],
+                    "filter": [{"range": {self.time_field: self._time_range(time_range)}}],
                     "should": identities,
                     "minimum_should_match": 1
                 }
             },
-            "sort": [{"timestamp": {"order": "desc"}}]
+            "sort": [{self.time_field: {"order": "desc"}}]
         }
+        self._apply_replay_filter(query)
         return self._query_indexer(query)
 
     def search_network_events(self, src_ip: str, size: int = 500,
@@ -469,7 +597,7 @@ class WazuhLiveClient:
             "size": min(max(1, size), 500),
             "query": {
                 "bool": {
-                    "filter": [{"range": {"timestamp": self._time_range(time_range)}}],
+                    "filter": [{"range": {self.time_field: self._time_range(time_range)}}],
                     "should": [
                         {"match": {"data.srcip": src_ip}},
                         {"match": {"data.dstip": src_ip}},
@@ -480,6 +608,7 @@ class WazuhLiveClient:
                     "minimum_should_match": 1
                 }
             },
-            "sort": [{"timestamp": {"order": "desc"}}]
+            "sort": [{self.time_field: {"order": "desc"}}]
         }
+        self._apply_replay_filter(query)
         return [h for h in self._query_indexer(query) if matches_ioc(h, src_ip)]

@@ -22,6 +22,8 @@ from orchestrator.graph import graph
 from orchestrator.state import CaseState
 from orchestrator.observability import get_run_config
 from orchestrator.analyst_debugger import debugger
+from orchestrator.schemas import validate_case_input
+from orchestrator.run_paths import effective_output_dir
 
 def load_config():
     config_path = "config.json"
@@ -72,7 +74,7 @@ def main():
     parser.add_argument("--correlation-min-level", type=int, default=None, help="Ngưỡng gom sự kiện liên đới (Tier 2, mặc định 5)")
     parser.add_argument(
         "--mode", 
-        choices=["benchmark", "botsv1_offline", "wazuh_live"], 
+        choices=["benchmark", "botsv1_offline", "wazuh_offline", "wazuh_live"], 
         default="botsv1_offline", 
         help="Chế độ chạy: 'benchmark' (Skill Sandbox), 'botsv1_offline' (Ground-Truth Incident), hoặc 'wazuh_live' (Live SIEM)"
     )
@@ -81,6 +83,12 @@ def main():
     parser.add_argument("--alert-file", default=None, help="Đường dẫn tệp alert tùy biến")
     parser.add_argument("--sysmon-file", default=None, help="Đường dẫn tệp sysmon tùy biến")
     parser.add_argument("--network-file", default=None, help="Đường dẫn tệp network tùy biến")
+    parser.add_argument("--rule-id", default=None, help="Truy vấn Wazuh theo rule.id")
+    parser.add_argument("--document-id", default=None, help="Truy vấn OpenSearch theo _id")
+    parser.add_argument("--document-index", default=None, help="Index cụ thể cho --document-id")
+    parser.add_argument("--source-ip", default=None, help="Structured query: source IP")
+    parser.add_argument("--dest-ip", default=None, help="Structured query: destination IP")
+    parser.add_argument("--port", type=int, default=None, help="Structured query: destination port")
     parser.add_argument("--output-dir", default=None, help="Thư mục xuất báo cáo (mặc định ./reports)")
     args = parser.parse_args()
 
@@ -104,9 +112,10 @@ def main():
         print("=" * 70)
         return
 
-    # Đối với điều tra sự cố, bắt buộc phải có target IOC hoặc target_timestamp (Time-First hunting)
-    if not args.ioc and not getattr(args, "target_timestamp", None):
-        print("[!] Lỗi: Cần cung cấp ít nhất --ioc hoặc --target-timestamp để bắt đầu điều tra sự cố. Ví dụ: --ioc 40.80.148.42 hoặc --target-timestamp 2026-10-15T14:30:00Z")
+    # Đối với điều tra sự cố, cần ít nhất một selector hoặc mốc thời gian.
+    selectors = (args.rule_id, args.document_id, args.source_ip, args.dest_ip, args.port)
+    if not args.ioc and not getattr(args, "target_timestamp", None) and not any(selectors):
+        print("[!] Lỗi: Cần cung cấp --ioc, --target-timestamp, --rule-id, --document-id hoặc structured query (--source-ip/--dest-ip/--port).")
         sys.exit(1)
 
     normalized_mode = args.mode
@@ -160,6 +169,12 @@ def main():
 
     initial_state: CaseState = {
         "ioc": args.ioc,
+        "rule_id": args.rule_id,
+        "document_id": args.document_id,
+        "document_index": args.document_index,
+        "source_ip": args.source_ip,
+        "dest_ip": args.dest_ip,
+        "port": args.port,
         "mode": normalized_mode,
         "dataset_mode": args.dataset_mode,
         "alert_file": alert_file,
@@ -188,8 +203,15 @@ def main():
         "errors": []
     }
 
+    _, validation_errors = validate_case_input(initial_state)
+    if validation_errors:
+        print("[!] Lỗi input không hợp lệ:")
+        for error in validation_errors:
+            print(f"    - {error}")
+        sys.exit(2)
+
     start_time = datetime.now()
-    
+
     # Cấu hình Run Config cho LangSmith Tracing & Metadata
     run_config = get_run_config(
         mode=normalized_mode, 
@@ -211,8 +233,9 @@ def main():
     print(f"[*] Báo cáo lưu tại:          {final_state.get('final_report_path')}")
     if final_state.get("final_report_html_path"):
         print(f"[*] HTML bổ sung:            {final_state['final_report_html_path']}")
-    print(f"[*] Vết kiểm toán Analyst:    {os.path.join(output_dir, 'ANALYST_EXECUTION_TRACE.md')}")
-    print(f"[*] Dữ liệu máy đọc (JSON):   {os.path.join(output_dir, 'soc_analyst_debug_trace.json')}")
+    resolved_dir = effective_output_dir(final_state, output_dir)
+    print(f"[*] Vết kiểm toán Analyst:    {os.path.join(resolved_dir, 'ANALYST_EXECUTION_TRACE.md')}")
+    print(f"[*] Dữ liệu máy đọc (JSON):   {os.path.join(resolved_dir, 'soc_analyst_debug_trace.json')}")
     print(f"[*] Chuỗi kiểm chứng (Verification Steps): {len(final_state.get('verification_chain', []))} bước")
     print("=" * 70)
 

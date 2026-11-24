@@ -1,0 +1,20 @@
+playbook_id: PB-MITRE-T1547.001
+name: Playbook Điều tra Registry Run Keys / Startup Folder (T1547.001)
+mitre_attack:
+  tactic: TA0003 - Persistence
+  technique: T1547.001
+trigger_conditions:
+  technique_id: T1547.001
+  keywords:
+  - T1547.001
+  - registry run keys / startup folder
+recommended_tier: dynamic_re_triage
+target_domain: host
+investigation_chain:
+- step: 1
+  hypothesis: Phát hiện can thiệp khóa Registry Run (CurrentVersion\\Run)
+  d3fend_countermeasure: D3-RMA (Registry Modification Analysis)
+  query_slot:
+    entity_type: process
+    target_field: command_line
+    time_window_before_mins: 15

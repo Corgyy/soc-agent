@@ -1,0 +1,44 @@
+pack: candidate
+source: process
+provenance: project
+status: draft
+notes: >
+  New detections that are not part of the legacy if/else baseline. They are
+  intentionally excluded from the core parity pack.
+
+rules:
+  - id: DET-POWERSHELL-ENCODED
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 60
+    description: PowerShell encoded command.
+    match:
+      all:
+        - field: command_line
+          regex: '-(?:enc|encodedcommand|e|ec)\s+[A-Za-z0-9+/=]{8,}'
+    finding:
+      kind: powershell_encoded
+      technique: T1059.001
+      status: suspicious
+      detail: Encoded PowerShell command observed.
+    tags: [execution, obfuscation]
+
+  - id: DET-CREDENTIAL-DUMP
+    version: 1
+    provenance: project
+    enabled: true
+    source: process
+    priority: 100
+    description: Credential dumping indicators.
+    match:
+      any:
+        - field: command_line
+          regex: 'mimikatz|comsvcs\.dll|minidump|procdump|lsass\.dmp'
+    finding:
+      kind: credential_dumping
+      technique: T1003.001
+      status: critical
+      detail: Credential dumping indicator observed.
+    tags: [credential-access, critical]

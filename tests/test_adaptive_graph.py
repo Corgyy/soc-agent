@@ -60,13 +60,15 @@ def test_wazuh_query_generator_dsl_builder():
 
 def test_adaptive_graph_routers():
     """Kiểm thử logic rẽ nhánh thích ứng theo Tier."""
-    # 1. Tier 1 Fast-Path
-    state_fast: CaseState = {
+    # 1. INFORMATIONAL_ONLY -> vẫn điều tra đầy đủ (A2)
+    state_info: CaseState = {
         "ioc": "scan_test",
-        "investigation_tier": "fast_path",
+        "status": "INFORMATIONAL_ONLY",
+        "triage_context": {"status": "INFORMATIONAL_ONLY"},
+        "investigation_tier": "single_domain",
         "target_domains": ["network"]
     } # type: ignore
-    assert route_after_triage(state_fast) == "fast_path"
+    assert route_after_triage(state_info) == "recon"
     
     # 2. Tier 2 Single-Domain Host -> Đi vào trục điều tra chuyên sâu
     state_single_host: CaseState = {
@@ -118,7 +120,7 @@ def test_missing_ioc_evidence_does_not_close_false_positive(tmp_path):
     assert res["status"] not in ["closed_noise", "closed_false_positive"]
     assert res["final_report_path"] is not None
     assert os.path.exists(res["final_report_path"])
-    assert len(res["verification_chain"]) >= 2 # Triage + Fast-Path
+    assert len(res["verification_chain"]) >= 2 # Triage + investigation
 
 def test_playbook_engine_resolution():
     """Kiểm thử động cơ phân giải Playbook 3 cấp độ (3-Tier Playbook Resolution)."""

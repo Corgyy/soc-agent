@@ -1,10 +1,12 @@
+from functools import wraps
 from langgraph.graph import StateGraph, START, END
 from orchestrator.state import CaseState
-from orchestrator.analyst_debugger import live_trace_router_decision
+from orchestrator.schemas import CaseInputState
+from orchestrator.analyst_debugger import debugger, debugger_scope, live_trace_router_decision
 from orchestrator.nodes import (
     triage_node,
-    fast_path_node,
     step_executor_node,
+    reject_input_node,
     close_benign_node,
     re_triage_router,
     recon_node,
@@ -16,60 +18,37 @@ from orchestrator.nodes import (
     benchmark_node
 )
 
-def route_investigation_mode(state: CaseState) -> str:
-    """
-    Router điều hướng cấp cao nhất theo chế độ chạy được chọn trên LangGraph Studio hoặc CLI.
-    - 'benchmark' -> Chạy Benchmark Runner đánh giá năng lực skill, sau đó kết thúc (END).
-    - Mặc định / chế độ khác -> Bắt đầu quy trình điều tra thích ứng (Triage Node).
-    """
-    mode = state.get("mode")
-    if mode == "benchmark":
-        decision = "benchmark_runner"
-        reason = "Chế độ benchmark được chọn -> Chạy Benchmark Runner đánh giá năng lực skill"
-    else:
-        decision = "triage"
-        reason = "Chế độ điều tra sự cố -> Bắt đầu quy trình Triage"
-    live_trace_router_decision(
-        router_name="route_investigation_mode",
-        decision=decision,
-        reason=reason,
-        criteria={"mode": mode}
-    )
-    return decision
-
 def route_after_triage(state: CaseState) -> str:
     """
-    Router phân tầng điều tra thích ứng (Adaptive Tier Routing):
+    Router phân tầng điều tra (Adaptive Tier Routing):
     - Mọi Alert có Playbook và chuỗi điều tra (investigation_chain) đều bắt buộc
       bước vào State Machine Re-Triage Loop (step_executor) để kiểm chứng bằng chứng.
-    - Trường hợp không có chuỗi điều tra:
-      + Nếu investigation_tier == 'fast_path' và không có cảnh báo endpoint -> rẽ fast_path.
-      + Hoặc nếu status == 'INFORMATIONAL_ONLY' -> rẽ fast_path (đóng nhanh 0 token).
-      + Ngược lại -> bắt đầu trực tiếp từ trục điều tra chuyên sâu OSINT (recon).
+    - Cảnh báo dưới ngưỡng mở ca (INFORMATIONAL_ONLY) KHÔNG được đóng sớm:
+      vẫn đi trục điều tra chuyên sâu để tránh bỏ sót tấn công thật (A2).
+    - Trường hợp không có chuỗi điều tra -> bắt đầu từ recon.
     """
     chain = state.get("mitre_context", {}).get("investigation_chain", [])
     tier = state.get("investigation_tier", "full_ir")
     triage_ctx = state.get("triage_context") or {}
     status = state.get("status") or triage_ctx.get("status")
-    is_endpoint_alert = bool(triage_ctx.get("agent_id") or (triage_ctx.get("inferred_entities", {}).get("agent_ids")))
-    
-    if status == "INFORMATIONAL_ONLY":
-        decision = "fast_path"
-        reason = "Cảnh báo dưới ngưỡng mở ca (INFORMATIONAL_ONLY) -> Đóng ticket nhanh qua Fast-Path"
+
+    if status == "INVALID_INPUT":
+        decision = "reject_input"
+        reason = "Input không hợp lệ -> dừng trước khi gọi bất kỳ skill/LLM nào"
+    elif status == "INFORMATIONAL_ONLY":
+        decision = "recon"
+        reason = "Cảnh báo dưới ngưỡng mở ca -> vẫn điều tra đầy đủ (A2), không đóng sớm"
     elif chain and len(chain) > 0:
         decision = "step_executor"
         reason = f"Cảnh báo có Playbook và chuỗi kiểm chứng ({len(chain)} bước) -> Bắt đầu Re-Triage Loop"
-    elif tier == "fast_path" and not is_endpoint_alert:
-        decision = "fast_path"
-        reason = "Phân tầng Fast-Path (Ngoại vi bị chặn, không phát sinh trên Endpoint) -> Đóng ticket nhanh 0 token"
     else:
         decision = "recon"
-        reason = "Cảnh báo Endpoint hoặc không có Playbook bước kiểm chứng -> Bắt đầu trục điều tra chuyên sâu"
+        reason = "Không có Playbook bước kiểm chứng -> Bắt đầu trục điều tra chuyên sâu"
     live_trace_router_decision(
         router_name="route_after_triage",
         decision=decision,
         reason=reason,
-        criteria={"chain_len": len(chain) if chain else 0, "tier": tier, "is_endpoint_alert": is_endpoint_alert, "status": status}
+        criteria={"chain_len": len(chain) if chain else 0, "tier": tier, "status": status}
     )
     return decision
 
@@ -95,35 +74,49 @@ def route_after_correlation(state: CaseState) -> str:
     )
     return decision
 
+def _with_debugger(fn, reset_first: bool = False):
+    """Chạy node/router trong phạm vi logger của đúng investigation."""
+    @wraps(fn)
+    def wrapper(state, *args, **kwargs):
+        key = (state or {}).get("output_dir") or (state or {}).get("run_id") or "default"
+        with debugger_scope(key):
+            if reset_first:
+                debugger.reset()
+            return fn(state, *args, **kwargs)
+    return wrapper
+
+
 def create_investigation_graph():
     """
     Xây dựng Đồ thị Điều tra Sự cố Chuyên sâu State Machine Re-Triage Loop:
     1. Phase 0: Triage & Initial Hypothesis (triage_node)
-    2. Tier 1 Fast-Path: Tóm tắt xác định 0 token đóng ticket <1s (fast_path_node)
-    3. State Machine Re-Triage Loop:
+    2. State Machine Re-Triage Loop:
        - step_executor: Chạy từng bước truy vấn SOP
        - re_triage_router: LLM Arbiter + Code Sanity Guardrails đánh giá bằng chứng
-       - close_benign: Đóng False Positive an toàn
-    4. Phase 1: OSINT Threat Intelligence (recon_node)
-    5. Phase 2a: Sysmon Host Telemetry Collection (host_investigation)
-    6. Phase 2b: Suricata/Zeek Network Telemetry Analysis (network_investigation)
-    7. Phase 3: Cross-Telemetry Evidence Correlation & Scoring (correlation_node)
-    8. Phase 4: Dynamic Bounded Pivot Investigation (pivot_recon)
-    9. Phase 5: DeepSeek LLM Root Cause & Sigma Synthesis (reporting_node)
+       - close_benign: Đóng False Positive an toàn (chỉ khi có bằng chứng)
+    3. Phase 1: OSINT Threat Intelligence (recon_node)
+    4. Phase 2a: Sysmon Host Telemetry Collection (host_investigation)
+    5. Phase 2b: Suricata/Zeek Network Telemetry Analysis (network_investigation)
+    6. Phase 3: Cross-Telemetry Evidence Correlation & Scoring (correlation_node)
+    7. Phase 4: Dynamic Bounded Pivot Investigation (pivot_recon)
+    8. Phase 5: DeepSeek LLM Root Cause & Sigma Synthesis (reporting_node)
+
+    Mọi cảnh báo — kể cả INFORMATIONAL_ONLY — đều đi qua recon/host/network/reporting.
+    Không còn nhánh đóng sớm fast_path (BUG-01 A2).
     """
-    builder = StateGraph(CaseState)
+    builder = StateGraph(CaseState, input_schema=CaseInputState)
 
     # 1. Khai báo các Node nghiệp vụ
-    builder.add_node("triage", triage_node)
-    builder.add_node("fast_path", fast_path_node)
-    builder.add_node("step_executor", step_executor_node)
-    builder.add_node("close_benign", close_benign_node)
-    builder.add_node("recon", recon_node)
-    builder.add_node("host_investigation", host_node)
-    builder.add_node("network_investigation", network_node)
-    builder.add_node("correlation", correlation_node)
-    builder.add_node("pivot_recon", pivot_node)
-    builder.add_node("reporting", report_node)
+    builder.add_node("triage", _with_debugger(triage_node, reset_first=True))
+    builder.add_node("reject_input", _with_debugger(reject_input_node))
+    builder.add_node("step_executor", _with_debugger(step_executor_node))
+    builder.add_node("close_benign", _with_debugger(close_benign_node))
+    builder.add_node("recon", _with_debugger(recon_node))
+    builder.add_node("host_investigation", _with_debugger(host_node))
+    builder.add_node("network_investigation", _with_debugger(network_node))
+    builder.add_node("correlation", _with_debugger(correlation_node))
+    builder.add_node("pivot_recon", _with_debugger(pivot_node))
+    builder.add_node("reporting", _with_debugger(report_node))
 
     # 2. Bắt đầu luồng điều tra trực tiếp từ Triage
     builder.add_edge(START, "triage")
@@ -131,9 +124,9 @@ def create_investigation_graph():
     # 3. Phân tầng thích ứng ngay sau Triage
     builder.add_conditional_edges(
         "triage",
-        route_after_triage,
+        _with_debugger(route_after_triage),
         {
-            "fast_path": "fast_path",
+            "reject_input": "reject_input",
             "step_executor": "step_executor",
             "recon": "recon"
         }
@@ -142,7 +135,7 @@ def create_investigation_graph():
     # 4. Vòng lặp State Machine Re-Triage Loop
     builder.add_conditional_edges(
         "step_executor",
-        re_triage_router,
+        _with_debugger(re_triage_router),
         {
             "close_benign": "close_benign",
             "step_executor": "step_executor",
@@ -151,9 +144,9 @@ def create_investigation_graph():
         }
     )
 
-    # Các điểm dừng sớm (Deterministic Exits)
-    builder.add_edge("fast_path", END)
+    # Điểm dừng sớm hợp lệ: False Positive có bằng chứng, hoặc input bị từ chối.
     builder.add_edge("close_benign", END)
+    builder.add_edge("reject_input", END)
 
     # Trục điều tra chuyên sâu đa nguồn (Phase 1 -> Phase 2 -> Phase 3 -> Phase 4 -> Phase 5)
     builder.add_edge("recon", "host_investigation")
@@ -162,7 +155,7 @@ def create_investigation_graph():
     builder.add_edge("network_investigation", "correlation")
     builder.add_conditional_edges(
         "correlation",
-        route_after_correlation,
+        _with_debugger(route_after_correlation),
         {
             "pivot_recon": "pivot_recon",
             "reporting": "reporting"
