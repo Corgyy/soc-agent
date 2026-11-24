@@ -1,0 +1,748 @@
+﻿{
+    "test_case_id":  "TC-TS-02",
+    "scenario_id":  "S3",
+    "objective":  "ISO 8601 with +07:00 offset (equivalent instant to TC-TS-01)",
+    "expected_behavior":  "Normalizes 2026-11-13T15:57:06+07:00 to 2026-11-13T08:57:06+00:00 with identical Wazuh search results",
+    "execution_timestamp_utc":  "2026-11-22T15:13:44.791Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d2-038a-7714-b038-61c982fb9f1d/runs/wait",
+    "thread_id":  "01a203d2-038a-7714-b038-61c982fb9f1d",
+    "run_id":  "01a203d2-03f5-753d-9778-d20c22781bab",
+    "run_meta":  {
+                     "run_id":  "01a203d2-03f5-753d-9778-d20c22781bab",
+                     "status":  "success",
+                     "created_at":  "2026-11-22T15:13:44.950605+00:00",
+                     "updated_at":  "2026-11-22T15:14:05.332909+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  20.54,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "output_dir":  "./reports/qa_test_TC-TS-02",
+                                          "time_window_minutes":  15,
+                                          "target_timestamp":  "2026-11-13T15:57:06+07:00",
+                                          "mode":  "wazuh_live",
+                                          "ioc":  "10.10.20.1"
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  "10.10.20.1",
+                             "status":  "REQUIRES_REVIEW",
+                             "attacker_ip":  "10.10.20.1",
+                             "victim_ip":  "10.10.40.11",
+                             "target_timestamp":  "2026-11-13T15:57:06+07:00",
+                             "time_window_minutes":  101,
+                             "trigger_min_level":  10,
+                             "investigation_tier":  "full_ir",
+                             "target_domains":  [
+                                                    "host",
+                                                    "network"
+                                                ],
+                             "initial_hypothesis":  {
+                                                        "suspected_intent":  "Káº» táº¥n cÃ´ng tá»« IP ná»i bá» 10.10.20.1 thá»±c hiá»n táº¥n cÃ´ng brute force SSH nháº¯m vÃ o mÃ¡y chá»§ 10.10.40.11, vá»i nhiá»u láº§n ÄÄng nháº­p tháº¥t báº¡i liÃªn tiáº¿p vÃ  cÃ³ dáº¥u hiá»u ÄÄng nháº­p thÃ nh cÃ´ng sau ÄÃ³, cho tháº¥y kháº£ nÄng chiáº¿m ÄÆ°á»£c quyá»n truy cáº­p trÃ¡i phÃ©p vÃ  cÃ³ thá» Äang cá» gáº¯ng di chuyá»n ngang hoáº·c leo thang Äáº·c quyá»n trong máº¡ng ná»i bá».",
+                                                        "mitre_technique_hypothesis":  "T1110",
+                                                        "threat_level":  "CRITICAL",
+                                                        "llm_provider":  "LLMBrain"
+                                                    },
+                             "wazuh_search":  {
+                                                  "attempts":  [
+                                                                   {
+                                                                       "lookback_hours":  1,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-13T07:57:06+00:00",
+                                                                                          "lte":  "2026-11-13T09:57:06+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  141,
+                                                                       "rejected_candidates":  11,
+                                                                       "result_limit_reached":  false
+                                                                   }
+                                                               ],
+                                                  "max_lookback_days":  14,
+                                                  "status":  "matched",
+                                                  "time_range":  {
+                                                                     "gte":  "2026-11-13T07:57:06+00:00",
+                                                                     "lte":  "2026-11-13T09:57:06+00:00"
+                                                                 },
+                                                  "total_waves_detected":  1,
+                                                  "active_wave_count":  141,
+                                                  "waves":  [
+                                                                {
+                                                                    "wave_index":  1,
+                                                                    "count":  141,
+                                                                    "first_seen":  "2026-11-13T07:58:47.341000+00:00",
+                                                                    "last_seen":  "2026-11-13T09:30:13.810000+00:00"
+                                                                }
+                                                            ]
+                                              },
+                             "queries_history":  [
+                                                     {
+                                                         "index_pattern":  "wazuh-alerts-*,wazuh-archives-*",
+                                                         "query":  {
+                                                                       "size":  500,
+                                                                       "query":  {
+                                                                                     "bool":  {
+                                                                                                  "should":  [
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.srcip":  "10.10.20.1"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.dstip":  "10.10.20.1"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "agent.ip":  "10.10.20.1"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.destinationIp":  "10.10.20.1"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.sourceIp":  "10.10.20.1"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.commandLine":  "10.10.20.1"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.targetFilename":  "10.10.20.1"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.hashes":  "10.10.20.1"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.url":  "10.10.20.1"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "wildcard":  {
+                                                                                                                                      "full_log":  "*10.10.20.1*"
+                                                                                                                                  }
+                                                                                                                 }
+                                                                                                             ],
+                                                                                                  "minimum_should_match":  1,
+                                                                                                  "filter":  [
+                                                                                                                 {
+                                                                                                                     "range":  {
+                                                                                                                                   "timestamp":  {
+                                                                                                                                                     "gte":  "2026-11-13T07:57:06+00:00",
+                                                                                                                                                     "lte":  "2026-11-13T09:57:06+00:00"
+                                                                                                                                                 }
+                                                                                                                               }
+                                                                                                                 }
+                                                                                                             ]
+                                                                                              }
+                                                                                 },
+                                                                       "sort":  [
+                                                                                    {
+                                                                                        "timestamp":  {
+                                                                                                          "order":  "desc"
+                                                                                                      }
+                                                                                    }
+                                                                                ]
+                                                                   },
+                                                         "pages":  1,
+                                                         "returned_count":  406,
+                                                         "truncated":  false,
+                                                         "status":  "completed",
+                                                         "total_candidates":  406
+                                                     }
+                                                 ],
+                             "re_triage_history":  [
+                                                       {
+                                                           "step":  1,
+                                                           "hypothesis":  "Kiá»m tra xem cÃ³ sá»± kiá»n ÄÄng nháº­p thÃ nh cÃ´ng (EventID 4624 / SSH Accept) sau chuá»i tháº¥t báº¡i khÃ´ng",
+                                                           "verdict":  "INCONCLUSIVE",
+                                                           "action":  "ESCALATE_FULL_IR",
+                                                           "code_sanity_check":  "PASSED",
+                                                           "reasoning":  "CÃ³ quan sÃ¡t hÃ nh vi ÄÃ¡ng ngá» kÃ¨m document ID; cáº§n Äiá»u tra Äa nguá»n, chÆ°a tá»± xÃ¡c nháº­n Ã½ Äá»nh Äá»c háº¡i."
+                                                       }
+                                                   ],
+                             "triage_context_summary":  {
+                                                            "matched_records_count":  139,
+                                                            "status":  null,
+                                                            "inferred_entities":  {
+                                                                                      "attacker_ip":  "10.10.20.1",
+                                                                                      "victim_ip":  "10.10.40.11",
+                                                                                      "agent_ids":  [
+                                                                                                        "004"
+                                                                                                    ],
+                                                                                      "observed_host_source_ips":  [
+                                                                                                                       "10.10.20.1"
+                                                                                                                   ],
+                                                                                      "role_basis":  "endpoint ownership and observed flow; peer role remains a hypothesis"
+                                                                                  },
+                                                            "timeline":  {
+                                                                             "first_seen":  "2026-11-13T07:58:47.341000+00:00",
+                                                                             "duration_minutes":  91,
+                                                                             "recommended_window_minutes":  101
+                                                                         },
+                                                            "warnings":  [
+
+                                                                         ],
+                                                            "top_signatures":  [
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1110): SIEM Rule Match: sshd: brute force trying to get access to the system. Authentication failed.",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1110): SIEM Rule Match: syslog: User missed the password more than one time",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1110): SIEM Rule Match: syslog: User missed the password more than one time",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1110): SIEM Rule Match: syslog: User missed the password more than one time",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1078): SIEM Rule Match: Multiple authentication failures followed by a success.",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1078): SIEM Rule Match: Multiple authentication failures followed by a success.",
+                                                                                       "count":  1
+                                                                                   }
+                                                                               ]
+                                                        },
+                             "evidence_assessment_summary":  {
+                                                                 "event_count":  219,
+                                                                 "processes_count":  7,
+                                                                 "connections_count":  0,
+                                                                 "auth_count":  73,
+                                                                 "auth_chains":  [
+                                                                                     {
+                                                                                         "src_ip":  "10.10.20.1",
+                                                                                         "user":  "soc",
+                                                                                         "host":  "10.10.40.11",
+                                                                                         "failed_count":  6,
+                                                                                         "success_time":  "2026-11-13T08:57:06.402000+00:00",
+                                                                                         "evidence_refs":  [
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "f_Mf1KEBeQJcZ7Z38UtA"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "tPMg1KEBeQJcZ7Z3DEuu"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "tvMg1KEBeQJcZ7Z3DEuu"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "tfMg1KEBeQJcZ7Z3DEuu"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "lPMf1KEBeQJcZ7Z3-UsS"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "vPMg1KEBeQJcZ7Z3DEuu"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "uvMg1KEBeQJcZ7Z3DEuu"
+                                                                                                               }
+                                                                                                           ]
+                                                                                     },
+                                                                                     {
+                                                                                         "src_ip":  "10.10.20.1",
+                                                                                         "user":  "soc",
+                                                                                         "host":  "10.10.40.11",
+                                                                                         "failed_count":  28,
+                                                                                         "success_time":  "2026-11-13T09:28:28.238000+00:00",
+                                                                                         "evidence_refs":  [
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "KPM21KEBeQJcZ7Z3-bRK"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "MvM21KEBeQJcZ7Z3_bQx"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "M_M21KEBeQJcZ7Z3_bQx"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "NPM21KEBeQJcZ7Z3_bQx"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "QvM31KEBeQJcZ7Z3AbQY"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "Q_M31KEBeQJcZ7Z3AbQY"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "N_M21KEBeQJcZ7Z3_bQx"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "OPM21KEBeQJcZ7Z3_bQx"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "UvM31KEBeQJcZ7Z3C7TD"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "U_M31KEBeQJcZ7Z3C7TD"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "R_M31KEBeQJcZ7Z3C7TD"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "SPM31KEBeQJcZ7Z3C7TD"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "Y_M31KEBeQJcZ7Z3HLRx"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "ZPM31KEBeQJcZ7Z3HLRx"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "W_M31KEBeQJcZ7Z3F7R8"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "XPM31KEBeQJcZ7Z3F7R8"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "cvM31KEBeQJcZ7Z3LLQW"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "xPM31KEBeQJcZ7Z3MLQP"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "xfM31KEBeQJcZ7Z3MLQP"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "xvM31KEBeQJcZ7Z3MLQP"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "x_M31KEBeQJcZ7Z3MLQP"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "fPM31KEBeQJcZ7Z3LLQW"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "yfM31KEBeQJcZ7Z3MLQP"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "xvM81KEBeQJcZ7Z30MwO"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "xfM81KEBeQJcZ7Z30MwO"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "x_M81KEBeQJcZ7Z30MwO"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "kvM81KEBeQJcZ7Z3rsyS"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "oPM81KEBeQJcZ7Z3rsyS"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "ovM81KEBeQJcZ7Z3ssx5"
+                                                                                                               }
+                                                                                                           ]
+                                                                                     },
+                                                                                     {
+                                                                                         "src_ip":  "10.10.20.1",
+                                                                                         "user":  "soc",
+                                                                                         "host":  "10.10.40.11",
+                                                                                         "failed_count":  10,
+                                                                                         "success_time":  "2026-11-13T09:29:26.414000+00:00",
+                                                                                         "evidence_refs":  [
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "yvM81KEBeQJcZ7Z30MwO"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "zPM81KEBeQJcZ7Z30MwO"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "tvM81KEBeQJcZ7Z3usxK"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "0PM81KEBeQJcZ7Z30MwO"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "VvM91KEBeQJcZ7Z3o9EC"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "P_M91KEBeQJcZ7Z3k9Fd"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "QfM91KEBeQJcZ7Z3k9Fd"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "QPM91KEBeQJcZ7Z3k9Fd"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "bvM91KEBeQJcZ7Z3o9EC"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "Q_M91KEBeQJcZ7Z3k9Fd"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "b_M91KEBeQJcZ7Z3o9EC"
+                                                                                                               }
+                                                                                                           ]
+                                                                                     },
+                                                                                     {
+                                                                                         "src_ip":  "10.10.20.1",
+                                                                                         "user":  "soc",
+                                                                                         "host":  "10.10.40.11",
+                                                                                         "failed_count":  5,
+                                                                                         "success_time":  "2026-11-13T09:30:12.510000+00:00",
+                                                                                         "evidence_refs":  [
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "RfM91KEBeQJcZ7Z3k9Fd"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "RvM91KEBeQJcZ7Z3k9Fd"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "R_M91KEBeQJcZ7Z3k9Fd"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "efM91KEBeQJcZ7Z3o9EC"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                   "id":  "SvM91KEBeQJcZ7Z3k9Fd"
+                                                                                                               },
+                                                                                                               {
+                                                                                                                   "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                   "id":  "e_M-1KEBeQJcZ7Z3SNXX"
+                                                                                                               }
+                                                                                                           ]
+                                                                                     }
+                                                                                 ],
+                                                                 "scan_patterns":  [
+
+                                                                                   ],
+                                                                 "lineage_count":  0,
+                                                                 "techniques":  [
+                                                                                    "T1078",
+                                                                                    "T1110",
+                                                                                    "T1110.001",
+                                                                                    "T1562.001"
+                                                                                ],
+                                                                 "requires_investigation":  true,
+                                                                 "multi_stage":  true,
+                                                                 "clock_skew_count":  0,
+                                                                 "telemetry_gaps":  [
+                                                                                        "Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation.",
+                                                                                        "No network telemetry retrieved; this is not evidence of benign activity."
+                                                                                    ],
+                                                                 "findings_count":  78,
+                                                                 "findings_sample":  [
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1078",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:41:10.452000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: sshd: authentication success.",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "RPMR1KEBeQJcZ7Z3aQqK"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "Q_MR1KEBeQJcZ7Z3aQqK"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "QfMR1KEBeQJcZ7Z3aQqK"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "QPMR1KEBeQJcZ7Z3aQqK"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "QvMR1KEBeQJcZ7Z3aQqK"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1078",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:41:10.452000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: sshd: authentication success.",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "TfMR1KEBeQJcZ7Z3bwoj"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1110.001",
+                                                                                             "status":  "informational",
+                                                                                             "timestamp":  "2026-11-13T08:57:04.419000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: PAM: User login failed.",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "f_Mf1KEBeQJcZ7Z38UtA"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "gfMf1KEBeQJcZ7Z38UtA"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "gvMf1KEBeQJcZ7Z38UtA"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "gPMf1KEBeQJcZ7Z38UtA"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "t_Mg1KEBeQJcZ7Z3DEuu"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1110.001",
+                                                                                             "status":  "informational",
+                                                                                             "timestamp":  "2026-11-13T08:57:04.419000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: PAM: User login failed.",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "tPMg1KEBeQJcZ7Z3DEuu"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1110.001",
+                                                                                             "status":  "informational",
+                                                                                             "timestamp":  "2026-11-13T08:57:04.419000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: PAM: User login failed.",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "tvMg1KEBeQJcZ7Z3DEuu"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1110.001",
+                                                                                             "status":  "informational",
+                                                                                             "timestamp":  "2026-11-13T08:57:04.419000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: PAM: User login failed.",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "tfMg1KEBeQJcZ7Z3DEuu"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1110.001",
+                                                                                             "status":  "informational",
+                                                                                             "timestamp":  "2026-11-13T08:57:06.382000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: sshd: authentication failed.",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "lPMf1KEBeQJcZ7Z3-UsS"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "uPMg1KEBeQJcZ7Z3DEuu"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1110.001",
+                                                                                             "status":  "informational",
+                                                                                             "timestamp":  "2026-11-13T08:57:06.402000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: sshd: authentication failed.",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "vPMg1KEBeQJcZ7Z3DEuu"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         }
+                                                                                     ]
+                                                             },
+                             "verification_chain":  [
+                                                        {
+                                                            "phase":  "Phase 0 - Initial Triage \u0026 Hypothesis",
+                                                            "tool":  "generate_initial_hypothesis_with_llm",
+                                                            "timestamp":  "2026-11-22 15:13:48.164801+00:00",
+                                                            "ioc":  "10.10.20.1",
+                                                            "attacker_ip":  "10.10.20.1",
+                                                            "victim_ip":  "10.10.40.11",
+                                                            "target_timestamp":  "2026-11-13T15:57:06+07:00",
+                                                            "window_minutes":  101,
+                                                            "wazuh_search":  {
+                                                                                 "attempts":  [
+                                                                                                  {
+                                                                                                      "lookback_hours":  1,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-13T07:57:06+00:00",
+                                                                                                                         "lte":  "2026-11-13T09:57:06+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  141,
+                                                                                                      "rejected_candidates":  11,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  }
+                                                                                              ],
+                                                                                 "max_lookback_days":  14,
+                                                                                 "status":  "matched",
+                                                                                 "time_range":  {
+                                                                                                    "gte":  "2026-11-13T07:57:06+00:00",
+                                                                                                    "lte":  "2026-11-13T09:57:06+00:00"
+                                                                                                },
+                                                                                 "total_waves_detected":  1,
+                                                                                 "active_wave_count":  141,
+                                                                                 "waves":  [
+                                                                                               {
+                                                                                                   "wave_index":  1,
+                                                                                                   "count":  141,
+                                                                                                   "first_seen":  "2026-11-13T07:58:47.341000+00:00",
+                                                                                                   "last_seen":  "2026-11-13T09:30:13.810000+00:00"
+                                                                                               }
+                                                                                           ]
+                                                                             },
+                                                            "investigation_tier":  "full_ir",
+                                                            "mitre_technique_hypothesis":  "T1110",
+                                                            "suspected_intent":  "Káº» táº¥n cÃ´ng tá»« IP ná»i bá» 10.10.20.1 thá»±c hiá»n táº¥n cÃ´ng brute force SSH nháº¯m vÃ o mÃ¡y chá»§ 10.10.40.11, vá»i nhiá»u láº§n ÄÄng nháº­p tháº¥t báº¡i liÃªn tiáº¿p vÃ  cÃ³ dáº¥u hiá»u ÄÄng nháº­p thÃ nh cÃ´ng sau ÄÃ³, cho tháº¥y kháº£ nÄng chiáº¿m ÄÆ°á»£c quyá»n truy cáº­p trÃ¡i phÃ©p vÃ  cÃ³ thá» Äang cá» gáº¯ng di chuyá»n ngang hoáº·c leo thang Äáº·c quyá»n trong máº¡ng ná»i bá».",
+                                                            "threat_level":  "CRITICAL",
+                                                            "llm_provider":  "LLMBrain",
+                                                            "raw_prompt":  "Báº¡n lÃ  ChuyÃªn gia SOC Triage L3. HÃ£y phÃ¢n tÃ­ch cÃ¡c cáº£nh bÃ¡o Äáº§u vÃ o dÆ°á»i ÄÃ¢y:\n- Target IOC: 10.10.20.1\n- Attacker IP: 10.10.20.1\n- Victim IP: 10.10.40.11 (Máº¡ng ná»i bá»: True)\n- Tá»ng sá» cáº£nh bÃ¡o: 139\n- CÃ¡c chá»¯ kÃ½ cáº£nh bÃ¡o ghi nháº­n:\n- [1x] siem_mitre_detection (T1110): SIEM Rule Match: sshd: brute force trying to get access to the system. Authentication failed.\n- [1x] siem_mitre_detection (T1110): SIEM Rule Match: syslog: User missed the password more than one time\n- [1x] siem_mitre_detection (T1110): SIEM Rule Match: syslog: User missed the password more than one time\n- [1x] siem_mitre_detection (T1110): SIEM Rule Match: syslog: User missed the password more than one time\n- [1x] siem_mitre_detection (T1078): SIEM Rule Match: Multiple authentication failures followed by a success.\n- [1x] siem_mitre_detection (T1078): SIEM Rule Match: Multiple authentication failures followed by a success.\n- [1x] siem_mitre_detection (T1110): SIEM Rule Match: sshd: brute force trying to get access to the system. Authentication failed.\n- [1x] siem_mitre_detection (T1078): SIEM Rule Match: Multiple authentication failures followed by a success.\n- [65x] Unknown Alert\n- [36x] sshd: authentication failed.\n\nNHIá»M Vá»¤:\n1. XÃ¡c Äá»nh Ã½ Äá» Äá»i thá»§ (suspected_intent).\n2. Äá» xuáº¥t Ká»¹ thuáº­t MITRE phÃ¹ há»£p nháº¥t (vÃ­ dá»¥: T1190 cho exploit web/SQLi/XSS, T1059 cho powershell/cmd, T1110 cho bruteforce, T1003.001 cho lsass, T1595 cho portscan).\n3. ÄÃ¡nh giÃ¡ má»©c Äá» Äe dá»a (threat_level: LOW, MEDIUM, HIGH, CRITICAL).\n\nTráº£ vá» JSON duy nháº¥t:\n{\n  \"suspected_intent\": \"MÃ´ táº£ Ã½ Äá» Äá»i thá»§\",\n  \"mitre_technique_hypothesis\": \"MÃ£ MITRE (vÃ­ dá»¥: T1190, T1003.001, T1110)\",\n  \"threat_level\": \"CRITICAL\" hoáº·c \"HIGH\" hoáº·c \"MEDIUM\" hoáº·c \"LOW\",\n  \"what_to_verify_next\": \"HÆ°á»ng Äiá»u tra Æ°u tiÃªn\"\n}\n",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Re-Triage Loop - Step 1",
+                                                            "tool":  "step_executor_node",
+                                                            "timestamp":  "2026-11-22 15:13:49.226279+00:00",
+                                                            "step":  1,
+                                                            "verdict":  "INCONCLUSIVE",
+                                                            "action":  "ESCALATE_FULL_IR",
+                                                            "code_sanity_check":  "PASSED",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 1 - Initial Recon",
+                                                            "tool":  "analyze_recon.py",
+                                                            "timestamp":  "2026-11-22 15:13:49.234217+00:00",
+                                                            "status":  "SKIPPED",
+                                                            "note":  "RFC1918 Private IP 10.10.20.1 - external OSINT not applicable"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Host Evidence Collection",
+                                                            "tool":  "collect_logs.py",
+                                                            "timestamp":  "2026-11-22 15:13:50.379296+00:00",
+                                                            "victim_ip":  "10.10.40.11",
+                                                            "suspicious_processes_found":  0,
+                                                            "output_file":  "./reports/qa_test_TC-TS-02/log_collector_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Network Evidence Collection",
+                                                            "tool":  "analyze_network.py",
+                                                            "timestamp":  "2026-11-22 15:13:49.749530+00:00",
+                                                            "src_ip":  "10.10.20.1",
+                                                            "total_flows_analyzed":  113,
+                                                            "output_file":  "./reports/qa_test_TC-TS-02/network_analyzer_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 3 - Source-cited Correlation",
+                                                            "status":  "SUCCESS",
+                                                            "lineage_links":  0,
+                                                            "process_network_links":  0
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 5 - Evidence Reporting",
+                                                            "status":  "COMPLETED",
+                                                            "report_saved_at":  "./reports/qa_test_TC-TS-02/IR_REPORT_10.10.20.1.md",
+                                                            "findings":  78,
+                                                            "html_report_saved_at":  "reports/qa_test_TC-TS-02/IR_REPORT_10.10.20.1.html",
+                                                            "html_status":  "COMPLETED"
+                                                        }
+                                                    ],
+                             "final_report_path":  "./reports/qa_test_TC-TS-02/IR_REPORT_10.10.20.1.md",
+                             "final_report_html_path":  "reports/qa_test_TC-TS-02/IR_REPORT_10.10.20.1.html",
+                             "errors":  [
+
+                                        ],
+                             "final_report_md_preview":  "# BÃ¡o cÃ¡o Äiá»u tra báº±ng chá»©ng Wazuh\n\nIOC Äáº§u vÃ o: `10.10.20.1`. Endpoint liÃªn quan: `10.10.40.11`.\nNguá»n giáº£ thuyáº¿t: `LLMBrain`.\nGiáº£ thuyáº¿t cáº§n xÃ¡c minh: Káº» táº¥n cÃ´ng tá»« IP ná»i bá» 10.10.20.1 thá»±c hiá»n táº¥n cÃ´ng brute force SSH nháº¯m vÃ o mÃ¡y chá»§ 10.10.40.11, vá»i nhiá»u láº§n ÄÄng nháº­p tháº¥t báº¡i liÃªn tiáº¿p vÃ  cÃ³ dáº¥u hiá»u ÄÄng nháº­p thÃ nh cÃ´ng sau ÄÃ³, cho tháº¥y kháº£ nÄng chiáº¿m ÄÆ°á»£c quyá»n truy cáº­p trÃ¡i phÃ©p vÃ  cÃ³ thá» Äang cá» gáº¯ng di chuyá»n ngang hoáº·c leo thang Äáº·c quyá»n trong máº¡ng ná»i bá»..\nVai trÃ² cá»§a peer vÃ  Ã½ Äá»nh táº¥n cÃ´ng pháº£i ÄÆ°á»£c xÃ¡c minh tá»« báº±ng chá»©ng; IP riÃªng khÃ´ng Äá»ng nghÄ©a mÃ¡y náº¡n nhÃ¢n.\nCÃ¡c IP nguá»n quan sÃ¡t trÃªn endpoint: `10.10.20.1`.\n\n## Báº±ng chá»©ng kiá»m chá»©ng ÄÆ°á»£c vÃ  giá»i háº¡n káº¿t luáº­n\n\nPháº¡m vi UTC: `{\"gte\": \"2026-11-13T07:57:06+00:00\", \"lte\": \"2026-11-13T09:57:06+00:00\"}`. Tá»i Äa 14 ngÃ y.\nÄÃ£ phÃ¢n tÃ­ch 219 sá»± kiá»n sau khá»­ trÃ¹ng láº·p.\n\n| Thá»i gian UTC | HÃ nh vi | MITRE | Má»©c báº±ng chá»©ng | Nguá»n index / document ID |\n|---|---|---|---|---|\n| 2026-11-13T08:41:10.452000+00:00 | SIEM Rule Match: sshd: authentication success. | T1078 | observed | wazuh-archives-4.x-2026.11.13/RPMR1KEBeQJcZ7Z3aQqK; wazuh-archives-4.x-2026.11.13/Q_MR1KEBeQJcZ7Z3aQqK; wazuh-archives-4.x-2026.11.13/QfMR1KEBeQJcZ7Z3aQqK; wazuh-archives-4.x-2026.11.13/QPMR1KEBeQJcZ7Z3aQqK; wazuh-archives-4.x-2026.11.13/QvMR1KEBeQJcZ7Z3aQqK |\n| 2026-11-13T08:41:10.452000+00:00 | SIEM Rule Match: sshd: authentication success. | T1078 | observed | wazuh-alerts-4.x-2026.11.13/TfMR1KEBeQJcZ7Z3bwoj |\n| 2026-11-13T08:57:04.419000+00:00 | SIEM Rule Match: PAM: User login failed. | T1110.001 | informational | wazuh-arch"
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

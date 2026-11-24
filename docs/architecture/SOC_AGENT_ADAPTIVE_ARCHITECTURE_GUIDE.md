@@ -205,8 +205,8 @@ Nếu LLM phán quyết `BENIGN`, nhưng code Python phát hiện đường dẫ
 ---
 
 ### 3.5. Kỹ năng Sinh Truy vấn Wazuh An toàn (`skills/wazuh-query-generator/`)
-- [scripts/time_window.py](file:///c:/Users/mcbao/Desktop/soc-agent/skills/wazuh-query-generator/scripts/time_window.py): Tự động tính toán cửa sổ thời gian ISO 8601 UTC `gte` và `lte`.
-- [scripts/dsl_builder.py](file:///c:/Users/mcbao/Desktop/soc-agent/skills/wazuh-query-generator/scripts/dsl_builder.py): Khử khuẩn giá trị (Sanitization), ánh xạ trường chuẩn theo `resources/schema_dictionary.json` và tạo OpenSearch DSL an toàn.
+- [scripts/time_window.py](../../skills/wazuh-query-generator/scripts/time_window.py): Tự động tính toán cửa sổ thời gian ISO 8601 UTC `gte` và `lte`.
+- [scripts/dsl_builder.py](../../skills/wazuh-query-generator/scripts/dsl_builder.py): Khử khuẩn giá trị (Sanitization), ánh xạ trường chuẩn theo `resources/schema_dictionary.json` và tạo OpenSearch DSL an toàn.
 
 ---
 

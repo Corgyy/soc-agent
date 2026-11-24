@@ -1,0 +1,239 @@
+﻿{
+    "test_case_id":  "TC-NL-01",
+    "scenario_id":  "S1",
+    "objective":  "Vietnamese natural language prompt in ioc field",
+    "expected_behavior":  "UNSUPPORTED NL parsing: treats whole sentence as literal IOC -\u003e 0 matches or INCONCLUSIVE (must NOT extract 10.10.50.25)",
+    "execution_timestamp_utc":  "2026-11-22T15:11:38.918Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d0-17dc-705f-96db-8439b4e8704f/runs/wait",
+    "thread_id":  "01a203d0-17dc-705f-96db-8439b4e8704f",
+    "run_id":  "01a203d0-183e-7504-bcb8-b702ff91f37d",
+    "run_meta":  {
+                     "run_id":  "01a203d0-183e-7504-bcb8-b702ff91f37d",
+                     "status":  "success",
+                     "created_at":  "2026-11-22T15:11:39.070679+00:00",
+                     "updated_at":  "2026-11-22T15:11:56.410158+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  17.36,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "output_dir":  "./reports/qa_test_TC-NL-01",
+                                          "mode":  "wazuh_live",
+                                          "ioc":  "Điều tra tấn công phishing HTA từ 10.10.50.25 vào windows01 ngày 2026-11-13"
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  "Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13",
+                             "status":  "INCONCLUSIVE",
+                             "attacker_ip":  "Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13",
+                             "victim_ip":  "Unknown",
+                             "target_timestamp":  "Unknown",
+                             "time_window_minutes":  10,
+                             "trigger_min_level":  10,
+                             "investigation_tier":  "single_domain",
+                             "target_domains":  [
+                                                    "network"
+                                                ],
+                             "initial_hypothesis":  {
+                                                        "suspected_intent":  "Káº» táº¥n cÃ´ng tá»« IP 10.10.50.25 ÄÃ£ gá»­i má»t tá»p HTA (HTML Application) Äá»c háº¡i tá»i mÃ¡y windows01 nháº±m thá»±c thi mÃ£ tá»« xa, cÃ³ thá» dáº«n tá»i chiáº¿m quyá»n Äiá»u khiá»n mÃ¡y náº¡n nhÃ¢n hoáº·c táº£i xuá»ng mÃ£ Äá»c bá» sung. ÄÃ¢y lÃ  má»t cuá»c táº¥n cÃ´ng phishing sá»­ dá»¥ng HTA Äá» lá»«a ngÆ°á»i dÃ¹ng má» tá»p vÃ  kÃ­ch hoáº¡t thá»±c thi mÃ£.",
+                                                        "mitre_technique_hypothesis":  "T1218.005",
+                                                        "threat_level":  "HIGH",
+                                                        "llm_provider":  "LLMBrain"
+                                                    },
+                             "wazuh_search":  {
+                                                  "attempts":  [
+                                                                   {
+                                                                       "lookback_hours":  1.0,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-22T14:11:39.834718+00:00",
+                                                                                          "lte":  "2026-11-22T15:11:39.834718+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  168,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-15T15:11:39.834718+00:00",
+                                                                                          "lte":  "2026-11-22T15:11:39.834718+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  336,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-08T15:11:39.834718+00:00",
+                                                                                          "lte":  "2026-11-22T15:11:39.834718+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   }
+                                                               ],
+                                                  "max_lookback_days":  14,
+                                                  "status":  "not_found",
+                                                  "time_range":  {
+                                                                     "gte":  "2026-11-08T15:11:39.834718+00:00",
+                                                                     "lte":  "2026-11-22T15:11:39.834718+00:00"
+                                                                 }
+                                              },
+                             "queries_history":  [
+
+                                                 ],
+                             "re_triage_history":  [
+                                                       {
+                                                           "step":  1,
+                                                           "hypothesis":  "Äiá»u tra nguá»n dá»¯ liá»u Process: Process Creation, Network Traffic: Network Connection Creation liÃªn quan Äáº¿n Mshta",
+                                                           "verdict":  "INCONCLUSIVE",
+                                                           "action":  "CONTINUE_NEXT_STEP",
+                                                           "code_sanity_check":  "PASSED",
+                                                           "reasoning":  "PhÃ¡n quyáº¿t phÃ¹ há»£p vá»i tiÃªu chÃ­ cá»§a Playbook vÃ  báº±ng chá»©ng thu tháº­p ÄÆ°á»£c."
+                                                       }
+                                                   ],
+                             "triage_context_summary":  {
+                                                            "matched_records_count":  0,
+                                                            "status":  null,
+                                                            "inferred_entities":  {
+                                                                                      "attacker_ip":  "Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13",
+                                                                                      "victim_ip":  "Unknown"
+                                                                                  },
+                                                            "timeline":  {
+                                                                             "first_seen":  "Unknown",
+                                                                             "duration_minutes":  0,
+                                                                             "recommended_window_minutes":  10
+                                                                         },
+                                                            "warnings":  [
+                                                                             "No Wazuh alerts found for IOC \u0027Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13\u0027 within the last 14 days. This does not establish that the IOC is benign."
+                                                                         ],
+                                                            "top_signatures":  [
+
+                                                                               ]
+                                                        },
+                             "evidence_assessment_summary":  null,
+                             "verification_chain":  [
+                                                        {
+                                                            "phase":  "Phase 0 - Initial Triage \u0026 Hypothesis",
+                                                            "tool":  "generate_initial_hypothesis_with_llm",
+                                                            "timestamp":  "2026-11-22 15:11:42.506923+00:00",
+                                                            "ioc":  "Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13",
+                                                            "attacker_ip":  "Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13",
+                                                            "victim_ip":  "Unknown",
+                                                            "target_timestamp":  "Unknown",
+                                                            "window_minutes":  10,
+                                                            "wazuh_search":  {
+                                                                                 "attempts":  [
+                                                                                                  {
+                                                                                                      "lookback_hours":  1.0,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-22T14:11:39.834718+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:11:39.834718+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  168,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-15T15:11:39.834718+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:11:39.834718+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  336,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-08T15:11:39.834718+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:11:39.834718+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  }
+                                                                                              ],
+                                                                                 "max_lookback_days":  14,
+                                                                                 "status":  "not_found",
+                                                                                 "time_range":  {
+                                                                                                    "gte":  "2026-11-08T15:11:39.834718+00:00",
+                                                                                                    "lte":  "2026-11-22T15:11:39.834718+00:00"
+                                                                                                }
+                                                                             },
+                                                            "investigation_tier":  "single_domain",
+                                                            "mitre_technique_hypothesis":  "T1218.005",
+                                                            "suspected_intent":  "Káº» táº¥n cÃ´ng tá»« IP 10.10.50.25 ÄÃ£ gá»­i má»t tá»p HTA (HTML Application) Äá»c háº¡i tá»i mÃ¡y windows01 nháº±m thá»±c thi mÃ£ tá»« xa, cÃ³ thá» dáº«n tá»i chiáº¿m quyá»n Äiá»u khiá»n mÃ¡y náº¡n nhÃ¢n hoáº·c táº£i xuá»ng mÃ£ Äá»c bá» sung. ÄÃ¢y lÃ  má»t cuá»c táº¥n cÃ´ng phishing sá»­ dá»¥ng HTA Äá» lá»«a ngÆ°á»i dÃ¹ng má» tá»p vÃ  kÃ­ch hoáº¡t thá»±c thi mÃ£.",
+                                                            "threat_level":  "HIGH",
+                                                            "llm_provider":  "LLMBrain",
+                                                            "raw_prompt":  "Báº¡n lÃ  ChuyÃªn gia SOC Triage L3. HÃ£y phÃ¢n tÃ­ch cÃ¡c cáº£nh bÃ¡o Äáº§u vÃ o dÆ°á»i ÄÃ¢y:\n- Target IOC: Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13\n- Attacker IP: Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13\n- Victim IP: Unknown (Máº¡ng ná»i bá»: False)\n- Tá»ng sá» cáº£nh bÃ¡o: 0\n- CÃ¡c chá»¯ kÃ½ cáº£nh bÃ¡o ghi nháº­n:\n\n\nNHIá»M Vá»¤:\n1. XÃ¡c Äá»nh Ã½ Äá» Äá»i thá»§ (suspected_intent).\n2. Äá» xuáº¥t Ká»¹ thuáº­t MITRE phÃ¹ há»£p nháº¥t (vÃ­ dá»¥: T1190 cho exploit web/SQLi/XSS, T1059 cho powershell/cmd, T1110 cho bruteforce, T1003.001 cho lsass, T1595 cho portscan).\n3. ÄÃ¡nh giÃ¡ má»©c Äá» Äe dá»a (threat_level: LOW, MEDIUM, HIGH, CRITICAL).\n\nTráº£ vá» JSON duy nháº¥t:\n{\n  \"suspected_intent\": \"MÃ´ táº£ Ã½ Äá» Äá»i thá»§\",\n  \"mitre_technique_hypothesis\": \"MÃ£ MITRE (vÃ­ dá»¥: T1190, T1003.001, T1110)\",\n  \"threat_level\": \"CRITICAL\" hoáº·c \"HIGH\" hoáº·c \"MEDIUM\" hoáº·c \"LOW\",\n  \"what_to_verify_next\": \"HÆ°á»ng Äiá»u tra Æ°u tiÃªn\"\n}\n",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Re-Triage Loop - Step 1",
+                                                            "tool":  "step_executor_node",
+                                                            "timestamp":  "2026-11-22 15:11:43.939474+00:00",
+                                                            "step":  1,
+                                                            "verdict":  "INCONCLUSIVE",
+                                                            "action":  "CONTINUE_NEXT_STEP",
+                                                            "code_sanity_check":  "PASSED",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 1 - Initial Recon",
+                                                            "tool":  "analyze_recon.py",
+                                                            "timestamp":  "2026-11-22 15:11:45.159823+00:00",
+                                                            "target_ioc":  "Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13",
+                                                            "output_file":  "./reports/qa_test_TC-NL-01/recon_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Host Evidence Collection",
+                                                            "tool":  "collect_logs.py",
+                                                            "timestamp":  "2026-11-22 15:11:45.163217+00:00",
+                                                            "status":  "SKIPPED",
+                                                            "note":  "Single-domain Network investigation - host telemetry not required"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Network Evidence Collection",
+                                                            "tool":  "analyze_network.py",
+                                                            "timestamp":  "2026-11-22 15:11:45.606947+00:00",
+                                                            "src_ip":  "Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13",
+                                                            "total_flows_analyzed":  0,
+                                                            "output_file":  "./reports/qa_test_TC-NL-01/network_analyzer_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 3 - Source-cited Correlation",
+                                                            "status":  "SUCCESS",
+                                                            "lineage_links":  0,
+                                                            "process_network_links":  0
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 5 - Evidence Reporting",
+                                                            "status":  "COMPLETED",
+                                                            "report_saved_at":  "./reports/qa_test_TC-NL-01/IR_REPORT_Äiá»u_tra_táº¥n_cÃ´ng_phishing_HTA_tá»«_10.10.50.25_vÃ o_windows01_ngÃ y_2026-11-13.md",
+                                                            "findings":  0,
+                                                            "html_report_saved_at":  "reports/qa_test_TC-NL-01/IR_REPORT_Äiá»u_tra_táº¥n_cÃ´ng_phishing_HTA_tá»«_10.10.50.25_vÃ o_windows01_ngÃ y_2026-11-13.html",
+                                                            "html_status":  "COMPLETED"
+                                                        }
+                                                    ],
+                             "final_report_path":  "./reports/qa_test_TC-NL-01/IR_REPORT_Äiá»u_tra_táº¥n_cÃ´ng_phishing_HTA_tá»«_10.10.50.25_vÃ o_windows01_ngÃ y_2026-11-13.md",
+                             "final_report_html_path":  "reports/qa_test_TC-NL-01/IR_REPORT_Äiá»u_tra_táº¥n_cÃ´ng_phishing_HTA_tá»«_10.10.50.25_vÃ o_windows01_ngÃ y_2026-11-13.html",
+                             "errors":  [
+
+                                        ],
+                             "final_report_md_preview":  "# BÃ¡o cÃ¡o Äiá»u tra báº±ng chá»©ng Wazuh\n\nIOC Äáº§u vÃ o: `Äiá»u tra táº¥n cÃ´ng phishing HTA tá»« 10.10.50.25 vÃ o windows01 ngÃ y 2026-11-13`. Endpoint liÃªn quan: `Unknown`.\nNguá»n giáº£ thuyáº¿t: `LLMBrain`.\nGiáº£ thuyáº¿t cáº§n xÃ¡c minh: Káº» táº¥n cÃ´ng tá»« IP 10.10.50.25 ÄÃ£ gá»­i má»t tá»p HTA (HTML Application) Äá»c háº¡i tá»i mÃ¡y windows01 nháº±m thá»±c thi mÃ£ tá»« xa, cÃ³ thá» dáº«n tá»i chiáº¿m quyá»n Äiá»u khiá»n mÃ¡y náº¡n nhÃ¢n hoáº·c táº£i xuá»ng mÃ£ Äá»c bá» sung. ÄÃ¢y lÃ  má»t cuá»c táº¥n cÃ´ng phishing sá»­ dá»¥ng HTA Äá» lá»«a ngÆ°á»i dÃ¹ng má» tá»p vÃ  kÃ­ch hoáº¡t thá»±c thi mÃ£..\nVai trÃ² cá»§a peer vÃ  Ã½ Äá»nh táº¥n cÃ´ng pháº£i ÄÆ°á»£c xÃ¡c minh tá»« báº±ng chá»©ng; IP riÃªng khÃ´ng Äá»ng nghÄ©a mÃ¡y náº¡n nhÃ¢n.\nCÃ¡c IP nguá»n quan sÃ¡t trÃªn endpoint: ``.\n\n## Báº±ng chá»©ng kiá»m chá»©ng ÄÆ°á»£c vÃ  giá»i háº¡n káº¿t luáº­n\n\nPháº¡m vi UTC: `{\"gte\": \"2026-11-08T15:11:39.834718+00:00\", \"lte\": \"2026-11-22T15:11:39.834718+00:00\"}`. Tá»i Äa 14 ngÃ y.\nÄÃ£ phÃ¢n tÃ­ch 0 sá»± kiá»n sau khá»­ trÃ¹ng láº·p.\n\n| Thá»i gian UTC | HÃ nh vi | MITRE | Má»©c báº±ng chá»©ng | Nguá»n index / document ID |\n|---|---|---|---|---|\n\n### Káº¿t ná»i quan sÃ¡t ÄÆ°á»£c\n\n\n### Giá»i háº¡n\n\n- Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation.\n- No network telemetry retrieved; this is not evidence of benign activity.\n- No authentication telemetry retrieved; account takeover is not established.\n- No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery.\n- MITRE lÃ  Ã¡nh xáº¡ hÃ nh vi; tráº¡ng thÃ¡i suspicious cáº§n analyst xÃ¡c minh Ã½ Äá»nh vÃ  tháº©m quyá»n.\n\n## Tiáº¿n trÃ¬nh vÃ  tÃ i khoáº£n quan sÃ¡t ÄÆ°á»£c\n\n| UTC | TÃ i"
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

@@ -1,0 +1,948 @@
+{
+  "scope": "Latest checkpoint of each existing session latest run; no cross-run fallback",
+  "sessions_checked": 34,
+  "rows": [
+    {
+      "session": "01a1d584-70da-712d-a379-f51c9d1600e6",
+      "run": "01a1d58b-c4f8-76c9-a649-89044fbe88cb",
+      "checkpoint": {
+        "checkpoint_id": "1f1df77c-3db0-676b-8016-43035222ead7",
+        "thread_id": "01a1d584-70da-712d-a379-f51c9d1600e6",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 64,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a1d7e9-2045-75be-990c-c9ffcb70af47",
+      "run": "01a1d7e9-2069-72d1-8042-19bb0c0dab78",
+      "checkpoint": {
+        "checkpoint_id": "1f1dfd42-de4e-608e-8006-f24babe160c7",
+        "thread_id": "01a1d7e9-2045-75be-990c-c9ffcb70af47",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 584,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203ce-c4f3-71da-a70c-d32c1f212339",
+      "run": "01a203ce-c563-7048-a030-eda78e299bfb",
+      "checkpoint": {
+        "checkpoint_id": "1f1e686d-f5dd-626a-8006-08220456b4cf",
+        "thread_id": "01a203ce-c4f3-71da-a70c-d32c1f212339",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 78,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d0-17dc-705f-96db-8439b4e8704f",
+      "run": "01a203d0-183e-7504-bcb8-b702ff91f37d",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6870-e890-6cec-8006-ed62b944f57e",
+        "thread_id": "01a203d0-17dc-705f-96db-8439b4e8704f",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d0-5c8e-73e2-a586-325d70e745a5",
+      "run": "01a203d0-5c9c-7304-93e4-189cc9fd73af",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6871-81a2-638a-8006-ec1ca54bb443",
+        "thread_id": "01a203d0-5c8e-73e2-a586-325d70e745a5",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d0-9afd-72ab-b859-6dc8286f5c86",
+      "run": "01a203d0-9b15-77d1-80e8-377d25ee8803",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6872-4754-6003-8006-eb1d3323e506",
+        "thread_id": "01a203d0-9afd-72ab-b859-6dc8286f5c86",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 1,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d0-ec2c-77f6-942f-5e4e4a606ceb",
+      "run": "01a203d0-ec3b-7254-bb57-b034ab0bb796",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6872-eb7e-6056-8006-3c9d32dd8c88",
+        "thread_id": "01a203d0-ec2c-77f6-942f-5e4e4a606ceb",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d1-2f09-7612-98b7-e8b7bdbee7b6",
+      "run": "01a203d1-2f19-75ac-80d7-0ed23de100a9",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6873-6d3f-6c23-8006-5dff0a39fc8e",
+        "thread_id": "01a203d1-2f09-7612-98b7-e8b7bdbee7b6",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d1-643f-7406-b4d7-871ef2776fb8",
+      "run": "01a203d1-6451-743a-8b92-1072849c6b70",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6874-2c73-6b2f-8006-89d2f0c0cc4d",
+        "thread_id": "01a203d1-643f-7406-b4d7-871ef2776fb8",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 1,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d2-038a-7714-b038-61c982fb9f1d",
+      "run": "01a203d2-03f5-753d-9778-d20c22781bab",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6875-b60e-6a1e-8006-23618d908765",
+        "thread_id": "01a203d2-038a-7714-b038-61c982fb9f1d",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 78,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d2-54d7-745c-8118-01772516df66",
+      "run": "01a203d2-54ec-77e8-9dc6-b6d988fe1c0e",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6876-90b3-6a3b-8006-e3b7cf29cb43",
+        "thread_id": "01a203d2-54d7-745c-8118-01772516df66",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 78,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d2-adb5-7615-8b91-d4ee6a7e804b",
+      "run": "01a203d2-adc5-7264-a072-a1a117fb6a2f",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6877-3837-6967-8006-7274546730ab",
+        "thread_id": "01a203d2-adb5-7615-8b91-d4ee6a7e804b",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 78,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d2-f2ed-76c3-a34e-52789b7f0c6b",
+      "run": "01a203d2-f306-77de-9c7f-efccc024044a",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6878-08bf-6c14-8006-bb25284011d6",
+        "thread_id": "01a203d2-f2ed-76c3-a34e-52789b7f0c6b",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 143,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d3-49d7-7446-9739-c74615fbe6b3",
+      "run": "01a203d3-49f9-7224-8e1a-88c06d7826a3",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6878-e047-684d-8006-64a68b753eda",
+        "thread_id": "01a203d3-49d7-7446-9739-c74615fbe6b3",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d3-9fe2-77b2-9245-9d8eeb1d16f7",
+      "run": "01a203d3-a00c-76a7-9fc2-9287789c3ef7",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6878-faa2-611d-8002-8c1dcf8ba75c",
+        "thread_id": "01a203d3-9fe2-77b2-9245-9d8eeb1d16f7",
+        "checkpoint_ns": ""
+      },
+      "status": "closed_noise",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d3-aa5e-75b3-9298-d69a48286bc6",
+      "run": "01a203d3-aa71-77df-90b4-cde00a6cb11a",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6879-9fc9-6810-8006-34a3cf4092c4",
+        "thread_id": "01a203d3-aa5e-75b3-9298-d69a48286bc6",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d3-ee10-7082-ae8f-9171b56aa23b",
+      "run": "01a203d3-ee24-754b-be76-403cd3e206a5",
+      "checkpoint": {
+        "checkpoint_id": "1f1e687a-c4f2-663a-8006-609dbed71d28",
+        "thread_id": "01a203d3-ee10-7082-ae8f-9171b56aa23b",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 184,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d5-a660-7567-8897-30640f25ed7e",
+      "run": "01a203d5-a6e8-7420-8035-b50d00a46ebf",
+      "checkpoint": {
+        "checkpoint_id": "1f1e687f-0766-67f2-8006-c47f9dbb7e9f",
+        "thread_id": "01a203d5-a660-7567-8897-30640f25ed7e",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 434,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d6-3294-75d0-981f-643ffc7d3bc5",
+      "run": "01a203d6-32b8-745e-9a69-700e4ccb82d2",
+      "checkpoint": {
+        "checkpoint_id": "1f1e687f-cdfd-68bf-8006-0c12dc8088ff",
+        "thread_id": "01a203d6-3294-75d0-981f-643ffc7d3bc5",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d6-766d-736c-9cb2-1257aa60665d",
+      "run": "01a203d6-76db-71ec-a413-0bd3fcf74348",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6880-82e1-6608-8006-2ce3ecbc6838",
+        "thread_id": "01a203d6-766d-736c-9cb2-1257aa60665d",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d6-c08e-7308-982e-1909080cd51c",
+      "run": "01a203d6-c0b5-76bc-bc8b-6335f5f3c08e",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6881-234c-6b51-8006-9cba9567d520",
+        "thread_id": "01a203d6-c08e-7308-982e-1909080cd51c",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d7-0231-71cd-90f4-7b7fdd5d03bd",
+      "run": "01a203d7-025b-74c1-8267-70cc7b41f9df",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6881-bec4-6a4e-8006-3c5d09ad5d38",
+        "thread_id": "01a203d7-0231-71cd-90f4-7b7fdd5d03bd",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d7-41ce-7040-9fda-d48cc351fb9f",
+      "run": "01a203d7-41fe-77e8-9861-e4d00e7398ca",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6882-5a97-6347-8006-ef546e427ad8",
+        "thread_id": "01a203d7-41ce-7040-9fda-d48cc351fb9f",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d7-81c6-7478-ad91-8562802d4385",
+      "run": "01a203d7-81f2-7050-8658-f4a7a40dfd94",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6882-991d-6574-8002-40ac48094456",
+        "thread_id": "01a203d7-81c6-7478-ad91-8562802d4385",
+        "checkpoint_ns": ""
+      },
+      "status": "closed_noise",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d7-9b29-76de-a4eb-ce6a7f6ee978",
+      "run": "01a203d7-9b50-714f-95e7-3a30ddb89d6c",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6883-3d0a-688c-8006-4ec3297621f9",
+        "thread_id": "01a203d7-9b29-76de-a4eb-ce6a7f6ee978",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d7-de9c-73b8-9591-7f930f9f3de1",
+      "run": "01a203d7-dec4-760f-b9c2-5953cc462556",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6883-e240-6c6c-8006-bf6722980455",
+        "thread_id": "01a203d7-de9c-73b8-9591-7f930f9f3de1",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "01a203d8-22d4-736a-be39-a7c19796ad0e",
+      "run": "01a203d8-231c-733e-b106-2f23f0db0f8f",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6884-2441-6bdf-8005-a76bde83fd0f",
+        "thread_id": "01a203d8-22d4-736a-be39-a7c19796ad0e",
+        "checkpoint_ns": ""
+      },
+      "status": "INITIALIZED",
+      "findings": 0,
+      "original_report": false,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "output_file",
+        "metadata",
+        "pivot_commands",
+        "total_iocs_found",
+        "sample_iocs",
+        "single_domain_normalized"
+      ],
+      "diagnosis": "No structured findings or final report supplied by this run"
+    },
+    {
+      "session": "01a203d8-9286-7615-84ca-95b434bae8d0",
+      "run": "01a203d8-931a-73ad-8e8a-0b4305e26c2f",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6886-1275-6447-8006-56862509be0f",
+        "thread_id": "01a203d8-9286-7615-84ca-95b434bae8d0",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 443,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d9-0b19-7236-8135-f368e25dbd40",
+      "run": "01a203d9-0b28-7003-98be-a706c1329182",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6886-e5c9-6ec8-8006-0a6d9f46b2d0",
+        "thread_id": "01a203d9-0b19-7236-8135-f368e25dbd40",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 7,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d9-5ebd-726d-a071-759d32c86da9",
+      "run": "01a203d9-5ed0-724b-a218-a3daed7c815b",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6887-b4ee-6886-8006-44a1f8affdf7",
+        "thread_id": "01a203d9-5ebd-726d-a071-759d32c86da9",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 78,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d9-b43e-745c-ae8c-495e99fdc9c6",
+      "run": "01a203d9-b45e-7569-82fa-72d77c115115",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6888-63fc-6587-8006-3d00853ed1ce",
+        "thread_id": "01a203d9-b43e-745c-ae8c-495e99fdc9c6",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 78,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "01a203d9-fbdf-723c-a87f-7044b1a0ed68",
+      "run": "01a203d9-fc00-71d8-a0ad-5cbfa9ba72b4",
+      "checkpoint": {
+        "checkpoint_id": "1f1e6889-32ba-65a4-8006-21b0efd15f22",
+        "thread_id": "01a203d9-fbdf-723c-a87f-7044b1a0ed68",
+        "checkpoint_ns": ""
+      },
+      "status": "REQUIRES_REVIEW",
+      "findings": 78,
+      "original_report": true,
+      "assessment_keys": [
+        "event_count",
+        "processes",
+        "connections",
+        "files",
+        "authentication",
+        "auth_chains",
+        "scan_patterns",
+        "lineage",
+        "findings",
+        "telemetry_gaps",
+        "clock_skew",
+        "requires_investigation",
+        "multi_stage",
+        "techniques"
+      ],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "Structured output present"
+    },
+    {
+      "session": "681bbefc-3193-4db3-aac9-07729806d796",
+      "run": "01a20c85-2042-71e0-9546-2d8acb0e1c2a",
+      "checkpoint": {
+        "checkpoint_id": "1f1e7db2-f348-602a-8006-8013abee1e4a",
+        "thread_id": "681bbefc-3193-4db3-aac9-07729806d796",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    },
+    {
+      "session": "96808476-6f7d-463d-b8d9-c1f02addeadf",
+      "run": "01a20c94-658b-739b-9a84-2cc0a71e8edf",
+      "checkpoint": {
+        "checkpoint_id": "1f1e7dd8-2ebe-6fe1-8006-bb427dc2ffe8",
+        "thread_id": "96808476-6f7d-463d-b8d9-c1f02addeadf",
+        "checkpoint_ns": ""
+      },
+      "status": "INCONCLUSIVE",
+      "findings": 0,
+      "original_report": true,
+      "assessment_keys": [],
+      "correlation_keys": [
+        "lineage",
+        "process_network_links",
+        "auth_chains",
+        "scan_patterns"
+      ],
+      "diagnosis": "No structured findings in exact-run latest checkpoint; original report only"
+    }
+  ]
+}

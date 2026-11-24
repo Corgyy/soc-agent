@@ -4,7 +4,7 @@
 Tài liệu kỹ thuật của dự án **SOC Agent** được chuẩn hóa theo mô hình kiến trúc tài liệu quốc tế **Diátaxis Documentation Framework**, phân định rõ ràng giữa Hướng dẫn thực hành (Guides), Bản thiết kế (Architecture), Kiểm thử đánh giá (Evaluation) và Lưu trữ lịch sử (Archive).
 
 > [!NOTE]
-> Toàn bộ Hồ sơ Luận văn học thuật Word (`Nhom3.docx`, `thesis_office/`) và Bảng đáp án chuẩn [ground-truth.md](file:///c:/Users/mcbao/Desktop/baocao/ground-truth.md) được quản lý tập trung độc lập tại workspace **`baocao/`** nhằm đảm bảo nguyên tắc Single Source of Truth.
+> Toàn bộ Hồ sơ Luận văn học thuật Word (`Nhom3.docx`, `thesis_office/`) và Bảng đáp án chuẩn ground-truth.md (workspace baocao bên ngoài; chưa có trong checkout này) được quản lý tập trung độc lập tại workspace **`baocao/`** nhằm đảm bảo nguyên tắc Single Source of Truth.
 
 ---
 
@@ -85,7 +85,7 @@ Dành cho người chấm điểm, kiểm thử và đối soát kết quả:
 | [**`lab_scenarios_truth.md`**](evaluation/lab_scenarios_truth.md) | Tóm tắt diễn biến 3 kịch bản tấn công và 2 làn sóng thời gian trong log ngày 13/11. |
 | [**`INVESTIGATION_GUIDE.md`**](evaluation/INVESTIGATION_GUIDE.md) | Quy chuẩn 10 bước điều tra, giới hạn bằng chứng và bảng loại trừ báo động giả. |
 | [**`WAZUH_PHISHING_MANUAL.md`**](evaluation/WAZUH_PHISHING_MANUAL.md) | Sổ tay câu lệnh DQL/Lucene phục vụ kiểm tra đối chứng trên Wazuh Discover. |
-| [**`ground-truth.md`**](file:///c:/Users/mcbao/Desktop/baocao/ground-truth.md) | **Bảng Đáp Án Chuẩn Tuyệt Đối** (Nguồn sự thật duy nhất tại `baocao/`). |
+| **`ground-truth.md`** (workspace baocao bên ngoài; chưa có trong checkout này) | **Bảng Đáp Án Chuẩn Tuyệt Đối** (Nguồn sự thật duy nhất tại `baocao/`). |
 
 ---
 

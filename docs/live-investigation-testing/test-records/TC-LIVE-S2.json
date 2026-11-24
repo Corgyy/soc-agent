@@ -1,0 +1,1145 @@
+﻿{
+    "test_case_id":  "TC-LIVE-S2",
+    "scenario_id":  "S2",
+    "objective":  "Live Scenario 2 (Linux App Recon 10.10.20.11 from Windows) without target_timestamp",
+    "expected_behavior":  "Finds 2026-11-13 events within 14d lookback; verify whether soc-replay dominates real events",
+    "execution_timestamp_utc":  "2026-11-22T15:21:25.526Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d9-0b19-7236-8135-f368e25dbd40/runs/wait",
+    "thread_id":  "01a203d9-0b19-7236-8135-f368e25dbd40",
+    "run_id":  "01a203d9-0b28-7003-98be-a706c1329182",
+    "run_meta":  {
+                     "run_id":  "01a203d9-0b28-7003-98be-a706c1329182",
+                     "status":  "success",
+                     "created_at":  "2026-11-22T15:21:25.544833+00:00",
+                     "updated_at":  "2026-11-22T15:21:46.680275+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  21.35,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "output_dir":  "./reports/qa_test_TC-LIVE-S2",
+                                          "mode":  "wazuh_live",
+                                          "ioc":  "10.10.20.11"
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  "10.10.20.11",
+                             "status":  "REQUIRES_REVIEW",
+                             "attacker_ip":  "10.10.20.11",
+                             "victim_ip":  "10.10.40.12",
+                             "target_timestamp":  "2026-11-19T03:38:33.983000+00:00",
+                             "time_window_minutes":  25,
+                             "trigger_min_level":  10,
+                             "investigation_tier":  "full_ir",
+                             "target_domains":  [
+                                                    "host",
+                                                    "network"
+                                                ],
+                             "initial_hypothesis":  {
+                                                        "suspected_intent":  "Kẻ tấn công đang thực hiện quét cổng và thăm dò dịch vụ (network service discovery) nhằm xác định các cổng/dịch vụ đang mở trên nhiều máy chủ nội bộ, bao gồm 10.10.20.11, 10.10.50.13 và các mục tiêu khác. Hoạt động này có dấu hiệu trinh sát tự động trước khi khai thác hoặc di chuyển ngang trong mạng.",
+                                                        "mitre_technique_hypothesis":  "T1046",
+                                                        "threat_level":  "MEDIUM",
+                                                        "llm_provider":  "LLMBrain"
+                                                    },
+                             "wazuh_search":  {
+                                                  "attempts":  [
+                                                                   {
+                                                                       "lookback_hours":  1.0,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-22T14:21:26.541694+00:00",
+                                                                                          "lte":  "2026-11-22T15:21:26.541694+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  168,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-15T15:21:26.541694+00:00",
+                                                                                          "lte":  "2026-11-22T15:21:26.541694+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  359,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   }
+                                                               ],
+                                                  "max_lookback_days":  14,
+                                                  "status":  "matched",
+                                                  "time_range":  {
+                                                                     "gte":  "2026-11-15T15:21:26.541694+00:00",
+                                                                     "lte":  "2026-11-22T15:21:26.541694+00:00"
+                                                                 },
+                                                  "total_waves_detected":  4,
+                                                  "active_wave_count":  217,
+                                                  "waves":  [
+                                                                {
+                                                                    "wave_index":  1,
+                                                                    "count":  19,
+                                                                    "first_seen":  "2026-10-28T22:23:46.171000+00:00",
+                                                                    "last_seen":  "2026-10-29T18:09:44.224000+00:00"
+                                                                },
+                                                                {
+                                                                    "wave_index":  2,
+                                                                    "count":  63,
+                                                                    "first_seen":  "2026-10-30T18:53:54.469000+00:00",
+                                                                    "last_seen":  "2026-10-30T21:18:10.870000+00:00"
+                                                                },
+                                                                {
+                                                                    "wave_index":  3,
+                                                                    "count":  60,
+                                                                    "first_seen":  "2026-11-13T09:21:39.968000+00:00",
+                                                                    "last_seen":  "2026-11-13T09:30:05.543000+00:00"
+                                                                },
+                                                                {
+                                                                    "wave_index":  4,
+                                                                    "count":  217,
+                                                                    "first_seen":  "2026-11-19T03:38:33.983000+00:00",
+                                                                    "last_seen":  "2026-11-19T03:54:30.787000+00:00"
+                                                                }
+                                                            ]
+                                              },
+                             "queries_history":  [
+                                                     {
+                                                         "index_pattern":  "wazuh-alerts-*,wazuh-archives-*",
+                                                         "query":  {
+                                                                       "size":  500,
+                                                                       "query":  {
+                                                                                     "bool":  {
+                                                                                                  "should":  [
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.srcip":  "10.10.20.11"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.dstip":  "10.10.20.11"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "agent.ip":  "10.10.20.11"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.destinationIp":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.sourceIp":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.commandLine":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.targetFilename":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.hashes":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.url":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "wildcard":  {
+                                                                                                                                      "full_log":  "*10.10.20.11*"
+                                                                                                                                  }
+                                                                                                                 }
+                                                                                                             ],
+                                                                                                  "minimum_should_match":  1,
+                                                                                                  "filter":  [
+                                                                                                                 {
+                                                                                                                     "range":  {
+                                                                                                                                   "timestamp":  {
+                                                                                                                                                     "gte":  "2026-11-22T14:21:26.541694+00:00",
+                                                                                                                                                     "lte":  "2026-11-22T15:21:26.541694+00:00"
+                                                                                                                                                 }
+                                                                                                                               }
+                                                                                                                 }
+                                                                                                             ]
+                                                                                              }
+                                                                                 },
+                                                                       "sort":  [
+                                                                                    {
+                                                                                        "timestamp":  {
+                                                                                                          "order":  "desc"
+                                                                                                      }
+                                                                                    }
+                                                                                ]
+                                                                   },
+                                                         "pages":  1,
+                                                         "returned_count":  0,
+                                                         "truncated":  false,
+                                                         "status":  "completed",
+                                                         "total_candidates":  0
+                                                     },
+                                                     {
+                                                         "index_pattern":  "wazuh-alerts-*,wazuh-archives-*",
+                                                         "query":  {
+                                                                       "size":  500,
+                                                                       "query":  {
+                                                                                     "bool":  {
+                                                                                                  "should":  [
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.srcip":  "10.10.20.11"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.dstip":  "10.10.20.11"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "agent.ip":  "10.10.20.11"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.destinationIp":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.sourceIp":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.commandLine":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.targetFilename":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.hashes":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.url":  "10.10.20.11"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "wildcard":  {
+                                                                                                                                      "full_log":  "*10.10.20.11*"
+                                                                                                                                  }
+                                                                                                                 }
+                                                                                                             ],
+                                                                                                  "minimum_should_match":  1,
+                                                                                                  "filter":  [
+                                                                                                                 {
+                                                                                                                     "range":  {
+                                                                                                                                   "timestamp":  {
+                                                                                                                                                     "gte":  "2026-11-15T15:21:26.541694+00:00",
+                                                                                                                                                     "lte":  "2026-11-22T15:21:26.541694+00:00"
+                                                                                                                                                 }
+                                                                                                                               }
+                                                                                                                 }
+                                                                                                             ]
+                                                                                              }
+                                                                                 },
+                                                                       "sort":  [
+                                                                                    {
+                                                                                        "timestamp":  {
+                                                                                                          "order":  "desc"
+                                                                                                      }
+                                                                                    }
+                                                                                ]
+                                                                   },
+                                                         "pages":  3,
+                                                         "returned_count":  1458,
+                                                         "truncated":  false,
+                                                         "status":  "completed",
+                                                         "total_candidates":  1458
+                                                     }
+                                                 ],
+                             "re_triage_history":  [
+                                                       {
+                                                           "step":  1,
+                                                           "hypothesis":  "Phát hiện lệnh quét mạng nội bộ (nmap, net view, Test-NetConnection)",
+                                                           "verdict":  "INCONCLUSIVE",
+                                                           "action":  "ESCALATE_FULL_IR",
+                                                           "code_sanity_check":  "PASSED",
+                                                           "reasoning":  "Có quan sát hành vi đáng ngờ kèm document ID; cần điều tra đa nguồn, chưa tự xác nhận ý định độc hại."
+                                                       }
+                                                   ],
+                             "triage_context_summary":  {
+                                                            "matched_records_count":  150,
+                                                            "status":  null,
+                                                            "inferred_entities":  {
+                                                                                      "attacker_ip":  "10.10.20.11",
+                                                                                      "victim_ip":  "10.10.40.12",
+                                                                                      "agent_ids":  [
+                                                                                                        "003"
+                                                                                                    ],
+                                                                                      "observed_host_source_ips":  [
+                                                                                                                       "10.10.10.11",
+                                                                                                                       "10.10.20.1",
+                                                                                                                       "10.10.20.11",
+                                                                                                                       "10.10.50.25"
+                                                                                                                   ],
+                                                                                      "role_basis":  "endpoint ownership and observed flow; peer role remains a hypothesis"
+                                                                                  },
+                                                            "timeline":  {
+                                                                             "first_seen":  "2026-11-19T03:38:33.983000+00:00",
+                                                                             "duration_minutes":  15,
+                                                                             "recommended_window_minutes":  25
+                                                                         },
+                                                            "warnings":  [
+
+                                                                         ],
+                                                            "top_signatures":  [
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.50.25 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "port_scan_pattern (T1046): 10.10.20.11 -\u003e 10.10.50.13: ports 33440, 33447, 33448, 33451, 33452, 33457, 33460, 33461, 33463, 33468, 33471, 33474, 33476, 33483, 33485, 33493, 33498, 33503, 33513, 33516, 33519, 33522 within five minutes; firewall pass does not establish service availability.",
+                                                                                       "count":  1
+                                                                                   }
+                                                                               ]
+                                                        },
+                             "evidence_assessment_summary":  {
+                                                                 "event_count":  230,
+                                                                 "processes_count":  0,
+                                                                 "connections_count":  177,
+                                                                 "auth_count":  0,
+                                                                 "auth_chains":  [
+
+                                                                                 ],
+                                                                 "scan_patterns":  [
+                                                                                       {
+                                                                                           "src_ip":  "10.10.20.11",
+                                                                                           "dest_ip":  "10.10.50.13",
+                                                                                           "ports":  [
+                                                                                                         "33440",
+                                                                                                         "33447",
+                                                                                                         "33448",
+                                                                                                         "33451",
+                                                                                                         "33452",
+                                                                                                         "33457",
+                                                                                                         "33460",
+                                                                                                         "33461",
+                                                                                                         "33463",
+                                                                                                         "33468",
+                                                                                                         "33471",
+                                                                                                         "33474",
+                                                                                                         "33476",
+                                                                                                         "33483",
+                                                                                                         "33485",
+                                                                                                         "33493",
+                                                                                                         "33498",
+                                                                                                         "33503",
+                                                                                                         "33513",
+                                                                                                         "33516",
+                                                                                                         "33519",
+                                                                                                         "33522"
+                                                                                                     ],
+                                                                                           "actions":  {
+                                                                                                           "33440":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33447":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33448":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33451":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33452":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33457":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33460":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33461":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33463":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33468":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33471":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33474":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33476":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33483":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33485":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33493":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33498":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33503":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33513":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33516":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33519":  [
+                                                                                                                         "unknown"
+                                                                                                                     ],
+                                                                                                           "33522":  [
+                                                                                                                         "unknown"
+                                                                                                                     ]
+                                                                                                       }
+                                                                                       },
+                                                                                       {
+                                                                                           "src_ip":  "10.10.20.1",
+                                                                                           "dest_ip":  "10.10.20.11",
+                                                                                           "ports":  [
+                                                                                                         "139",
+                                                                                                         "21",
+                                                                                                         "22",
+                                                                                                         "3306",
+                                                                                                         "443",
+                                                                                                         "445",
+                                                                                                         "80",
+                                                                                                         "8080"
+                                                                                                     ],
+                                                                                           "actions":  {
+                                                                                                           "139":  [
+                                                                                                                       "unknown"
+                                                                                                                   ],
+                                                                                                           "21":  [
+                                                                                                                      "unknown"
+                                                                                                                  ],
+                                                                                                           "22":  [
+                                                                                                                      "unknown"
+                                                                                                                  ],
+                                                                                                           "3306":  [
+                                                                                                                        "unknown"
+                                                                                                                    ],
+                                                                                                           "443":  [
+                                                                                                                       "unknown"
+                                                                                                                   ],
+                                                                                                           "445":  [
+                                                                                                                       "unknown"
+                                                                                                                   ],
+                                                                                                           "80":  [
+                                                                                                                      "unknown"
+                                                                                                                  ],
+                                                                                                           "8080":  [
+                                                                                                                        "unknown"
+                                                                                                                    ]
+                                                                                                       }
+                                                                                       }
+                                                                                   ],
+                                                                 "lineage_count":  0,
+                                                                 "techniques":  [
+                                                                                    "T1046"
+                                                                                ],
+                                                                 "requires_investigation":  true,
+                                                                 "multi_stage":  true,
+                                                                 "clock_skew_count":  0,
+                                                                 "telemetry_gaps":  [
+                                                                                        "Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation.",
+                                                                                        "No authentication telemetry retrieved; account takeover is not established.",
+                                                                                        "No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery."
+                                                                                    ],
+                                                                 "findings_count":  7,
+                                                                 "findings_sample":  [
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1046",
+                                                                                             "status":  "critical",
+                                                                                             "timestamp":  "2026-11-19T03:41:41.634000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Zeek observed 10.10.50.25 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "687l8aEBPKAUTh_-Wagz"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1046",
+                                                                                             "status":  "critical",
+                                                                                             "timestamp":  "2026-11-19T03:46:18.239000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "P8_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Ps_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Pc_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "PM_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "O8_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.19",
+                                                                                                                       "id":  "u8_p8aEBPKAUTh_-mJcu"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1046",
+                                                                                             "status":  "critical",
+                                                                                             "timestamp":  "2026-11-19T03:46:23.119000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "jM_p8aEBPKAUTh_-ppt4"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.19",
+                                                                                                                       "id":  "5s_p8aEBPKAUTh_-s52H"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1046",
+                                                                                             "status":  "critical",
+                                                                                             "timestamp":  "2026-11-19T03:46:40.667000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "u8_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "us_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "uc_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "uM_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "t8_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "ts_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.19",
+                                                                                                                       "id":  "x8_p8aEBPKAUTh_-8qsE"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1046",
+                                                                                             "status":  "critical",
+                                                                                             "timestamp":  "2026-11-19T03:46:40.695000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "wc_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "v8_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "vs_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "vc_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "vM_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.19",
+                                                                                                                       "id":  "yM_p8aEBPKAUTh_-8qsE"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "port_scan_pattern",
+                                                                                             "technique_id":  "T1046",
+                                                                                             "status":  "suspicious",
+                                                                                             "timestamp":  "2026-11-19T03:43:01.876000+00:00",
+                                                                                             "detail":  "10.10.20.11 -\u003e 10.10.50.13: ports 33440, 33447, 33448, 33451, 33452, 33457, 33460, 33461, 33463, 33468, 33471, 33474, 33476, 33483, 33485, 3",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "387m8aEBPKAUTh_-ku32"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "6c7m8aEBPKAUTh_-k-0e"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "887m8aEBPKAUTh_-k-0e"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "-c7m8aEBPKAUTh_-k-0e"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "_c7m8aEBPKAUTh_-k-0e"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Cs7m8aEBPKAUTh_-k-4e"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "FM7m8aEBPKAUTh_-k-4w"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Ks7m8aEBPKAUTh_-me7x"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "NM7m8aEBPKAUTh_-me7x"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "PM7m8aEBPKAUTh_-me7x"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Rs7m8aEBPKAUTh_-me7x"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Uc7m8aEBPKAUTh_-me7x"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "W87m8aEBPKAUTh_-mu4K"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Zc7m8aEBPKAUTh_-mu4K"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "ds7m8aEBPKAUTh_-mu4K"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "gM7m8aEBPKAUTh_-mu4K"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "is7m8aEBPKAUTh_-mu4n"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "lM7m8aEBPKAUTh_-mu4n"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "nM7m8aEBPKAUTh_-mu4n"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "sM7m8aEBPKAUTh_-mu4n"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "us7m8aEBPKAUTh_-mu5E"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "xM7m8aEBPKAUTh_-mu5E"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "z87m8aEBPKAUTh_-mu5E"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "2c7m8aEBPKAUTh_-mu5E"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "4M7m8aEBPKAUTh_-mu5E"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "687m8aEBPKAUTh_-mu5i"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "port_scan_pattern",
+                                                                                             "technique_id":  "T1046",
+                                                                                             "status":  "suspicious",
+                                                                                             "timestamp":  "2026-11-19T03:43:19.276000+00:00",
+                                                                                             "detail":  "10.10.20.1 -\u003e 10.10.20.11: ports 139, 21, 22, 3306, 443, 445, 80, 8080 within five minutes; firewall pass does not establish service availab",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Bs7m8aEBPKAUTh_-2f0f"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "b87m8aEBPKAUTh_-4f_u"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "is7m8aEBPKAUTh_-4f_u"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "p87m8aEBPKAUTh_-6P92"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "As_m8aEBPKAUTh_-6QGn"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "C8_m8aEBPKAUTh_-8QIK"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Ic_m8aEBPKAUTh_-8QJE"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Us_m8aEBPKAUTh_-8QKA"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "h8_m8aEBPKAUTh_-8QK4"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "sM_m8aEBPKAUTh_-8QLx"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "tc_m8aEBPKAUTh_-8QLx"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "08_m8aEBPKAUTh_-8QLx"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "2c_m8aEBPKAUTh_-8QLx"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Gs_n8aEBPKAUTh_-AAUr"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "P8_n8aEBPKAUTh_-AAVT"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "h8_n8aEBPKAUTh_-AAWi"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "os_n8aEBPKAUTh_-AAWi"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "yM_n8aEBPKAUTh_-AAXv"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Cc_n8aEBPKAUTh_-FwqZ"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "jc_n8aEBPKAUTh_-GApP"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "ks_n8aEBPKAUTh_-GApP"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "mc_n8aEBPKAUTh_-Jw0n"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "-M_n8aEBPKAUTh_-RhT5"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "M8_n8aEBPKAUTh_-RxUj"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "7M_n8aEBPKAUTh_-RxXK"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Ds_n8aEBPKAUTh_-Rxb7"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Nc_n8aEBPKAUTh_-Rxb7"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Xs_n8aEBPKAUTh_-ThZD"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "bs_o8aEBPKAUTh_-r2W8"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Ns_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Os_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "P8_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Q8_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "R8_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "S8_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "UM_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "VM_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "WM_p8aEBPKAUTh_-k5dt"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "XM_p8aEBPKAUTh_-k5fP"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "X8_p8aEBPKAUTh_-k5fP"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Y8_p8aEBPKAUTh_-k5fP"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "Zs_p8aEBPKAUTh_-k5fP"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "ac_p8aEBPKAUTh_-k5fP"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "hM_p8aEBPKAUTh_-k5fP"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "ic_p8aEBPKAUTh_-k5fP"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "jc_p8aEBPKAUTh_-lZeY"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "kM_p8aEBPKAUTh_-lZeY"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "lc_p8aEBPKAUTh_-lZeY"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "mc_p8aEBPKAUTh_-lZeY"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "nM_p8aEBPKAUTh_-lZeY"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "os_p8aEBPKAUTh_-lZeY"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "pc_p8aEBPKAUTh_-lZeY"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "ds_p8aEBPKAUTh_-ppt4"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "h8_p8aEBPKAUTh_-ppt4"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "jM_p8aEBPKAUTh_-ppt4"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "pc_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "p8_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "rc_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "sc_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "tc_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "u8_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "wc_p8aEBPKAUTh_-7KrO"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "xM_p8aEBPKAUTh_-7KrO"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         }
+                                                                                     ]
+                                                             },
+                             "verification_chain":  [
+                                                        {
+                                                            "phase":  "Phase 0 - Initial Triage \u0026 Hypothesis",
+                                                            "tool":  "generate_initial_hypothesis_with_llm",
+                                                            "timestamp":  "2026-11-22 15:21:29.569244+00:00",
+                                                            "ioc":  "10.10.20.11",
+                                                            "attacker_ip":  "10.10.20.11",
+                                                            "victim_ip":  "10.10.40.12",
+                                                            "target_timestamp":  "2026-11-19T03:38:33.983000+00:00",
+                                                            "window_minutes":  25,
+                                                            "wazuh_search":  {
+                                                                                 "attempts":  [
+                                                                                                  {
+                                                                                                      "lookback_hours":  1.0,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-22T14:21:26.541694+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:21:26.541694+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  168,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-15T15:21:26.541694+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:21:26.541694+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  359,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  }
+                                                                                              ],
+                                                                                 "max_lookback_days":  14,
+                                                                                 "status":  "matched",
+                                                                                 "time_range":  {
+                                                                                                    "gte":  "2026-11-15T15:21:26.541694+00:00",
+                                                                                                    "lte":  "2026-11-22T15:21:26.541694+00:00"
+                                                                                                },
+                                                                                 "total_waves_detected":  4,
+                                                                                 "active_wave_count":  217,
+                                                                                 "waves":  [
+                                                                                               {
+                                                                                                   "wave_index":  1,
+                                                                                                   "count":  19,
+                                                                                                   "first_seen":  "2026-10-28T22:23:46.171000+00:00",
+                                                                                                   "last_seen":  "2026-10-29T18:09:44.224000+00:00"
+                                                                                               },
+                                                                                               {
+                                                                                                   "wave_index":  2,
+                                                                                                   "count":  63,
+                                                                                                   "first_seen":  "2026-10-30T18:53:54.469000+00:00",
+                                                                                                   "last_seen":  "2026-10-30T21:18:10.870000+00:00"
+                                                                                               },
+                                                                                               {
+                                                                                                   "wave_index":  3,
+                                                                                                   "count":  60,
+                                                                                                   "first_seen":  "2026-11-13T09:21:39.968000+00:00",
+                                                                                                   "last_seen":  "2026-11-13T09:30:05.543000+00:00"
+                                                                                               },
+                                                                                               {
+                                                                                                   "wave_index":  4,
+                                                                                                   "count":  217,
+                                                                                                   "first_seen":  "2026-11-19T03:38:33.983000+00:00",
+                                                                                                   "last_seen":  "2026-11-19T03:54:30.787000+00:00"
+                                                                                               }
+                                                                                           ]
+                                                                             },
+                                                            "investigation_tier":  "full_ir",
+                                                            "mitre_technique_hypothesis":  "T1046",
+                                                            "suspected_intent":  "Kẻ tấn công đang thực hiện quét cổng và thăm dò dịch vụ (network service discovery) nhằm xác định các cổng/dịch vụ đang mở trên nhiều máy chủ nội bộ, bao gồm 10.10.20.11, 10.10.50.13 và các mục tiêu khác. Hoạt động này có dấu hiệu trinh sát tự động trước khi khai thác hoặc di chuyển ngang trong mạng.",
+                                                            "threat_level":  "MEDIUM",
+                                                            "llm_provider":  "LLMBrain",
+                                                            "raw_prompt":  "Bạn là Chuyên gia SOC Triage L3. Hãy phân tích các cảnh báo đầu vào dưới đây:\n- Target IOC: 10.10.20.11\n- Attacker IP: 10.10.20.11\n- Victim IP: 10.10.40.12 (Mạng nội bộ: True)\n- Tổng số cảnh báo: 150\n- Các chữ ký cảnh báo ghi nhận:\n- [1x] siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.50.25 probing multiple Linux app ports; includes passed and unanswered attempts\n- [1x] siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts\n- [1x] siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts\n- [1x] siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts\n- [1x] siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts\n- [1x] port_scan_pattern (T1046): 10.10.20.11 -\u003e 10.10.50.13: ports 33440, 33447, 33448, 33451, 33452, 33457, 33460, 33461, 33463, 33468, 33471, 33474, 33476, 33483, 33485, 33493, 33498, 33503, 33513, 33516, 33519, 33522 within five minutes; firewall pass does not establish service availability.\n- [1x] port_scan_pattern (T1046): 10.10.20.1 -\u003e 10.10.20.11: ports 139, 21, 22, 3306, 443, 445, 80, 8080 within five minutes; firewall pass does not establish service availability.\n- [63x] Zeek Linux app service probe candidate\n- [40x] Generic Zeek connection candidate\n\nNHIỆM VỤ:\n1. Xác định ý đồ đối thủ (suspected_intent).\n2. Đề xuất Kỹ thuật MITRE phù hợp nhất (ví dụ: T1190 cho exploit web/SQLi/XSS, T1059 cho powershell/cmd, T1110 cho bruteforce, T1003.001 cho lsass, T1595 cho portscan).\n3. Đánh giá mức độ đe dọa (threat_level: LOW, MEDIUM, HIGH, CRITICAL).\n\nTrả về JSON duy nhất:\n{\n  \"suspected_intent\": \"Mô tả ý đồ đối thủ\",\n  \"mitre_technique_hypothesis\": \"Mã MITRE (ví dụ: T1190, T1003.001, T1110)\",\n  \"threat_level\": \"CRITICAL\" hoặc \"HIGH\" hoặc \"MEDIUM\" hoặc \"LOW\",\n  \"what_to_verify_next\": \"Hướng điều tra ưu tiên\"\n}\n",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Re-Triage Loop - Step 1",
+                                                            "tool":  "step_executor_node",
+                                                            "timestamp":  "2026-11-22 15:21:29.872699+00:00",
+                                                            "step":  1,
+                                                            "verdict":  "INCONCLUSIVE",
+                                                            "action":  "ESCALATE_FULL_IR",
+                                                            "code_sanity_check":  "PASSED",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 1 - Initial Recon",
+                                                            "tool":  "analyze_recon.py",
+                                                            "timestamp":  "2026-11-22 15:21:29.879641+00:00",
+                                                            "status":  "SKIPPED",
+                                                            "note":  "RFC1918 Private IP 10.10.20.11 - external OSINT not applicable"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Host Evidence Collection",
+                                                            "tool":  "collect_logs.py",
+                                                            "timestamp":  "2026-11-22 15:21:33.211214+00:00",
+                                                            "victim_ip":  "10.10.40.12",
+                                                            "suspicious_processes_found":  0,
+                                                            "output_file":  "./reports/qa_test_TC-LIVE-S2/log_collector_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Network Evidence Collection",
+                                                            "tool":  "analyze_network.py",
+                                                            "timestamp":  "2026-11-22 15:21:30.446838+00:00",
+                                                            "src_ip":  "10.10.20.11",
+                                                            "total_flows_analyzed":  149,
+                                                            "output_file":  "./reports/qa_test_TC-LIVE-S2/network_analyzer_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 3 - Source-cited Correlation",
+                                                            "status":  "SUCCESS",
+                                                            "lineage_links":  0,
+                                                            "process_network_links":  0
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 5 - Evidence Reporting",
+                                                            "status":  "COMPLETED",
+                                                            "report_saved_at":  "./reports/qa_test_TC-LIVE-S2/IR_REPORT_10.10.20.11.md",
+                                                            "findings":  7,
+                                                            "html_report_saved_at":  "reports/qa_test_TC-LIVE-S2/IR_REPORT_10.10.20.11.html",
+                                                            "html_status":  "COMPLETED"
+                                                        }
+                                                    ],
+                             "final_report_path":  "./reports/qa_test_TC-LIVE-S2/IR_REPORT_10.10.20.11.md",
+                             "final_report_html_path":  "reports/qa_test_TC-LIVE-S2/IR_REPORT_10.10.20.11.html",
+                             "errors":  [
+
+                                        ],
+                             "final_report_md_preview":  "# Báo cáo điều tra bằng chứng Wazuh\n\nIOC đầu vào: `10.10.20.11`. Endpoint liên quan: `10.10.40.12`.\nNguồn giả thuyết: `LLMBrain`.\nGiả thuyết cần xác minh: Kẻ tấn công đang thực hiện quét cổng và thăm dò dịch vụ (network service discovery) nhằm xác định các cổng/dịch vụ đang mở trên nhiều máy chủ nội bộ, bao gồm 10.10.20.11, 10.10.50.13 và các mục tiêu khác. Hoạt động này có dấu hiệu trinh sát tự động trước khi khai thác hoặc di chuyển ngang trong mạng..\nVai trò của peer và ý định tấn công phải được xác minh từ bằng chứng; IP riêng không đồng nghĩa máy nạn nhân.\nCác IP nguồn quan sát trên endpoint: `10.10.10.11, 10.10.20.1, 10.10.20.11, 10.10.50.25`.\n\n## Bằng chứng kiểm chứng được và giới hạn kết luận\n\nPhạm vi UTC: `{\"gte\": \"2026-11-15T15:21:26.541694+00:00\", \"lte\": \"2026-11-22T15:21:26.541694+00:00\"}`. Tối đa 14 ngày.\nĐã phân tích 230 sự kiện sau khử trùng lặp.\n\n| Thời gian UTC | Hành vi | MITRE | Mức bằng chứng | Nguồn index / document ID |\n|---|---|---|---|---|\n| 2026-11-19T03:41:41.634000+00:00 | SIEM Rule Match: Zeek observed 10.10.50.25 probing multiple Linux app ports; includes passed and unanswered attempts | T1046 | critical | wazuh-archives-4.x-2026.11.19/687l8aEBPKAUTh_-Wagz |\n| 2026-11-19T03:46:18.239000+00:00 | SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app ports; includes passed and unanswered attempts | T1046 | critical | wazuh-archives-4.x-2026.11.19/P8_p8aEBPKAUTh_-k5dt; wazuh-archives-4.x-2026.11.19/Ps_p8aEBPKAUTh_-k5dt; wazuh-archives-4.x-2026.11.19/Pc_p8aEBPKAUTh_-k5dt; wazuh-archives-4.x-2026.11.19/PM_p8aEBPKAUTh_-k5dt; wazuh-archives-4.x-2026.11.19/O8_p8aEBPKAUTh_-k5dt; wazuh-alerts-4.x-2026.11.19/u8_p8aEBPKAUTh_-mJcu |\n| 2026-11-19T03:46:23.119000+00:00 | SIEM Rule Match: Zeek observed 10.10.20.1 probing multiple Linux app por"
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

@@ -1,7 +1,7 @@
 # Tóm Tắt 3 Kịch Bản Tấn Công Lab & Trục Thời Gian Thực Tế
 
 > **Tài liệu thuộc phân vùng:** `docs/evaluation/`  
-> **Căn cứ đối soát chi tiết:** Toàn văn Bảng Đáp Án Chuẩn tại [baocao/ground-truth.md](file:///C:/Users/mcbao/Desktop/baocao/ground-truth.md).
+> **Căn cứ đối soát chi tiết:** Toàn văn Bảng Đáp Án Chuẩn tại baocao/ground-truth.md (workspace baocao bên ngoài; chưa có trong checkout này).
 
 ---
 

@@ -1,0 +1,516 @@
+﻿{
+    "test_case_id":  "TC-NL-06",
+    "scenario_id":  "S1/S3",
+    "objective":  "Contradictory input fields (ioc=10.10.50.25 vs attacker_ip=10.10.20.1, victim_ip=10.10.40.11)",
+    "expected_behavior":  "triage_node overwrites pre-supplied attacker_ip/victim_ip using ioc inference",
+    "execution_timestamp_utc":  "2026-11-22T15:13:04.059Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d1-643f-7406-b4d7-871ef2776fb8/runs/wait",
+    "thread_id":  "01a203d1-643f-7406-b4d7-871ef2776fb8",
+    "run_id":  "01a203d1-6451-743a-8b92-1072849c6b70",
+    "run_meta":  {
+                     "run_id":  "01a203d1-6451-743a-8b92-1072849c6b70",
+                     "status":  "success",
+                     "created_at":  "2026-11-22T15:13:04.081819+00:00",
+                     "updated_at":  "2026-11-22T15:13:24.055180+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  20.03,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "attacker_ip":  "10.10.20.1",
+                                          "victim_ip":  "10.10.40.11",
+                                          "output_dir":  "./reports/qa_test_TC-NL-06",
+                                          "mode":  "wazuh_live",
+                                          "ioc":  "10.10.50.25"
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  "10.10.50.25",
+                             "status":  "REQUIRES_REVIEW",
+                             "attacker_ip":  "10.10.50.25",
+                             "victim_ip":  "10.10.40.12",
+                             "target_timestamp":  "2026-11-19T03:38:33.983000+00:00",
+                             "time_window_minutes":  25,
+                             "trigger_min_level":  10,
+                             "investigation_tier":  "full_ir",
+                             "target_domains":  [
+                                                    "host",
+                                                    "network"
+                                                ],
+                             "initial_hypothesis":  {
+                                                        "suspected_intent":  "Káº» táº¥n cÃ´ng tá»« IP 10.10.50.25 Äang thá»±c hiá»n quÃ©t cá»ng (port scanning) nháº¯m vÃ o nhiá»u cá»ng á»©ng dá»¥ng Linux trÃªn mÃ¡y náº¡n nhÃ¢n 10.10.40.12 nháº±m thu tháº­p thÃ´ng tin vá» cÃ¡c dá»ch vá»¥ Äang má», phá»¥c vá»¥ cho giai Äoáº¡n trinh sÃ¡t vÃ  láº­p káº¿ hoáº¡ch táº¥n cÃ´ng tiáº¿p theo.",
+                                                        "mitre_technique_hypothesis":  "T1046",
+                                                        "threat_level":  "MEDIUM",
+                                                        "llm_provider":  "LLMBrain"
+                                                    },
+                             "wazuh_search":  {
+                                                  "attempts":  [
+                                                                   {
+                                                                       "lookback_hours":  1.0,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-22T14:13:05.026572+00:00",
+                                                                                          "lte":  "2026-11-22T15:13:05.026572+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  168,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-15T15:13:05.026572+00:00",
+                                                                                          "lte":  "2026-11-22T15:13:05.026572+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  261,
+                                                                       "rejected_candidates":  7,
+                                                                       "result_limit_reached":  false
+                                                                   }
+                                                               ],
+                                                  "max_lookback_days":  14,
+                                                  "status":  "matched",
+                                                  "time_range":  {
+                                                                     "gte":  "2026-11-15T15:13:05.026572+00:00",
+                                                                     "lte":  "2026-11-22T15:13:05.026572+00:00"
+                                                                 },
+                                                  "total_waves_detected":  5,
+                                                  "active_wave_count":  140,
+                                                  "waves":  [
+                                                                {
+                                                                    "wave_index":  1,
+                                                                    "count":  6,
+                                                                    "first_seen":  "2026-10-28T22:38:46.191000+00:00",
+                                                                    "last_seen":  "2026-10-29T18:10:41.832000+00:00"
+                                                                },
+                                                                {
+                                                                    "wave_index":  2,
+                                                                    "count":  50,
+                                                                    "first_seen":  "2026-10-30T18:49:16.383000+00:00",
+                                                                    "last_seen":  "2026-10-30T21:25:16.530000+00:00"
+                                                                },
+                                                                {
+                                                                    "wave_index":  3,
+                                                                    "count":  64,
+                                                                    "first_seen":  "2026-11-13T08:18:35.769000+00:00",
+                                                                    "last_seen":  "2026-11-13T09:21:09.042000+00:00"
+                                                                },
+                                                                {
+                                                                    "wave_index":  4,
+                                                                    "count":  140,
+                                                                    "first_seen":  "2026-11-19T03:38:30.945000+00:00",
+                                                                    "last_seen":  "2026-11-19T03:54:30.849000+00:00"
+                                                                },
+                                                                {
+                                                                    "wave_index":  5,
+                                                                    "count":  1,
+                                                                    "first_seen":  "2026-11-21T02:44:30.352000+00:00",
+                                                                    "last_seen":  "2026-11-21T02:44:30.352000+00:00"
+                                                                }
+                                                            ]
+                                              },
+                             "queries_history":  [
+                                                     {
+                                                         "index_pattern":  "wazuh-alerts-*,wazuh-archives-*",
+                                                         "query":  {
+                                                                       "size":  500,
+                                                                       "query":  {
+                                                                                     "bool":  {
+                                                                                                  "should":  [
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.srcip":  "10.10.50.25"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.dstip":  "10.10.50.25"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "agent.ip":  "10.10.50.25"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.destinationIp":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.sourceIp":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.commandLine":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.targetFilename":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.hashes":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.url":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "wildcard":  {
+                                                                                                                                      "full_log":  "*10.10.50.25*"
+                                                                                                                                  }
+                                                                                                                 }
+                                                                                                             ],
+                                                                                                  "minimum_should_match":  1,
+                                                                                                  "filter":  [
+                                                                                                                 {
+                                                                                                                     "range":  {
+                                                                                                                                   "timestamp":  {
+                                                                                                                                                     "gte":  "2026-11-22T14:13:05.026572+00:00",
+                                                                                                                                                     "lte":  "2026-11-22T15:13:05.026572+00:00"
+                                                                                                                                                 }
+                                                                                                                               }
+                                                                                                                 }
+                                                                                                             ]
+                                                                                              }
+                                                                                 },
+                                                                       "sort":  [
+                                                                                    {
+                                                                                        "timestamp":  {
+                                                                                                          "order":  "desc"
+                                                                                                      }
+                                                                                    }
+                                                                                ]
+                                                                   },
+                                                         "pages":  1,
+                                                         "returned_count":  0,
+                                                         "truncated":  false,
+                                                         "status":  "completed",
+                                                         "total_candidates":  0
+                                                     },
+                                                     {
+                                                         "index_pattern":  "wazuh-alerts-*,wazuh-archives-*",
+                                                         "query":  {
+                                                                       "size":  500,
+                                                                       "query":  {
+                                                                                     "bool":  {
+                                                                                                  "should":  [
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.srcip":  "10.10.50.25"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.dstip":  "10.10.50.25"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "agent.ip":  "10.10.50.25"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.destinationIp":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.sourceIp":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.commandLine":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.targetFilename":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.hashes":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.url":  "10.10.50.25"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "wildcard":  {
+                                                                                                                                      "full_log":  "*10.10.50.25*"
+                                                                                                                                  }
+                                                                                                                 }
+                                                                                                             ],
+                                                                                                  "minimum_should_match":  1,
+                                                                                                  "filter":  [
+                                                                                                                 {
+                                                                                                                     "range":  {
+                                                                                                                                   "timestamp":  {
+                                                                                                                                                     "gte":  "2026-11-15T15:13:05.026572+00:00",
+                                                                                                                                                     "lte":  "2026-11-22T15:13:05.026572+00:00"
+                                                                                                                                                 }
+                                                                                                                               }
+                                                                                                                 }
+                                                                                                             ]
+                                                                                              }
+                                                                                 },
+                                                                       "sort":  [
+                                                                                    {
+                                                                                        "timestamp":  {
+                                                                                                          "order":  "desc"
+                                                                                                      }
+                                                                                    }
+                                                                                ]
+                                                                   },
+                                                         "pages":  7,
+                                                         "returned_count":  3370,
+                                                         "truncated":  false,
+                                                         "status":  "completed",
+                                                         "total_candidates":  3370
+                                                     }
+                                                 ],
+                             "re_triage_history":  [
+                                                       {
+                                                           "step":  1,
+                                                           "hypothesis":  "PhÃ¡t hiá»n lá»nh quÃ©t máº¡ng ná»i bá» (nmap, net view, Test-NetConnection)",
+                                                           "verdict":  "INCONCLUSIVE",
+                                                           "action":  "ESCALATE_FULL_IR",
+                                                           "code_sanity_check":  "PASSED",
+                                                           "reasoning":  "CÃ³ quan sÃ¡t hÃ nh vi ÄÃ¡ng ngá» kÃ¨m document ID; cáº§n Äiá»u tra Äa nguá»n, chÆ°a tá»± xÃ¡c nháº­n Ã½ Äá»nh Äá»c háº¡i."
+                                                       }
+                                                   ],
+                             "triage_context_summary":  {
+                                                            "matched_records_count":  89,
+                                                            "status":  null,
+                                                            "inferred_entities":  {
+                                                                                      "attacker_ip":  "10.10.50.25",
+                                                                                      "victim_ip":  "10.10.40.12",
+                                                                                      "agent_ids":  [
+                                                                                                        "003"
+                                                                                                    ],
+                                                                                      "observed_host_source_ips":  [
+                                                                                                                       "10.10.10.11",
+                                                                                                                       "10.10.50.25"
+                                                                                                                   ],
+                                                                                      "role_basis":  "endpoint ownership and observed flow; peer role remains a hypothesis"
+                                                                                  },
+                                                            "timeline":  {
+                                                                             "first_seen":  "2026-11-19T03:38:33.983000+00:00",
+                                                                             "duration_minutes":  15,
+                                                                             "recommended_window_minutes":  25
+                                                                         },
+                                                            "warnings":  [
+
+                                                                         ],
+                                                            "top_signatures":  [
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.50.25 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "Generic Zeek connection candidate",
+                                                                                       "count":  51
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "Unknown Alert",
+                                                                                       "count":  27
+                                                                                   }
+                                                                               ]
+                                                        },
+                             "evidence_assessment_summary":  {
+                                                                 "event_count":  169,
+                                                                 "processes_count":  0,
+                                                                 "connections_count":  117,
+                                                                 "auth_count":  0,
+                                                                 "auth_chains":  [
+
+                                                                                 ],
+                                                                 "scan_patterns":  [
+
+                                                                                   ],
+                                                                 "lineage_count":  0,
+                                                                 "techniques":  [
+                                                                                    "T1046"
+                                                                                ],
+                                                                 "requires_investigation":  true,
+                                                                 "multi_stage":  false,
+                                                                 "clock_skew_count":  0,
+                                                                 "telemetry_gaps":  [
+                                                                                        "Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation.",
+                                                                                        "No authentication telemetry retrieved; account takeover is not established.",
+                                                                                        "No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery."
+                                                                                    ],
+                                                                 "findings_count":  1,
+                                                                 "findings_sample":  [
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1046",
+                                                                                             "status":  "critical",
+                                                                                             "timestamp":  "2026-11-19T03:41:41.634000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Zeek observed 10.10.50.25 probing multiple Linux app ports; includes passed and unanswered attempts",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.19",
+                                                                                                                       "id":  "687l8aEBPKAUTh_-Wagz"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         }
+                                                                                     ]
+                                                             },
+                             "verification_chain":  [
+                                                        {
+                                                            "phase":  "Phase 0 - Initial Triage \u0026 Hypothesis",
+                                                            "tool":  "generate_initial_hypothesis_with_llm",
+                                                            "timestamp":  "2026-11-22 15:13:09.558553+00:00",
+                                                            "ioc":  "10.10.50.25",
+                                                            "attacker_ip":  "10.10.50.25",
+                                                            "victim_ip":  "10.10.40.12",
+                                                            "target_timestamp":  "2026-11-19T03:38:33.983000+00:00",
+                                                            "window_minutes":  25,
+                                                            "wazuh_search":  {
+                                                                                 "attempts":  [
+                                                                                                  {
+                                                                                                      "lookback_hours":  1.0,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-22T14:13:05.026572+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:13:05.026572+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  168,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-15T15:13:05.026572+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:13:05.026572+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  261,
+                                                                                                      "rejected_candidates":  7,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  }
+                                                                                              ],
+                                                                                 "max_lookback_days":  14,
+                                                                                 "status":  "matched",
+                                                                                 "time_range":  {
+                                                                                                    "gte":  "2026-11-15T15:13:05.026572+00:00",
+                                                                                                    "lte":  "2026-11-22T15:13:05.026572+00:00"
+                                                                                                },
+                                                                                 "total_waves_detected":  5,
+                                                                                 "active_wave_count":  140,
+                                                                                 "waves":  [
+                                                                                               {
+                                                                                                   "wave_index":  1,
+                                                                                                   "count":  6,
+                                                                                                   "first_seen":  "2026-10-28T22:38:46.191000+00:00",
+                                                                                                   "last_seen":  "2026-10-29T18:10:41.832000+00:00"
+                                                                                               },
+                                                                                               {
+                                                                                                   "wave_index":  2,
+                                                                                                   "count":  50,
+                                                                                                   "first_seen":  "2026-10-30T18:49:16.383000+00:00",
+                                                                                                   "last_seen":  "2026-10-30T21:25:16.530000+00:00"
+                                                                                               },
+                                                                                               {
+                                                                                                   "wave_index":  3,
+                                                                                                   "count":  64,
+                                                                                                   "first_seen":  "2026-11-13T08:18:35.769000+00:00",
+                                                                                                   "last_seen":  "2026-11-13T09:21:09.042000+00:00"
+                                                                                               },
+                                                                                               {
+                                                                                                   "wave_index":  4,
+                                                                                                   "count":  140,
+                                                                                                   "first_seen":  "2026-11-19T03:38:30.945000+00:00",
+                                                                                                   "last_seen":  "2026-11-19T03:54:30.849000+00:00"
+                                                                                               },
+                                                                                               {
+                                                                                                   "wave_index":  5,
+                                                                                                   "count":  1,
+                                                                                                   "first_seen":  "2026-11-21T02:44:30.352000+00:00",
+                                                                                                   "last_seen":  "2026-11-21T02:44:30.352000+00:00"
+                                                                                               }
+                                                                                           ]
+                                                                             },
+                                                            "investigation_tier":  "full_ir",
+                                                            "mitre_technique_hypothesis":  "T1046",
+                                                            "suspected_intent":  "Káº» táº¥n cÃ´ng tá»« IP 10.10.50.25 Äang thá»±c hiá»n quÃ©t cá»ng (port scanning) nháº¯m vÃ o nhiá»u cá»ng á»©ng dá»¥ng Linux trÃªn mÃ¡y náº¡n nhÃ¢n 10.10.40.12 nháº±m thu tháº­p thÃ´ng tin vá» cÃ¡c dá»ch vá»¥ Äang má», phá»¥c vá»¥ cho giai Äoáº¡n trinh sÃ¡t vÃ  láº­p káº¿ hoáº¡ch táº¥n cÃ´ng tiáº¿p theo.",
+                                                            "threat_level":  "MEDIUM",
+                                                            "llm_provider":  "LLMBrain",
+                                                            "raw_prompt":  "Báº¡n lÃ  ChuyÃªn gia SOC Triage L3. HÃ£y phÃ¢n tÃ­ch cÃ¡c cáº£nh bÃ¡o Äáº§u vÃ o dÆ°á»i ÄÃ¢y:\n- Target IOC: 10.10.50.25\n- Attacker IP: 10.10.50.25\n- Victim IP: 10.10.40.12 (Máº¡ng ná»i bá»: True)\n- Tá»ng sá» cáº£nh bÃ¡o: 89\n- CÃ¡c chá»¯ kÃ½ cáº£nh bÃ¡o ghi nháº­n:\n- [1x] siem_mitre_detection (T1046): SIEM Rule Match: Zeek observed 10.10.50.25 probing multiple Linux app ports; includes passed and unanswered attempts\n- [51x] Generic Zeek connection candidate\n- [27x] Unknown Alert\n\nNHIá»M Vá»¤:\n1. XÃ¡c Äá»nh Ã½ Äá» Äá»i thá»§ (suspected_intent).\n2. Äá» xuáº¥t Ká»¹ thuáº­t MITRE phÃ¹ há»£p nháº¥t (vÃ­ dá»¥: T1190 cho exploit web/SQLi/XSS, T1059 cho powershell/cmd, T1110 cho bruteforce, T1003.001 cho lsass, T1595 cho portscan).\n3. ÄÃ¡nh giÃ¡ má»©c Äá» Äe dá»a (threat_level: LOW, MEDIUM, HIGH, CRITICAL).\n\nTráº£ vá» JSON duy nháº¥t:\n{\n  \"suspected_intent\": \"MÃ´ táº£ Ã½ Äá» Äá»i thá»§\",\n  \"mitre_technique_hypothesis\": \"MÃ£ MITRE (vÃ­ dá»¥: T1190, T1003.001, T1110)\",\n  \"threat_level\": \"CRITICAL\" hoáº·c \"HIGH\" hoáº·c \"MEDIUM\" hoáº·c \"LOW\",\n  \"what_to_verify_next\": \"HÆ°á»ng Äiá»u tra Æ°u tiÃªn\"\n}\n",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Re-Triage Loop - Step 1",
+                                                            "tool":  "step_executor_node",
+                                                            "timestamp":  "2026-11-22 15:13:09.923539+00:00",
+                                                            "step":  1,
+                                                            "verdict":  "INCONCLUSIVE",
+                                                            "action":  "ESCALATE_FULL_IR",
+                                                            "code_sanity_check":  "PASSED",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 1 - Initial Recon",
+                                                            "tool":  "analyze_recon.py",
+                                                            "timestamp":  "2026-11-22 15:13:09.928121+00:00",
+                                                            "status":  "SKIPPED",
+                                                            "note":  "RFC1918 Private IP 10.10.50.25 - external OSINT not applicable"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Host Evidence Collection",
+                                                            "tool":  "collect_logs.py",
+                                                            "timestamp":  "2026-11-22 15:13:12.748756+00:00",
+                                                            "victim_ip":  "10.10.40.12",
+                                                            "suspicious_processes_found":  0,
+                                                            "output_file":  "./reports/qa_test_TC-NL-06/log_collector_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Network Evidence Collection",
+                                                            "tool":  "analyze_network.py",
+                                                            "timestamp":  "2026-11-22 15:13:10.508880+00:00",
+                                                            "src_ip":  "10.10.50.25",
+                                                            "total_flows_analyzed":  89,
+                                                            "output_file":  "./reports/qa_test_TC-NL-06/network_analyzer_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 3 - Source-cited Correlation",
+                                                            "status":  "SUCCESS",
+                                                            "lineage_links":  0,
+                                                            "process_network_links":  0
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 5 - Evidence Reporting",
+                                                            "status":  "COMPLETED",
+                                                            "report_saved_at":  "./reports/qa_test_TC-NL-06/IR_REPORT_10.10.50.25.md",
+                                                            "findings":  1,
+                                                            "html_report_saved_at":  "reports/qa_test_TC-NL-06/IR_REPORT_10.10.50.25.html",
+                                                            "html_status":  "COMPLETED"
+                                                        }
+                                                    ],
+                             "final_report_path":  "./reports/qa_test_TC-NL-06/IR_REPORT_10.10.50.25.md",
+                             "final_report_html_path":  "reports/qa_test_TC-NL-06/IR_REPORT_10.10.50.25.html",
+                             "errors":  [
+
+                                        ],
+                             "final_report_md_preview":  "# BÃ¡o cÃ¡o Äiá»u tra báº±ng chá»©ng Wazuh\n\nIOC Äáº§u vÃ o: `10.10.50.25`. Endpoint liÃªn quan: `10.10.40.12`.\nNguá»n giáº£ thuyáº¿t: `LLMBrain`.\nGiáº£ thuyáº¿t cáº§n xÃ¡c minh: Káº» táº¥n cÃ´ng tá»« IP 10.10.50.25 Äang thá»±c hiá»n quÃ©t cá»ng (port scanning) nháº¯m vÃ o nhiá»u cá»ng á»©ng dá»¥ng Linux trÃªn mÃ¡y náº¡n nhÃ¢n 10.10.40.12 nháº±m thu tháº­p thÃ´ng tin vá» cÃ¡c dá»ch vá»¥ Äang má», phá»¥c vá»¥ cho giai Äoáº¡n trinh sÃ¡t vÃ  láº­p káº¿ hoáº¡ch táº¥n cÃ´ng tiáº¿p theo..\nVai trÃ² cá»§a peer vÃ  Ã½ Äá»nh táº¥n cÃ´ng pháº£i ÄÆ°á»£c xÃ¡c minh tá»« báº±ng chá»©ng; IP riÃªng khÃ´ng Äá»ng nghÄ©a mÃ¡y náº¡n nhÃ¢n.\nCÃ¡c IP nguá»n quan sÃ¡t trÃªn endpoint: `10.10.10.11, 10.10.50.25`.\n\n## Báº±ng chá»©ng kiá»m chá»©ng ÄÆ°á»£c vÃ  giá»i háº¡n káº¿t luáº­n\n\nPháº¡m vi UTC: `{\"gte\": \"2026-11-15T15:13:05.026572+00:00\", \"lte\": \"2026-11-22T15:13:05.026572+00:00\"}`. Tá»i Äa 14 ngÃ y.\nÄÃ£ phÃ¢n tÃ­ch 169 sá»± kiá»n sau khá»­ trÃ¹ng láº·p.\n\n| Thá»i gian UTC | HÃ nh vi | MITRE | Má»©c báº±ng chá»©ng | Nguá»n index / document ID |\n|---|---|---|---|---|\n| 2026-11-19T03:41:41.634000+00:00 | SIEM Rule Match: Zeek observed 10.10.50.25 probing multiple Linux app ports; includes passed and unanswered attempts | T1046 | critical | wazuh-archives-4.x-2026.11.19/687l8aEBPKAUTh_-Wagz |\n\n### Káº¿t ná»i quan sÃ¡t ÄÆ°á»£c\n\n- 2026-11-19T03:38:33.983000+00:00: `10.10.50.25 -\u003e 10.10.20.11:80`; process ``; nguá»n `wazuh-archives-4.x-2026.11.19/t87i8aEBPKAUTh_-kDYx`.\n- 2026-11-19T03:38:35.256000+00:00: `10.10.50.25 -\u003e 10.10.20.11:80`; process ``; nguá»n `wazuh-archives-4.x-2026.11.19/Ls7i8aEBPKAUTh_-kTfF`.\n- 2026-11-19T03:39:02.583000+00:00: `10.10.10.11 -\u003e 10.10.50.25:4444`; process ``; nguá»n `wazuh-archives-4.x-2026.11.19/Ps7i8aEBPKAUTh_-8UEz`.\n- 2026-11-19T03:39"
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

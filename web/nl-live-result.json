@@ -1,0 +1,1230 @@
+{
+  "id": "e977e080-62bb-462a-99ef-87300792088d",
+  "mode": "live",
+  "snapshotType": "retrieval",
+  "events": [
+    {
+      "agent": {
+        "name": "wazuh.manager",
+        "id": "000"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "data": {
+        "sca": {
+          "scan_id": "669946613",
+          "check": {
+            "result": "not applicable",
+            "remediation": "Run the following script to disable squashfs: #!/usr/bin/env bash { l_mname=\"squashfs\" # set module name # Check if the module exists on the system if [ -z \"$(modprobe -n -v \"$l_mname\" 2>&1 | grep -Pi -- \"\\h*modprobe:\\h+FATAL:\\h+Module\\h+$l_mname\\h+not\\h+found\\h+in\\h+directory\")\" ]; then # Remediate loadable l_loadable=\"$(modprobe -n -v \"$l_mname\")\" [ \"$(wc -l <<< \"$l_loadable\")\" -gt \"1\" ] && l_loadable=\"$(grep -P -- \"(^\\h*install|\b$l_mname)\b\" <<< \"$l_loadable\")\" if ! grep -Pq -- '^\\h*install /bin/(true|false)' <<< \"$l_loadable\"; then echo -e \" - setting module: \"$l_mname\" to be not loadable\" echo -e \"install $l_mname /bin/false\" >> /etc/modprobe.d/\"$l_mname\".conf fi # Remediate loaded if lsmod | grep \"$l_mname\" > /dev/null 2>&1; then echo -e \" - unloading module \"$l_mname\"\" modprobe -r \"$l_mname\" fi # Remediate deny list if ! modprobe --showconfig | grep -Pq -- \"^\\h*blacklist\\h+$l_mname\b\"; then echo -e \" - deny listing \"$l_mname\"\" echo -e \"blacklist $l_mname\" >> /etc/modprobe.d/ $l_mname\".conf fi else echo -e \" - Nothing to remediate\\n - Module \"$l_mname\" doesn't exist on the system\" fi}.",
+            "reason": "Invalid path or wrong permissions to run command 'modprobe -n -v squashfs'",
+            "compliance": {
+              "cis_csc_v8": "4.8",
+              "soc_2": "CC6.3,CC6.6",
+              "pci_dss_4": {
+                "0": "1.2.5,2.2.4,6.4.1"
+              },
+              "nist_sp_800-53": "CM-7",
+              "pci_dss_3": {
+                "2": {
+                  "1": "1.1.6,1.2.1,2.2.2,2.2.5"
+                }
+              },
+              "mitre_tactics": "TA0005",
+              "mitre_techniques": "T1005",
+              "cis": "1.1.1.1",
+              "cmmc_v2": {
+                "0": "CM.L2-3.4.7,CM.L2-3.4.8,SC.L2-3.13.6"
+              },
+              "iso_27001-2013": "A.13.1.3",
+              "cis_csc_v7": "9.2",
+              "mitre_mitigations": "M1050"
+            },
+            "description": "The squashfs filesystem type is a compressed read-only Linux filesystem embedded in small footprint systems. A squashfs image can be used without having to first decompress the image.",
+            "id": "31000",
+            "title": "Ensure mounting of squashfs filesystems is disabled.",
+            "rationale": "Removing support for unneeded filesystem types reduces the local attack surface of the system. If this filesystem type is not needed, disable it.",
+            "directory": [
+              "/etc/modprobe.d"
+            ],
+            "command": [
+              "modprobe -n -v squashfs",
+              "lsmod"
+            ]
+          },
+          "type": "check",
+          "policy": "CIS Benchmark for Amazon Linux 2023 Benchmark v1.0.0."
+        },
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "destination": {},
+      "rule": {
+        "cis_csc_v8": [
+          "4.8"
+        ],
+        "mail": false,
+        "level": 3,
+        "pci_dss": [
+          "2.2"
+        ],
+        "tsc": [
+          "CC7.1",
+          "CC7.2"
+        ],
+        "nist_sp_800-53": [
+          "CM-7"
+        ],
+        "description": "CIS Benchmark for Amazon Linux 2023 Benchmark v1.0.0.: Ensure mounting of squashfs filesystems is disabled.",
+        "groups": [
+          "sca"
+        ],
+        "mitre_tactics": [
+          "TA0005"
+        ],
+        "mitre_techniques": [
+          "T1005"
+        ],
+        "cis": [
+          "1.1.1.1"
+        ],
+        "iso_27001-2013": [
+          "A.13.1.3"
+        ],
+        "nist_800_53": [
+          "CM.1"
+        ],
+        "mitre_mitigations": [
+          "M1050"
+        ],
+        "gdpr": [
+          "IV_35.7.d"
+        ],
+        "firedtimes": 2,
+        "soc_2": [
+          "CC6.3",
+          "CC6.6"
+        ],
+        "id": "19009",
+        "cis_csc_v7": [
+          "9.2"
+        ]
+      },
+      "decoder": {
+        "name": "sca"
+      },
+      "source": {},
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-25T16:19:02.507Z",
+      "soc_time_source": "@timestamp",
+      "location": "sca",
+      "id": "1792945142.5658",
+      "event": {
+        "category": "host",
+        "dataset": "sca.sca",
+        "kind": "alert",
+        "module": "sca"
+      },
+      "soc_time": "2026-10-25T16:19:02.507Z",
+      "timestamp": "2026-10-25T23:19:02.507+07:00",
+      "_ingest_timestamp": "2026-10-25T23:19:02.507+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.25",
+        "id": "15Tbc6EBKklv_iiJ1ELh"
+      }
+    },
+    {
+      "agent": {
+        "name": "soc",
+        "ip": "10.10.40.12",
+        "id": "003"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "data": {
+        "msg": "The capture loss script detected an estimated loss rate above 58.824%",
+        "suppress_for": "3600",
+        "note": "CaptureLoss::Too_Much_Loss",
+        "email_dest": [],
+        "actions": [
+          "Notice::ACTION_LOG"
+        ],
+        "ts": "1793031922.253050",
+        "peer_descr": "worker-ens38",
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "rule": {
+        "firedtimes": 87,
+        "description": "SOC Lab: Rule khoi tao dong bo thanh cong",
+        "groups": [
+          "local",
+          "sysmon",
+          "attack_lab"
+        ],
+        "id": "100001",
+        "mail": false,
+        "level": 5
+      },
+      "decoder": {
+        "name": "json"
+      },
+      "full_log": "{\"ts\":1793031922.25305,\"note\":\"CaptureLoss::Too_Much_Loss\",\"msg\":\"The capture loss script detected an estimated loss rate above 58.824%\",\"peer_descr\":\"worker-ens38\",\"actions\":[\"Notice::ACTION_LOG\"],\"email_dest\":[],\"suppress_for\":3600}",
+      "network": {},
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-26T16:25:23.889Z",
+      "soc_time_source": "@timestamp",
+      "location": "/opt/zeek/logs/current/notice.log",
+      "id": "1793031923.153348",
+      "event": {
+        "category": [
+          "network"
+        ],
+        "dataset": "zeek.notice",
+        "kind": "alert",
+        "module": "zeek"
+      },
+      "soc_time": "2026-10-26T16:25:23.889Z",
+      "timestamp": "2026-10-26T23:25:23.889+07:00",
+      "_ingest_timestamp": "2026-10-26T23:25:23.889+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.26",
+        "id": "K9UHeaEB77y7Zsb98Og7"
+      }
+    },
+    {
+      "predecoder": {
+        "hostname": "app",
+        "program_name": "dbus-daemon",
+        "timestamp": "Oct 28 16:45:21"
+      },
+      "agent": {
+        "name": "app",
+        "ip": "10.10.40.11",
+        "id": "004"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "rule": {
+        "firedtimes": 1422,
+        "description": "SOC Lab: Rule khoi tao dong bo thanh cong",
+        "groups": [
+          "local",
+          "sysmon",
+          "attack_lab"
+        ],
+        "id": "100001",
+        "mail": false,
+        "level": 5
+      },
+      "decoder": {},
+      "full_log": "Oct 28 16:45:21 app dbus-daemon[1514]: [system] Successfully activated service 'org.freedesktop.timedate1'",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-28T16:45:21.408Z",
+      "soc_time_source": "@timestamp",
+      "location": "journald",
+      "id": "1793205921.4948823",
+      "soc_time": "2026-10-28T16:45:21.408Z",
+      "timestamp": "2026-10-28T23:45:21.408+07:00",
+      "data": {
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "_ingest_timestamp": "2026-10-28T23:45:21.408+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.28",
+        "id": "c89ng6EB9_yFNCprAxLQ"
+      }
+    },
+    {
+      "predecoder": {
+        "hostname": "app",
+        "program_name": "CRON",
+        "timestamp": "Oct 29 16:15:01"
+      },
+      "agent": {
+        "name": "app",
+        "ip": "10.10.40.11",
+        "id": "004"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "rule": {
+        "firedtimes": 4104,
+        "description": "SOC Lab: Rule khoi tao dong bo thanh cong",
+        "groups": [
+          "local",
+          "sysmon",
+          "attack_lab"
+        ],
+        "id": "100001",
+        "mail": false,
+        "level": 5
+      },
+      "decoder": {},
+      "full_log": "Oct 29 16:15:01 app CRON[19037]: (root) CMD (command -v debian-sa1 > /dev/null && debian-sa1 1 1)",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-29T16:15:01.625Z",
+      "soc_time_source": "@timestamp",
+      "location": "journald",
+      "id": "1793290501.26761250",
+      "soc_time": "2026-10-29T16:15:01.625Z",
+      "timestamp": "2026-10-29T23:15:01.625+07:00",
+      "data": {
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "_ingest_timestamp": "2026-10-29T23:15:01.625+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.29",
+        "id": "C4hxiKEBiINfTAk6jY8W"
+      }
+    },
+    {
+      "agent": {
+        "name": "soc",
+        "ip": "10.10.40.12",
+        "id": "003"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "destination": {},
+      "rule": {
+        "mail": false,
+        "level": 3,
+        "pci_dss": [
+          "10.6.1",
+          "10.2.6"
+        ],
+        "hipaa": [
+          "164.312.b"
+        ],
+        "tsc": [
+          "CC7.2",
+          "CC7.3",
+          "CC6.8"
+        ],
+        "description": "Wazuh agent disconnected.",
+        "groups": [
+          "ossec"
+        ],
+        "nist_800_53": [
+          "AU.6",
+          "AU.14",
+          "AU.5"
+        ],
+        "gdpr": [
+          "IV_35.7.d"
+        ],
+        "firedtimes": 1,
+        "mitre": {
+          "technique": [
+            "Disable or Modify Tools"
+          ],
+          "id": [
+            "T1562.001"
+          ],
+          "tactic": [
+            "Defense Evasion"
+          ]
+        },
+        "id": "504",
+        "gpg13": [
+          "10.1"
+        ]
+      },
+      "decoder": {
+        "name": "ossec"
+      },
+      "source": {},
+      "full_log": "ossec: Agent disconnected: 'soc-any'.",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-30T19:19:26.348Z",
+      "soc_time_source": "@timestamp",
+      "location": "wazuh-monitord",
+      "id": "1793387966.9915263",
+      "event": {
+        "category": "host",
+        "dataset": "ossec.ossec",
+        "kind": "alert",
+        "module": "ossec"
+      },
+      "soc_time": "2026-10-30T19:19:26.348Z",
+      "timestamp": "2026-10-31T02:19:26.348+07:00",
+      "data": {
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "_ingest_timestamp": "2026-10-31T02:19:26.348+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.30",
+        "id": "YyJAjqEBnSPGCoetxZxt"
+      }
+    },
+    {
+      "agent": {
+        "name": "soc",
+        "ip": "10.10.40.12",
+        "id": "003"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "data": {
+        "msg": "Only observed 0 TCP ACKs and was expecting at least 1.",
+        "suppress_for": "3600",
+        "note": "CaptureLoss::Too_Little_Traffic",
+        "email_dest": [],
+        "actions": [
+          "Notice::ACTION_LOG"
+        ],
+        "ts": "1793417622.325376",
+        "peer_descr": "worker-ens37",
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "rule": {
+        "firedtimes": 2809,
+        "description": "SOC Lab: Rule khoi tao dong bo thanh cong",
+        "groups": [
+          "local",
+          "sysmon",
+          "attack_lab"
+        ],
+        "id": "100001",
+        "mail": false,
+        "level": 5
+      },
+      "decoder": {
+        "name": "json"
+      },
+      "full_log": "{\"ts\":1793417622.325376,\"note\":\"CaptureLoss::Too_Little_Traffic\",\"msg\":\"Only observed 0 TCP ACKs and was expecting at least 1.\",\"peer_descr\":\"worker-ens37\",\"actions\":[\"Notice::ACTION_LOG\"],\"email_dest\":[],\"suppress_for\":3600}",
+      "network": {},
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-31T03:33:44.741Z",
+      "soc_time_source": "@timestamp",
+      "location": "/opt/zeek/logs/current/notice.log",
+      "id": "1793417624.2563942",
+      "event": {
+        "category": [
+          "network"
+        ],
+        "dataset": "zeek.notice",
+        "kind": "alert",
+        "module": "zeek"
+      },
+      "soc_time": "2026-10-31T03:33:44.741Z",
+      "timestamp": "2026-10-31T10:33:44.741+07:00",
+      "_ingest_timestamp": "2026-10-31T10:33:44.741+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.31",
+        "id": "3LIFkKEBFBgD0WdLQfwE"
+      }
+    },
+    {
+      "agent": {
+        "name": "wazuh.manager",
+        "id": "000"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "destination": {},
+      "rule": {
+        "firedtimes": 1,
+        "mail": false,
+        "level": 3,
+        "pci_dss": [
+          "10.6.1"
+        ],
+        "hipaa": [
+          "164.312.b"
+        ],
+        "tsc": [
+          "CC7.2",
+          "CC7.3"
+        ],
+        "description": "Wazuh server started.",
+        "groups": [
+          "ossec"
+        ],
+        "id": "502",
+        "nist_800_53": [
+          "AU.6"
+        ],
+        "gpg13": [
+          "10.1"
+        ],
+        "gdpr": [
+          "IV_35.7.d"
+        ]
+      },
+      "decoder": {
+        "name": "ossec"
+      },
+      "source": {},
+      "full_log": "ossec: Manager started.",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-11-08T08:08:21.239Z",
+      "soc_time_source": "@timestamp",
+      "location": "wazuh-monitord",
+      "id": "1794125301.0",
+      "event": {
+        "category": "host",
+        "dataset": "ossec.ossec",
+        "kind": "alert",
+        "module": "ossec"
+      },
+      "soc_time": "2026-11-08T08:08:21.239Z",
+      "timestamp": "2026-11-08T15:08:21.239+07:00",
+      "data": {
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "_ingest_timestamp": "2026-11-08T15:08:21.239+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.11.08",
+        "id": "d7szuqEBzr6zvOikkSIH"
+      }
+    },
+    {
+      "agent": {
+        "name": "wazuh.manager",
+        "id": "000"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "data": {
+        "sca": {
+          "score": "52",
+          "total_checks": "184",
+          "file": "cis_amazon_linux_2023.yml",
+          "policy_id": "cis_amazon_linux_2023",
+          "invalid": "87",
+          "description": "This document provides prescriptive guidance for establishing a secure configuration posture for Amazon Linux 2023 systems running on x86 and x64 platforms. This document was tested against Amazon Linux 2023.",
+          "scan_id": "669946613",
+          "passed": "51",
+          "failed": "46",
+          "type": "summary",
+          "policy": "CIS Benchmark for Amazon Linux 2023 Benchmark v1.0.0."
+        },
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "destination": {},
+      "rule": {
+        "firedtimes": 2,
+        "mail": false,
+        "level": 5,
+        "pci_dss": [
+          "2.2"
+        ],
+        "tsc": [
+          "CC7.1",
+          "CC7.2"
+        ],
+        "description": "SCA summary: CIS Benchmark for Amazon Linux 2023 Benchmark v1.0.0.: Score less than 80% (52)",
+        "groups": [
+          "sca"
+        ],
+        "id": "19003",
+        "nist_800_53": [
+          "CM.1"
+        ],
+        "gdpr": [
+          "IV_35.7.d"
+        ]
+      },
+      "decoder": {
+        "name": "sca"
+      },
+      "source": {},
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-25T16:19:22.303Z",
+      "soc_time_source": "@timestamp",
+      "location": "sca",
+      "id": "1792945162.703696",
+      "event": {
+        "category": "host",
+        "dataset": "sca.sca",
+        "kind": "alert",
+        "module": "sca"
+      },
+      "soc_time": "2026-10-25T16:19:22.303Z",
+      "timestamp": "2026-10-25T23:19:22.303+07:00",
+      "_ingest_timestamp": "2026-10-25T23:19:22.303+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.25",
+        "id": "j5Tcc6EBKklv_iiJKkOW"
+      }
+    },
+    {
+      "predecoder": {
+        "hostname": "app",
+        "program_name": "fwupd",
+        "timestamp": "Oct 26 16:25:19"
+      },
+      "agent": {
+        "name": "app",
+        "ip": "10.10.40.11",
+        "id": "004"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "rule": {
+        "firedtimes": 85,
+        "description": "SOC Lab: Rule khoi tao dong bo thanh cong",
+        "groups": [
+          "local",
+          "sysmon",
+          "attack_lab"
+        ],
+        "id": "100001",
+        "mail": false,
+        "level": 5
+      },
+      "decoder": {},
+      "full_log": "Oct 26 16:25:19 app fwupd[13021]: 16:25:19.689 FuEngine             failed to add device /sys/devices/pci0000:00/0000:00:11.0/0000:02:04.0/ata4/host3/target3:0:0/3:0:0:0/block/sr0: failed to subclass open: failed to open /dev/sr0: Operation not permitted",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-26T16:25:20.3Z",
+      "soc_time_source": "@timestamp",
+      "location": "journald",
+      "id": "1793031920.152656",
+      "soc_time": "2026-10-26T16:25:20.3Z",
+      "timestamp": "2026-10-26T23:25:20.3+07:00",
+      "data": {
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "_ingest_timestamp": "2026-10-26T23:25:20.3+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.26",
+        "id": "H9UHeaEB77y7Zsb95OiC"
+      }
+    },
+    {
+      "predecoder": {
+        "hostname": "app",
+        "program_name": "CRON",
+        "timestamp": "Oct 28 16:45:01"
+      },
+      "agent": {
+        "name": "app",
+        "ip": "10.10.40.11",
+        "id": "004"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "rule": {
+        "firedtimes": 1405,
+        "description": "SOC Lab: Rule khoi tao dong bo thanh cong",
+        "groups": [
+          "local",
+          "sysmon",
+          "attack_lab"
+        ],
+        "id": "100001",
+        "mail": false,
+        "level": 5
+      },
+      "decoder": {},
+      "full_log": "Oct 28 16:45:01 app CRON[15224]: (root) CMD (command -v debian-sa1 > /dev/null && debian-sa1 1 1)",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-28T16:45:01.338Z",
+      "soc_time_source": "@timestamp",
+      "location": "journald",
+      "id": "1793205901.4937071",
+      "soc_time": "2026-10-28T16:45:01.338Z",
+      "timestamp": "2026-10-28T23:45:01.338+07:00",
+      "data": {
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "_ingest_timestamp": "2026-10-28T23:45:01.338+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.28",
+        "id": "7c9mg6EB9_yFNCprrhGE"
+      }
+    },
+    {
+      "predecoder": {
+        "hostname": "filterlog[73736]:",
+        "timestamp": "Oct 26 23:06:20"
+      },
+      "agent": {
+        "name": "wazuh.manager",
+        "id": "000"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "rule": {
+        "firedtimes": 4859,
+        "description": "SOC Lab: Rule khoi tao dong bo thanh cong",
+        "groups": [
+          "local",
+          "sysmon",
+          "attack_lab"
+        ],
+        "id": "100001",
+        "mail": false,
+        "level": 5
+      },
+      "decoder": {},
+      "full_log": "Oct 26 23:06:20 filterlog[73736]: 57,,,1000001470,em0,match,block,in,4,0x0,,64,0,0,DF,17,udp,60,10.10.50.13,192.203.230.10,14825,53,40",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-29T16:24:53.081Z",
+      "soc_time_source": "@timestamp",
+      "location": "172.18.0.1",
+      "id": "1793291093.27073118",
+      "soc_time": "2026-10-29T16:24:53.081Z",
+      "timestamp": "2026-10-29T23:24:53.081+07:00",
+      "data": {
+        "CommandLine": "",
+        "EventID": "",
+        "action": "block",
+        "SourceIp": "10.10.50.13",
+        "DestinationIp": "192.203.230.10",
+        "SourcePort": "14825",
+        "DestinationPort": "53",
+        "protocol": "udp",
+        "srcip": "10.10.50.13",
+        "dstip": "192.203.230.10",
+        "srcport": "14825",
+        "dstport": "53"
+      },
+      "_ingest_timestamp": "2026-10-29T23:24:53.081+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.29",
+        "id": "XIh6iKEBiINfTAk6ipZk"
+      }
+    },
+    {
+      "agent": {
+        "name": "app",
+        "ip": "10.10.40.11",
+        "id": "004"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "destination": {},
+      "rule": {
+        "mail": false,
+        "level": 3,
+        "pci_dss": [
+          "10.6.1",
+          "10.2.6"
+        ],
+        "hipaa": [
+          "164.312.b"
+        ],
+        "tsc": [
+          "CC7.2",
+          "CC7.3",
+          "CC6.8"
+        ],
+        "description": "Wazuh agent disconnected.",
+        "groups": [
+          "ossec"
+        ],
+        "nist_800_53": [
+          "AU.6",
+          "AU.14",
+          "AU.5"
+        ],
+        "gdpr": [
+          "IV_35.7.d"
+        ],
+        "firedtimes": 2,
+        "mitre": {
+          "technique": [
+            "Disable or Modify Tools"
+          ],
+          "id": [
+            "T1562.001"
+          ],
+          "tactic": [
+            "Defense Evasion"
+          ]
+        },
+        "id": "504",
+        "gpg13": [
+          "10.1"
+        ]
+      },
+      "decoder": {
+        "name": "ossec"
+      },
+      "source": {},
+      "full_log": "ossec: Agent disconnected: 'app-any'.",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-30T19:19:26.348Z",
+      "soc_time_source": "@timestamp",
+      "location": "wazuh-monitord",
+      "id": "1793387966.9915592",
+      "event": {
+        "category": "host",
+        "dataset": "ossec.ossec",
+        "kind": "alert",
+        "module": "ossec"
+      },
+      "soc_time": "2026-10-30T19:19:26.348Z",
+      "timestamp": "2026-10-31T02:19:26.348+07:00",
+      "data": {
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "_ingest_timestamp": "2026-10-31T02:19:26.348+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.30",
+        "id": "ZCJAjqEBnSPGCoetxZxt"
+      }
+    },
+    {
+      "predecoder": {
+        "hostname": "app",
+        "program_name": "sudo",
+        "timestamp": "Oct 31 03:11:06"
+      },
+      "agent": {
+        "name": "app",
+        "ip": "10.10.40.11",
+        "id": "004"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "data": {
+        "srcuser": "soc",
+        "tty": "pts/0",
+        "pwd": "/home/soc",
+        "dstuser": "root",
+        "command": "/usr/bin/mariadb -N -e 'SELECT VERSION();'",
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "destination": {},
+      "rule": {
+        "mail": false,
+        "level": 3,
+        "pci_dss": [
+          "10.2.5",
+          "10.2.2"
+        ],
+        "hipaa": [
+          "164.312.b"
+        ],
+        "tsc": [
+          "CC6.8",
+          "CC7.2",
+          "CC7.3"
+        ],
+        "description": "Successful sudo to ROOT executed.",
+        "groups": [
+          "syslog",
+          "sudo"
+        ],
+        "nist_800_53": [
+          "AU.14",
+          "AC.7",
+          "AC.6"
+        ],
+        "gdpr": [
+          "IV_32.2"
+        ],
+        "firedtimes": 3,
+        "mitre": {
+          "technique": [
+            "Sudo and Sudo Caching"
+          ],
+          "id": [
+            "T1548.003"
+          ],
+          "tactic": [
+            "Privilege Escalation",
+            "Defense Evasion"
+          ]
+        },
+        "id": "5402",
+        "gpg13": [
+          "7.6",
+          "7.8",
+          "7.13"
+        ]
+      },
+      "decoder": {
+        "name": "sudo",
+        "ftscomment": "First time user executed the sudo command",
+        "parent": "sudo"
+      },
+      "source": {},
+      "full_log": "Oct 31 03:11:06 app sudo[22308]:      soc : TTY=pts/0 ; PWD=/home/soc ; USER=root ; COMMAND=/usr/bin/mariadb -N -e 'SELECT VERSION();'",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-31T03:11:07.078Z",
+      "soc_time_source": "@timestamp",
+      "location": "journald",
+      "id": "1793416267.701284",
+      "event": {
+        "category": "authentication",
+        "dataset": "linux_auth.sudo",
+        "kind": "alert",
+        "module": "linux_auth"
+      },
+      "soc_time": "2026-10-31T03:11:07.078Z",
+      "timestamp": "2026-10-31T10:11:07.078+07:00",
+      "_ingest_timestamp": "2026-10-31T10:11:07.078+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.31",
+        "id": "vrLwj6EBFBgD0WdLi-tk"
+      }
+    },
+    {
+      "agent": {
+        "name": "wazuh.manager",
+        "id": "000"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "destination": {},
+      "rule": {
+        "firedtimes": 1,
+        "mail": false,
+        "level": 3,
+        "pci_dss": [
+          "10.6.1"
+        ],
+        "hipaa": [
+          "164.312.b"
+        ],
+        "tsc": [
+          "CC7.2",
+          "CC7.3"
+        ],
+        "description": "Wazuh server started.",
+        "groups": [
+          "ossec"
+        ],
+        "id": "502",
+        "nist_800_53": [
+          "AU.6"
+        ],
+        "gpg13": [
+          "10.1"
+        ],
+        "gdpr": [
+          "IV_35.7.d"
+        ]
+      },
+      "decoder": {
+        "name": "ossec"
+      },
+      "source": {},
+      "full_log": "ossec: Manager started.",
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-11-08T14:19:22.387Z",
+      "soc_time_source": "@timestamp",
+      "location": "wazuh-monitord",
+      "id": "1794147562.1120",
+      "event": {
+        "category": "host",
+        "dataset": "ossec.ossec",
+        "kind": "alert",
+        "module": "ossec"
+      },
+      "soc_time": "2026-11-08T14:19:22.387Z",
+      "timestamp": "2026-11-08T21:19:22.387+07:00",
+      "data": {
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "_ingest_timestamp": "2026-11-08T21:19:22.387+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.11.08",
+        "id": "HruHu6EBzr6zvOikQSXY"
+      }
+    },
+    {
+      "agent": {
+        "name": "wazuh.manager",
+        "id": "000"
+      },
+      "manager": {
+        "name": "wazuh.manager"
+      },
+      "data": {
+        "sca": {
+          "score": "52",
+          "total_checks": "184",
+          "file": "cis_amazon_linux_2023.yml",
+          "policy_id": "cis_amazon_linux_2023",
+          "invalid": "87",
+          "description": "This document provides prescriptive guidance for establishing a secure configuration posture for Amazon Linux 2023 systems running on x86 and x64 platforms. This document was tested against Amazon Linux 2023.",
+          "scan_id": "669946613",
+          "passed": "51",
+          "failed": "46",
+          "type": "summary",
+          "policy": "CIS Benchmark for Amazon Linux 2023 Benchmark v1.0.0."
+        },
+        "CommandLine": "",
+        "EventID": ""
+      },
+      "destination": {},
+      "rule": {
+        "firedtimes": 1,
+        "mail": false,
+        "level": 5,
+        "pci_dss": [
+          "2.2"
+        ],
+        "tsc": [
+          "CC7.1",
+          "CC7.2"
+        ],
+        "description": "SCA summary: CIS Benchmark for Amazon Linux 2023 Benchmark v1.0.0.: Score less than 80% (52)",
+        "groups": [
+          "sca"
+        ],
+        "id": "19003",
+        "nist_800_53": [
+          "CM.1"
+        ],
+        "gdpr": [
+          "IV_35.7.d"
+        ]
+      },
+      "decoder": {
+        "name": "sca"
+      },
+      "source": {},
+      "input": {
+        "type": "log"
+      },
+      "@timestamp": "2026-10-25T16:19:11.403Z",
+      "soc_time_source": "@timestamp",
+      "location": "sca",
+      "id": "1792945151.702200",
+      "event": {
+        "category": "host",
+        "dataset": "sca.sca",
+        "kind": "alert",
+        "module": "sca"
+      },
+      "soc_time": "2026-10-25T16:19:11.403Z",
+      "timestamp": "2026-10-25T23:19:11.403+07:00",
+      "_ingest_timestamp": "2026-10-25T23:19:11.403+07:00",
+      "_evidence": {
+        "index": "wazuh-alerts-4.x-2026.10.25",
+        "id": "jpTbc6EBKklv_iiJ70P3"
+      }
+    }
+  ],
+  "assessment": {
+    "event_count": 15,
+    "processes": [],
+    "connections": [
+      {
+        "time": "2026-10-29T23:24:53.081+07:00",
+        "evidence_ref": {
+          "index": "wazuh-alerts-4.x-2026.10.29",
+          "id": "XIh6iKEBiINfTAk6ipZk"
+        },
+        "agent_id": "000",
+        "host": null,
+        "user": null,
+        "src_ip": "10.10.50.13",
+        "destination_ip": "192.203.230.10",
+        "destination_port": "53",
+        "image": "",
+        "process_guid": null,
+        "action": "block",
+        "bytes_out": null
+      }
+    ],
+    "files": [],
+    "authentication": [],
+    "auth_chains": [],
+    "scan_patterns": [],
+    "lineage": [],
+    "findings": [
+      {
+        "kind": "siem_mitre_detection",
+        "technique_id": "T1562.001",
+        "status": "observed",
+        "timestamp": "2026-10-31T02:19:26.348+07:00",
+        "detail": "SIEM Rule Match: Wazuh agent disconnected.",
+        "evidence_refs": [
+          {
+            "index": "wazuh-alerts-4.x-2026.10.30",
+            "id": "YyJAjqEBnSPGCoetxZxt"
+          }
+        ]
+      },
+      {
+        "kind": "siem_mitre_detection",
+        "technique_id": "T1562.001",
+        "status": "observed",
+        "timestamp": "2026-10-31T02:19:26.348+07:00",
+        "detail": "SIEM Rule Match: Wazuh agent disconnected.",
+        "evidence_refs": [
+          {
+            "index": "wazuh-alerts-4.x-2026.10.30",
+            "id": "ZCJAjqEBnSPGCoetxZxt"
+          }
+        ]
+      },
+      {
+        "kind": "siem_mitre_detection",
+        "technique_id": "T1548.003",
+        "status": "observed",
+        "timestamp": "2026-10-31T10:11:07.078+07:00",
+        "detail": "SIEM Rule Match: Successful sudo to ROOT executed.",
+        "evidence_refs": [
+          {
+            "index": "wazuh-alerts-4.x-2026.10.31",
+            "id": "vrLwj6EBFBgD0WdLi-tk"
+          }
+        ]
+      }
+    ],
+    "telemetry_gaps": [
+      "Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation.",
+      "No authentication telemetry retrieved; account takeover is not established.",
+      "No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery."
+    ],
+    "clock_skew": [],
+    "requires_investigation": false,
+    "multi_stage": false,
+    "techniques": [
+      "T1548.003",
+      "T1562.001"
+    ]
+  },
+  "queries": [
+    {
+      "operation": "scroll-search",
+      "index_pattern": "wazuh-alerts-*",
+      "query": {
+        "size": 15,
+        "track_total_hits": true,
+        "sort": [
+          "_doc"
+        ],
+        "query": {
+          "bool": {
+            "filter": [
+              {
+                "range": {
+                  "timestamp": {
+                    "gte": "2026-10-25T23:18:45.985+07:00",
+                    "lt": "2026-11-08T23:18:45.985+07:00"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "window": 1
+    }
+  ],
+  "querySpec": {
+    "range": "all",
+    "source": "alerts",
+    "entityType": "network",
+    "params": {},
+    "filters": {}
+  },
+  "coverage": {
+    "totalAvailable": 8106,
+    "totalMatching": 8106,
+    "exact": true,
+    "first": "2026-10-25T16:18:45.985Z",
+    "last": "2026-11-24T05:08:13.018Z",
+    "start": "2026-10-25T23:18:45.985+07:00",
+    "end": "2026-11-24T12:08:13.018+07:00",
+    "matchingFirst": "2026-10-25T16:18:45.985Z",
+    "matchingLast": "2026-11-24T05:08:13.018Z",
+    "groups": [],
+    "groupCursor": null,
+    "groupCoverage": "none only; missing values are an explicit null bucket. Source aliases are not silently combined.",
+    "checkedAt": "2026-11-24T16:25:55.947672+07:00",
+    "loaded": 15,
+    "batchLoaded": 15,
+    "complete": false,
+    "partial": true,
+    "windowCount": 3,
+    "window": 1,
+    "countSnapshotAt": "2026-11-24T16:25:55.947672+07:00",
+    "identity": "_index + _id (source documents; alerts/archive copies remain distinct)"
+  },
+  "nextCursor": "eyJzY29wZSI6ImM2YWVhM2ZhZmRiOTdjNDBhMjQ0ZDgxNmVkMzY0YjdiMDQxZDRiYmU5Zjg3ZjdlNzVmNzgxZDgyMTI4ODlkNTAiLCJzdGF0cyI6eyJ0b3RhbEF2YWlsYWJsZSI6ODEwNiwidG90YWxNYXRjaGluZyI6ODEwNiwiZXhhY3QiOnRydWUsImZpcnN0IjoiMjAyNi0xMC0yNVQxNjoxODo0NS45ODVaIiwibGFzdCI6IjIwMjYtMTEtMjRUMDU6MDg6MTMuMDE4WiIsInN0YXJ0IjoiMjAyNi0xMC0yNVQxNjoxODo0NS45ODUwMDArMDA6MDAiLCJlbmQiOiIyMDI2LTExLTI0VDA1OjA4OjEzLjAxODAwMCswMDowMCIsIm1hdGNoaW5nRmlyc3QiOiIyMDI2LTEwLTI1VDE2OjE4OjQ1Ljk4NVoiLCJtYXRjaGluZ0xhc3QiOiIyMDI2LTExLTI0VDA1OjA4OjEzLjAxOFoiLCJncm91cHMiOltdLCJncm91cEN1cnNvciI6bnVsbCwiZ3JvdXBDb3ZlcmFnZSI6Im5vbmUgb25seTsgbWlzc2luZyB2YWx1ZXMgYXJlIGFuIGV4cGxpY2l0IG51bGwgYnVja2V0LiBTb3VyY2UgYWxpYXNlcyBhcmUgbm90IHNpbGVudGx5IGNvbWJpbmVkLiIsImNoZWNrZWRBdCI6IjIwMjYtMTEtMjRUMDk6MjU6NTUuOTQ3NjcyKzAwOjAwIn0sInBhcnQiOjAsInNjcm9sbCI6IkZHbHVZMngxWkdWZlkyOXVkR1Y0ZEY5MWRXbGtEbkYxWlhKNVZHaGxia1psZEdOb0ZSWkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX0FXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX0VXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX0lXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX01XYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX1FXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX1VXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX1lXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX2NXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX2dXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX2tXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX29XYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX3dXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBX3NXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBXzBXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBXzRXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFBXzhXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFCQU1XYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFCQUFXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFCQUVXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFCQUlXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp4WkdSVXhaVTJkaGVsUXlZVk5zYkdOMk5VbDVTMUpCQUFBQUFBQUFCQVFXYnkxTGRVRklkVEZSVjNWWllpMUlVekJZYzBSaFp3PT0iLCJsb2FkZWQiOjE1fQ==",
+  "limitations": [
+    "Assessment applies to loaded records only; exact counts use Indexer aggregation. Scroll cursor expires after five idle minutes; rerun if expired."
+  ],
+  "answer": "The exact count of matching Wazuh alerts is 8106 source documents (identity: _index + _id; alerts/archive copies remain distinct). This is a count of source documents, not of incidents or deduplicated behavioral events. Coverage is exact for the count (totalMatching = totalAvailable = 8106), spanning 2026-10-25T16:18:45.985Z to 2026-11-24T05:08:13.018Z. However, only 15 documents were loaded (batchLoaded 15) out of 8106 matching, so the evidence below is a partial sample and not the full result set. No group breakdown was produced (groupCoverage: none only; missing values are an explicit null bucket; source aliases are not silently combined), so no ranking or per-source totals can be inferred. Sample evidence: [wazuh-alerts-4.x-2026.10.25/15Tbc6EBKklv_iiJ1ELh] (sca.sca, 2026-10-25T16:19:02.507Z, CIS Benchmark for Amazon Linux 2023 Benchmark v1.0.0.: Ensure mounting of squashfs filesystems is disabled); [wazuh-alerts-4.x-2026.10.26/K9UHeaEB77y7Zsb98Og7] (zeek.notice, 2026-10-26T16:25:23.889Z, SOC Lab: Rule khoi tao dong bo thanh cong); [wazuh-alerts-4.x-2026.10.30/YyJAjqEBnSPGCoetxZxt] (ossec.ossec, 2026-10-30T19:19:26.348Z, Wazuh agent disconnected.); [wazuh-alerts-4.x-2026.11.08/d7szuqEBzr6zvOikkSIH] (ossec.ossec, 2026-11-08T08:08:21.239Z, Wazuh server started.); [wazuh-alerts-4.x-2026.10.25/j5Tcc6EBKklv_iiJKkOW] (sca.sca, 2026-10-25T16:19:22.303Z, SCA summary: CIS Benchmark for Amazon Linux 2023 Benchmark v1.0.0.: Score less than 80% (52)).",
+  "followUps": [
+    "Break down the 8106 matching alerts by source (sca.sca, zeek.notice, ossec.ossec, null) with exact counts.",
+    "Retrieve the remaining documents beyond the 15 loaded to complete the evidence set.",
+    "Show the daily alert counts across 2026-10-25 to 2026-11-24.",
+    "List the distinct rule descriptions and their counts among matching alerts."
+  ],
+  "plan": {
+    "entityType": "network",
+    "params": {},
+    "filters": {},
+    "intent": "count"
+  },
+  "question": "Find Wazuh alerts. Count all matching alerts and cite actual evidence.",
+  "agentTrace": [
+    {
+      "operation": "LLM schema-constrained planning",
+      "status": "completed"
+    },
+    {
+      "operation": "Wazuh paged retrieval + exact aggregation",
+      "status": "completed"
+    },
+    {
+      "operation": "LLM cited answer",
+      "status": "completed",
+      "error": null
+    }
+  ]
+}

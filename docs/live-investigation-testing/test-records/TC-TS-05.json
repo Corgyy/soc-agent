@@ -1,0 +1,414 @@
+﻿{
+    "test_case_id":  "TC-TS-05",
+    "scenario_id":  "S3",
+    "objective":  "Zero-IOC Time-First hunting (ioc=null, target_timestamp=2026-11-13T08:57:06Z, min_severity_level=5)",
+    "expected_behavior":  "Uses search_alerts_by_time_window +/-15m on wazuh-alerts-*, auto-detects IOC from top level alert",
+    "execution_timestamp_utc":  "2026-11-22T15:14:46.122Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d2-f2ed-76c3-a34e-52789b7f0c6b/runs/wait",
+    "thread_id":  "01a203d2-f2ed-76c3-a34e-52789b7f0c6b",
+    "run_id":  "01a203d2-f306-77de-9c7f-efccc024044a",
+    "run_meta":  {
+                     "run_id":  "01a203d2-f306-77de-9c7f-efccc024044a",
+                     "status":  "success",
+                     "created_at":  "2026-11-22T15:14:46.151277+00:00",
+                     "updated_at":  "2026-11-22T15:15:07.689932+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  22.11,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "time_window_minutes":  15,
+                                          "ioc":  null,
+                                          "min_severity_level":  5,
+                                          "target_timestamp":  "2026-11-13T08:57:06Z",
+                                          "mode":  "wazuh_live",
+                                          "output_dir":  "./reports/qa_test_TC-TS-05"
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  "10.10.40.12",
+                             "status":  "REQUIRES_REVIEW",
+                             "attacker_ip":  "10.10.40.12",
+                             "victim_ip":  "10.10.40.10",
+                             "target_timestamp":  "2026-11-13T08:57:06Z",
+                             "time_window_minutes":  10,
+                             "trigger_min_level":  5,
+                             "investigation_tier":  "full_ir",
+                             "target_domains":  [
+                                                    "host",
+                                                    "network"
+                                                ],
+                             "initial_hypothesis":  {
+                                                        "suspected_intent":  "Káº» táº¥n cÃ´ng cÃ³ kháº£ nÄng Äang thá»±c hiá»n chuá»i hÃ nh vi táº£i cÃ´ng cá»¥ tá»« xa báº±ng curl.exe Äá» táº¡o tá»p nhá» phÃ¢n (T1105), sau ÄÃ³ cá» gáº¯ng tiÃªm mÃ£ Äá»c hoáº·c ngá»¥y trang tiáº¿n trÃ¬nh thÃ´ng qua svchost.exe báº¥t thÆ°á»ng (T1055). ÄÃ¢y lÃ  dáº¥u hiá»u cá»§a giai Äoáº¡n staging/execution nháº±m Äáº¡t ÄÆ°á»£c thá»±c thi mÃ£ vÃ  duy trÃ¬ quyá»n truy cáº­p trÃªn mÃ¡y náº¡n nhÃ¢n.",
+                                                        "mitre_technique_hypothesis":  "T1105",
+                                                        "threat_level":  "HIGH",
+                                                        "llm_provider":  "LLMBrain"
+                                                    },
+                             "wazuh_search":  {
+                                                  "time_range":  {
+                                                                     "gte":  "2026-11-13T08:42:06+00:00",
+                                                                     "lte":  "2026-11-13T09:12:06+00:00"
+                                                                 },
+                                                  "status":  "matched",
+                                                  "attempts":  [
+                                                                   {
+                                                                       "returned_count":  27,
+                                                                       "candidates_evaluated":  27
+                                                                   }
+                                                               ]
+                                              },
+                             "queries_history":  [
+                                                     {
+                                                         "index_pattern":  "wazuh-alerts-*",
+                                                         "query":  {
+                                                                       "size":  100,
+                                                                       "query":  {
+                                                                                     "bool":  {
+                                                                                                  "filter":  [
+                                                                                                                 {
+                                                                                                                     "range":  {
+                                                                                                                                   "timestamp":  {
+                                                                                                                                                     "gte":  "2026-11-13T08:42:06+00:00",
+                                                                                                                                                     "lte":  "2026-11-13T09:12:06+00:00"
+                                                                                                                                                 }
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "range":  {
+                                                                                                                                   "rule.level":  {
+                                                                                                                                                      "gte":  5
+                                                                                                                                                  }
+                                                                                                                               }
+                                                                                                                 }
+                                                                                                             ]
+                                                                                              }
+                                                                                 },
+                                                                       "sort":  [
+                                                                                    {
+                                                                                        "rule.level":  {
+                                                                                                           "order":  "desc"
+                                                                                                       }
+                                                                                    },
+                                                                                    {
+                                                                                        "timestamp":  {
+                                                                                                          "order":  "desc"
+                                                                                                      }
+                                                                                    }
+                                                                                ]
+                                                                   },
+                                                         "pages":  1,
+                                                         "returned_count":  27,
+                                                         "truncated":  false,
+                                                         "status":  "completed",
+                                                         "total_candidates":  27
+                                                     }
+                                                 ],
+                             "re_triage_history":  [
+                                                       {
+                                                           "step":  1,
+                                                           "hypothesis":  "PhÃ¡t hiá»n lá»nh certutil -urlcache, bitsadmin, curl, wget táº£i payload vá» mÃ¡y",
+                                                           "verdict":  "INCONCLUSIVE",
+                                                           "action":  "ESCALATE_FULL_IR",
+                                                           "code_sanity_check":  "PASSED",
+                                                           "reasoning":  "CÃ³ quan sÃ¡t hÃ nh vi ÄÃ¡ng ngá» kÃ¨m document ID; cáº§n Äiá»u tra Äa nguá»n, chÆ°a tá»± xÃ¡c nháº­n Ã½ Äá»nh Äá»c háº¡i."
+                                                       }
+                                                   ],
+                             "triage_context_summary":  {
+                                                            "matched_records_count":  0,
+                                                            "status":  null,
+                                                            "inferred_entities":  {
+                                                                                      "attacker_ip":  "10.10.40.12",
+                                                                                      "victim_ip":  "10.10.40.10",
+                                                                                      "agent_ids":  [
+                                                                                                        "005"
+                                                                                                    ],
+                                                                                      "observed_host_source_ips":  [
+
+                                                                                                                   ],
+                                                                                      "role_basis":  "endpoint ownership and observed flow; peer role remains a hypothesis"
+                                                                                  },
+                                                            "timeline":  {
+                                                                             "first_seen":  "2026-11-13T09:02:04.003000+00:00"
+                                                                         },
+                                                            "warnings":  null,
+                                                            "top_signatures":  [
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1105): SIEM Rule Match: curl.exe launched with commands to create a binary file",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe",
+                                                                                       "count":  1
+                                                                                   }
+                                                                               ]
+                                                        },
+                             "evidence_assessment_summary":  {
+                                                                 "event_count":  215,
+                                                                 "processes_count":  168,
+                                                                 "connections_count":  13,
+                                                                 "auth_count":  0,
+                                                                 "auth_chains":  [
+
+                                                                                 ],
+                                                                 "scan_patterns":  [
+
+                                                                                   ],
+                                                                 "lineage_count":  34,
+                                                                 "techniques":  [
+                                                                                    "T1055",
+                                                                                    "T1059.001",
+                                                                                    "T1059.003",
+                                                                                    "T1082",
+                                                                                    "T1087",
+                                                                                    "T1105",
+                                                                                    "T1218.005"
+                                                                                ],
+                                                                 "requires_investigation":  true,
+                                                                 "multi_stage":  true,
+                                                                 "clock_skew_count":  11,
+                                                                 "telemetry_gaps":  [
+                                                                                        "Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation.",
+                                                                                        "11 events have more than five minutes of event/ingest time difference; verify endpoint clocks and replay delays before treating chronology as exact.",
+                                                                                        "No authentication telemetry retrieved; account takeover is not established.",
+                                                                                        "No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery."
+                                                                                    ],
+                                                                 "findings_count":  143,
+                                                                 "findings_sample":  [
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1059.003",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:50:14.157000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Windows command prompt started by an abnormal process",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "3_MZ1KEBeQJcZ7Z3sy80"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1087",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:50:14.200000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Suspicious Windows cmd shell execution",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "4PMZ1KEBeQJcZ7Z3sy80"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "4fMZ1KEBeQJcZ7Z3sy80"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1087",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:50:14.200000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Suspicious Windows cmd shell execution",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "4vMZ1KEBeQJcZ7Z3sy80"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1059.003",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:50:42.635000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Windows command prompt started by an abnormal process",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "9vMa1KEBeQJcZ7Z3JC-A"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "-vMa1KEBeQJcZ7Z3MS88"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "powershell_execution",
+                                                                                             "technique_id":  "T1059.001",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:50:42.635000+00:00",
+                                                                                             "detail":  "\"cmd.exe\" /c powershell -Command \"$c = \u0027using System; using System.Net; using System.Net.Sockets; using System.Threading; class P { static v",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "9vMa1KEBeQJcZ7Z3JC-A"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "-vMa1KEBeQJcZ7Z3MS88"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1059.003",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:52:58.167000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Windows command prompt started by an abnormal process",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "fPMc1KEBeQJcZ7Z3NDsA"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "r_Mc1KEBeQJcZ7Z3Nzvr"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1059.003",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:52:58.203000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Windows command prompt started by an abnormal process",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "fvMc1KEBeQJcZ7Z3NDsA"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "ffMc1KEBeQJcZ7Z3NDsA"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "sfMc1KEBeQJcZ7Z3Nzvr"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1059.003",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-11-13T08:52:58.248000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Windows command prompt started by an abnormal process",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "sPMc1KEBeQJcZ7Z3Nzvr"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         }
+                                                                                     ]
+                                                             },
+                             "verification_chain":  [
+                                                        {
+                                                            "phase":  "Phase 0 - Initial Triage \u0026 Hypothesis",
+                                                            "tool":  "generate_initial_hypothesis_with_llm",
+                                                            "timestamp":  "2026-11-22 15:14:49.288946+00:00",
+                                                            "ioc":  "10.10.40.12",
+                                                            "attacker_ip":  "10.10.40.12",
+                                                            "victim_ip":  "10.10.40.10",
+                                                            "target_timestamp":  "2026-11-13T08:57:06Z",
+                                                            "window_minutes":  10,
+                                                            "wazuh_search":  {
+                                                                                 "time_range":  {
+                                                                                                    "gte":  "2026-11-13T08:42:06+00:00",
+                                                                                                    "lte":  "2026-11-13T09:12:06+00:00"
+                                                                                                },
+                                                                                 "status":  "matched",
+                                                                                 "attempts":  [
+                                                                                                  {
+                                                                                                      "returned_count":  27,
+                                                                                                      "candidates_evaluated":  27
+                                                                                                  }
+                                                                                              ]
+                                                                             },
+                                                            "investigation_tier":  "full_ir",
+                                                            "mitre_technique_hypothesis":  "T1105",
+                                                            "suspected_intent":  "Káº» táº¥n cÃ´ng cÃ³ kháº£ nÄng Äang thá»±c hiá»n chuá»i hÃ nh vi táº£i cÃ´ng cá»¥ tá»« xa báº±ng curl.exe Äá» táº¡o tá»p nhá» phÃ¢n (T1105), sau ÄÃ³ cá» gáº¯ng tiÃªm mÃ£ Äá»c hoáº·c ngá»¥y trang tiáº¿n trÃ¬nh thÃ´ng qua svchost.exe báº¥t thÆ°á»ng (T1055). ÄÃ¢y lÃ  dáº¥u hiá»u cá»§a giai Äoáº¡n staging/execution nháº±m Äáº¡t ÄÆ°á»£c thá»±c thi mÃ£ vÃ  duy trÃ¬ quyá»n truy cáº­p trÃªn mÃ¡y náº¡n nhÃ¢n.",
+                                                            "threat_level":  "HIGH",
+                                                            "llm_provider":  "LLMBrain",
+                                                            "raw_prompt":  "Báº¡n lÃ  ChuyÃªn gia SOC Triage L3. HÃ£y phÃ¢n tÃ­ch cÃ¡c cáº£nh bÃ¡o Äáº§u vÃ o dÆ°á»i ÄÃ¢y:\n- Target IOC: 10.10.40.12\n- Attacker IP: 10.10.40.12\n- Victim IP: 10.10.40.10 (Máº¡ng ná»i bá»: True)\n- Tá»ng sá» cáº£nh bÃ¡o: 0\n- CÃ¡c chá»¯ kÃ½ cáº£nh bÃ¡o ghi nháº­n:\n- [1x] siem_mitre_detection (T1105): SIEM Rule Match: curl.exe launched with commands to create a binary file\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n\nNHIá»M Vá»¤:\n1. XÃ¡c Äá»nh Ã½ Äá» Äá»i thá»§ (suspected_intent).\n2. Äá» xuáº¥t Ká»¹ thuáº­t MITRE phÃ¹ há»£p nháº¥t (vÃ­ dá»¥: T1190 cho exploit web/SQLi/XSS, T1059 cho powershell/cmd, T1110 cho bruteforce, T1003.001 cho lsass, T1595 cho portscan).\n3. ÄÃ¡nh giÃ¡ má»©c Äá» Äe dá»a (threat_level: LOW, MEDIUM, HIGH, CRITICAL).\n\nTráº£ vá» JSON duy nháº¥t:\n{\n  \"suspected_intent\": \"MÃ´ táº£ Ã½ Äá» Äá»i thá»§\",\n  \"mitre_technique_hypothesis\": \"MÃ£ MITRE (vÃ­ dá»¥: T1190, T1003.001, T1110)\",\n  \"threat_level\": \"CRITICAL\" hoáº·c \"HIGH\" hoáº·c \"MEDIUM\" hoáº·c \"LOW\",\n  \"what_to_verify_next\": \"HÆ°á»ng Äiá»u tra Æ°u tiÃªn\"\n}\n",
+                                                            "status":  "ERROR"
+                                                        },
+                                                        {
+                                                            "phase":  "Re-Triage Loop - Step 1",
+                                                            "tool":  "step_executor_node",
+                                                            "timestamp":  "2026-11-22 15:14:50.609493+00:00",
+                                                            "step":  1,
+                                                            "verdict":  "INCONCLUSIVE",
+                                                            "action":  "ESCALATE_FULL_IR",
+                                                            "code_sanity_check":  "PASSED",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 1 - Initial Recon",
+                                                            "tool":  "analyze_recon.py",
+                                                            "timestamp":  "2026-11-22 15:14:50.614716+00:00",
+                                                            "status":  "SKIPPED",
+                                                            "note":  "RFC1918 Private IP 10.10.40.12 - external OSINT not applicable"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Host Evidence Collection",
+                                                            "tool":  "collect_logs.py",
+                                                            "timestamp":  "2026-11-22 15:14:52.413051+00:00",
+                                                            "victim_ip":  "10.10.40.10",
+                                                            "suspicious_processes_found":  95,
+                                                            "output_file":  "./reports/qa_test_TC-TS-05/log_collector_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Network Evidence Collection",
+                                                            "tool":  "analyze_network.py",
+                                                            "timestamp":  "2026-11-22 15:14:51.549636+00:00",
+                                                            "src_ip":  "10.10.40.12",
+                                                            "total_flows_analyzed":  0,
+                                                            "output_file":  "./reports/qa_test_TC-TS-05/network_analyzer_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 3 - Source-cited Correlation",
+                                                            "status":  "SUCCESS",
+                                                            "lineage_links":  34,
+                                                            "process_network_links":  4
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 5 - Evidence Reporting",
+                                                            "status":  "COMPLETED",
+                                                            "report_saved_at":  "./reports/qa_test_TC-TS-05/IR_REPORT_10.10.40.12.md",
+                                                            "findings":  143,
+                                                            "html_report_saved_at":  "reports/qa_test_TC-TS-05/IR_REPORT_10.10.40.12.html",
+                                                            "html_status":  "COMPLETED"
+                                                        }
+                                                    ],
+                             "final_report_path":  "./reports/qa_test_TC-TS-05/IR_REPORT_10.10.40.12.md",
+                             "final_report_html_path":  "reports/qa_test_TC-TS-05/IR_REPORT_10.10.40.12.html",
+                             "errors":  [
+                                            "No alerts found for IOC \u002710.10.40.12\u0027."
+                                        ],
+                             "final_report_md_preview":  "# BÃ¡o cÃ¡o Äiá»u tra báº±ng chá»©ng Wazuh\n\nIOC Äáº§u vÃ o: `10.10.40.12`. Endpoint liÃªn quan: `10.10.40.10`.\nNguá»n giáº£ thuyáº¿t: `LLMBrain`.\nGiáº£ thuyáº¿t cáº§n xÃ¡c minh: Káº» táº¥n cÃ´ng cÃ³ kháº£ nÄng Äang thá»±c hiá»n chuá»i hÃ nh vi táº£i cÃ´ng cá»¥ tá»« xa báº±ng curl.exe Äá» táº¡o tá»p nhá» phÃ¢n (T1105), sau ÄÃ³ cá» gáº¯ng tiÃªm mÃ£ Äá»c hoáº·c ngá»¥y trang tiáº¿n trÃ¬nh thÃ´ng qua svchost.exe báº¥t thÆ°á»ng (T1055). ÄÃ¢y lÃ  dáº¥u hiá»u cá»§a giai Äoáº¡n staging/execution nháº±m Äáº¡t ÄÆ°á»£c thá»±c thi mÃ£ vÃ  duy trÃ¬ quyá»n truy cáº­p trÃªn mÃ¡y náº¡n nhÃ¢n..\nVai trÃ² cá»§a peer vÃ  Ã½ Äá»nh táº¥n cÃ´ng pháº£i ÄÆ°á»£c xÃ¡c minh tá»« báº±ng chá»©ng; IP riÃªng khÃ´ng Äá»ng nghÄ©a mÃ¡y náº¡n nhÃ¢n.\nCÃ¡c IP nguá»n quan sÃ¡t trÃªn endpoint: ``.\n\n## Báº±ng chá»©ng kiá»m chá»©ng ÄÆ°á»£c vÃ  giá»i háº¡n káº¿t luáº­n\n\nPháº¡m vi UTC: `{\"gte\": \"2026-11-13T08:42:06+00:00\", \"lte\": \"2026-11-13T09:12:06+00:00\"}`. Tá»i Äa 14 ngÃ y.\nÄÃ£ phÃ¢n tÃ­ch 215 sá»± kiá»n sau khá»­ trÃ¹ng láº·p.\n\n| Thá»i gian UTC | HÃ nh vi | MITRE | Má»©c báº±ng chá»©ng | Nguá»n index / document ID |\n|---|---|---|---|---|\n| 2026-11-13T08:50:14.157000+00:00 | SIEM Rule Match: Windows command prompt started by an abnormal process | T1059.003 | observed | wazuh-archives-4.x-2026.11.13/3_MZ1KEBeQJcZ7Z3sy80 |\n| 2026-11-13T08:50:14.200000+00:00 | SIEM Rule Match: Suspicious Windows cmd shell execution | T1087 | observed | wazuh-archives-4.x-2026.11.13/4PMZ1KEBeQJcZ7Z3sy80; wazuh-alerts-4.x-2026.11.13/4fMZ1KEBeQJcZ7Z3sy80 |\n| 2026-11-13T08:50:14.200000+00:00 | SIEM Rule Match: Suspicious Windows cmd shell execution | T1087 | observed | wazuh-alerts-4.x-2026.11.13/4vMZ1KEBeQJcZ7Z3sy80 |\n| 2026-11-13T08:50:42.635000+00:00 | SIEM Rule Match: Windows command prompt s"
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

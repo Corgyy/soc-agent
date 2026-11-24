@@ -1,0 +1,239 @@
+﻿{
+    "test_case_id":  "TC-NET-02",
+    "scenario_id":  "NONE",
+    "objective":  "Valid TEST-NET-3 IP with zero logs (203.0.113.99)",
+    "expected_behavior":  "Searches 1h-\u003e7d-\u003e14d, returns 0 events and INCONCLUSIVE",
+    "execution_timestamp_utc":  "2026-11-22T15:18:19.020Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d6-3294-75d0-981f-643ffc7d3bc5/runs/wait",
+    "thread_id":  "01a203d6-3294-75d0-981f-643ffc7d3bc5",
+    "run_id":  "01a203d6-32b8-745e-9a69-700e4ccb82d2",
+    "run_meta":  {
+                     "run_id":  "01a203d6-32b8-745e-9a69-700e4ccb82d2",
+                     "status":  "success",
+                     "created_at":  "2026-11-22T15:18:19.065155+00:00",
+                     "updated_at":  "2026-11-22T15:18:36.273317+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  17.28,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "output_dir":  "./reports/qa_test_TC-NET-02",
+                                          "mode":  "wazuh_live",
+                                          "ioc":  "203.0.113.99"
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  "203.0.113.99",
+                             "status":  "INCONCLUSIVE",
+                             "attacker_ip":  "203.0.113.99",
+                             "victim_ip":  "Unknown",
+                             "target_timestamp":  "Unknown",
+                             "time_window_minutes":  10,
+                             "trigger_min_level":  10,
+                             "investigation_tier":  "single_domain",
+                             "target_domains":  [
+                                                    "network"
+                                                ],
+                             "initial_hypothesis":  {
+                                                        "suspected_intent":  "Không có cảnh báo nào được ghi nhận (tổng số cảnh báo = 0) và không có chữ ký cảnh báo, do đó không có bằng chứng về hành vi tấn công thực tế. IP 203.0.113.99 chỉ xuất hiện dưới dạng IOC mục tiêu/kẻ tấn công nhưng không có sự kiện tương quan nào; đây có thể là IOC đơn lẻ từ tình báo mối đe dọa hoặc cảnh báo giả/không đầy đủ. Không thể xác định ý đồ đối thủ cụ thể.",
+                                                        "mitre_technique_hypothesis":  "T1595",
+                                                        "threat_level":  "LOW",
+                                                        "llm_provider":  "LLMBrain"
+                                                    },
+                             "wazuh_search":  {
+                                                  "attempts":  [
+                                                                   {
+                                                                       "lookback_hours":  1.0,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-22T14:18:19.993835+00:00",
+                                                                                          "lte":  "2026-11-22T15:18:19.993835+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  168,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-15T15:18:19.993835+00:00",
+                                                                                          "lte":  "2026-11-22T15:18:19.993835+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  336,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-08T15:18:19.993835+00:00",
+                                                                                          "lte":  "2026-11-22T15:18:19.993835+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   }
+                                                               ],
+                                                  "max_lookback_days":  14,
+                                                  "status":  "not_found",
+                                                  "time_range":  {
+                                                                     "gte":  "2026-11-08T15:18:19.993835+00:00",
+                                                                     "lte":  "2026-11-22T15:18:19.993835+00:00"
+                                                                 }
+                                              },
+                             "queries_history":  [
+
+                                                 ],
+                             "re_triage_history":  [
+                                                       {
+                                                           "step":  1,
+                                                           "hypothesis":  "Xác minh trạng thái gói tin quét cổng: Đã bị tường lửa chặn đứng (Drop/Reject) hay lọt vào máy chủ?",
+                                                           "verdict":  "INCONCLUSIVE",
+                                                           "action":  "CONTINUE_NEXT_STEP",
+                                                           "code_sanity_check":  "PASSED",
+                                                           "reasoning":  "Phán quyết phù hợp với tiêu chí của Playbook và bằng chứng thu thập được."
+                                                       }
+                                                   ],
+                             "triage_context_summary":  {
+                                                            "matched_records_count":  0,
+                                                            "status":  null,
+                                                            "inferred_entities":  {
+                                                                                      "attacker_ip":  "203.0.113.99",
+                                                                                      "victim_ip":  "Unknown"
+                                                                                  },
+                                                            "timeline":  {
+                                                                             "first_seen":  "Unknown",
+                                                                             "duration_minutes":  0,
+                                                                             "recommended_window_minutes":  10
+                                                                         },
+                                                            "warnings":  [
+                                                                             "No Wazuh alerts found for IOC \u0027203.0.113.99\u0027 within the last 14 days. This does not establish that the IOC is benign."
+                                                                         ],
+                                                            "top_signatures":  [
+
+                                                                               ]
+                                                        },
+                             "evidence_assessment_summary":  null,
+                             "verification_chain":  [
+                                                        {
+                                                            "phase":  "Phase 0 - Initial Triage \u0026 Hypothesis",
+                                                            "tool":  "generate_initial_hypothesis_with_llm",
+                                                            "timestamp":  "2026-11-22 15:18:22.620488+00:00",
+                                                            "ioc":  "203.0.113.99",
+                                                            "attacker_ip":  "203.0.113.99",
+                                                            "victim_ip":  "Unknown",
+                                                            "target_timestamp":  "Unknown",
+                                                            "window_minutes":  10,
+                                                            "wazuh_search":  {
+                                                                                 "attempts":  [
+                                                                                                  {
+                                                                                                      "lookback_hours":  1.0,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-22T14:18:19.993835+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:18:19.993835+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  168,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-15T15:18:19.993835+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:18:19.993835+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  336,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-08T15:18:19.993835+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:18:19.993835+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  }
+                                                                                              ],
+                                                                                 "max_lookback_days":  14,
+                                                                                 "status":  "not_found",
+                                                                                 "time_range":  {
+                                                                                                    "gte":  "2026-11-08T15:18:19.993835+00:00",
+                                                                                                    "lte":  "2026-11-22T15:18:19.993835+00:00"
+                                                                                                }
+                                                                             },
+                                                            "investigation_tier":  "single_domain",
+                                                            "mitre_technique_hypothesis":  "T1595",
+                                                            "suspected_intent":  "Không có cảnh báo nào được ghi nhận (tổng số cảnh báo = 0) và không có chữ ký cảnh báo, do đó không có bằng chứng về hành vi tấn công thực tế. IP 203.0.113.99 chỉ xuất hiện dưới dạng IOC mục tiêu/kẻ tấn công nhưng không có sự kiện tương quan nào; đây có thể là IOC đơn lẻ từ tình báo mối đe dọa hoặc cảnh báo giả/không đầy đủ. Không thể xác định ý đồ đối thủ cụ thể.",
+                                                            "threat_level":  "LOW",
+                                                            "llm_provider":  "LLMBrain",
+                                                            "raw_prompt":  "Bạn là Chuyên gia SOC Triage L3. Hãy phân tích các cảnh báo đầu vào dưới đây:\n- Target IOC: 203.0.113.99\n- Attacker IP: 203.0.113.99\n- Victim IP: Unknown (Mạng nội bộ: False)\n- Tổng số cảnh báo: 0\n- Các chữ ký cảnh báo ghi nhận:\n\n\nNHIỆM VỤ:\n1. Xác định ý đồ đối thủ (suspected_intent).\n2. Đề xuất Kỹ thuật MITRE phù hợp nhất (ví dụ: T1190 cho exploit web/SQLi/XSS, T1059 cho powershell/cmd, T1110 cho bruteforce, T1003.001 cho lsass, T1595 cho portscan).\n3. Đánh giá mức độ đe dọa (threat_level: LOW, MEDIUM, HIGH, CRITICAL).\n\nTrả về JSON duy nhất:\n{\n  \"suspected_intent\": \"Mô tả ý đồ đối thủ\",\n  \"mitre_technique_hypothesis\": \"Mã MITRE (ví dụ: T1190, T1003.001, T1110)\",\n  \"threat_level\": \"CRITICAL\" hoặc \"HIGH\" hoặc \"MEDIUM\" hoặc \"LOW\",\n  \"what_to_verify_next\": \"Hướng điều tra ưu tiên\"\n}\n",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Re-Triage Loop - Step 1",
+                                                            "tool":  "step_executor_node",
+                                                            "timestamp":  "2026-11-22 15:18:24.154922+00:00",
+                                                            "step":  1,
+                                                            "verdict":  "INCONCLUSIVE",
+                                                            "action":  "CONTINUE_NEXT_STEP",
+                                                            "code_sanity_check":  "PASSED",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 1 - Initial Recon",
+                                                            "tool":  "analyze_recon.py",
+                                                            "timestamp":  "2026-11-22 15:18:25.872076+00:00",
+                                                            "target_ioc":  "203.0.113.99",
+                                                            "output_file":  "./reports/qa_test_TC-NET-02/recon_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Host Evidence Collection",
+                                                            "tool":  "collect_logs.py",
+                                                            "timestamp":  "2026-11-22 15:18:25.874604+00:00",
+                                                            "status":  "SKIPPED",
+                                                            "note":  "Single-domain Network investigation - host telemetry not required"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Network Evidence Collection",
+                                                            "tool":  "analyze_network.py",
+                                                            "timestamp":  "2026-11-22 15:18:26.140498+00:00",
+                                                            "src_ip":  "203.0.113.99",
+                                                            "total_flows_analyzed":  0,
+                                                            "output_file":  "./reports/qa_test_TC-NET-02/network_analyzer_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 3 - Source-cited Correlation",
+                                                            "status":  "SUCCESS",
+                                                            "lineage_links":  0,
+                                                            "process_network_links":  0
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 5 - Evidence Reporting",
+                                                            "status":  "COMPLETED",
+                                                            "report_saved_at":  "./reports/qa_test_TC-NET-02/IR_REPORT_203.0.113.99.md",
+                                                            "findings":  0,
+                                                            "html_report_saved_at":  "reports/qa_test_TC-NET-02/IR_REPORT_203.0.113.99.html",
+                                                            "html_status":  "COMPLETED"
+                                                        }
+                                                    ],
+                             "final_report_path":  "./reports/qa_test_TC-NET-02/IR_REPORT_203.0.113.99.md",
+                             "final_report_html_path":  "reports/qa_test_TC-NET-02/IR_REPORT_203.0.113.99.html",
+                             "errors":  [
+
+                                        ],
+                             "final_report_md_preview":  "# Báo cáo điều tra bằng chứng Wazuh\n\nIOC đầu vào: `203.0.113.99`. Endpoint liên quan: `Unknown`.\nNguồn giả thuyết: `LLMBrain`.\nGiả thuyết cần xác minh: Không có cảnh báo nào được ghi nhận (tổng số cảnh báo = 0) và không có chữ ký cảnh báo, do đó không có bằng chứng về hành vi tấn công thực tế. IP 203.0.113.99 chỉ xuất hiện dưới dạng IOC mục tiêu/kẻ tấn công nhưng không có sự kiện tương quan nào; đây có thể là IOC đơn lẻ từ tình báo mối đe dọa hoặc cảnh báo giả/không đầy đủ. Không thể xác định ý đồ đối thủ cụ thể..\nVai trò của peer và ý định tấn công phải được xác minh từ bằng chứng; IP riêng không đồng nghĩa máy nạn nhân.\nCác IP nguồn quan sát trên endpoint: ``.\n\n## Bằng chứng kiểm chứng được và giới hạn kết luận\n\nPhạm vi UTC: `{\"gte\": \"2026-11-08T15:18:19.993835+00:00\", \"lte\": \"2026-11-22T15:18:19.993835+00:00\"}`. Tối đa 14 ngày.\nĐã phân tích 0 sự kiện sau khử trùng lặp.\n\n| Thời gian UTC | Hành vi | MITRE | Mức bằng chứng | Nguồn index / document ID |\n|---|---|---|---|---|\n\n### Kết nối quan sát được\n\n\n### Giới hạn\n\n- Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation.\n- No network telemetry retrieved; this is not evidence of benign activity.\n- No authentication telemetry retrieved; account takeover is not established.\n- No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery.\n- MITRE là ánh xạ hành vi; trạng thái suspicious cần analyst xác minh ý định và thẩm quyền.\n\n## Tiến trình và tài khoản quan sát được\n\n| UTC | Tài khoản | Image | Parent | Command | Evidence ID |\n|---|---|---|---|---|---|\n\n## Các bước điều tra và thẩm định\n\n- Bước 1: Xác minh trạng thái gói tin quét cổng: Đã bị tường lửa chặn đứng (Drop/Reject) hay lọt vào máy chủ?. Kết quả `INCONCLUSIVE`: Phán quyết phù "
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

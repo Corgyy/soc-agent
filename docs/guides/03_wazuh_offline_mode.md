@@ -68,4 +68,4 @@ doppler run -- python main.py \
    - Bóc tách lệnh LOLBin `mshta.exe` thực thi `SecurityPatch_KB504991.hta`.
    - Bóc tách lệnh PowerShell trích xuất tệp nhạy cảm `thoong tin quan trong.txt` qua cổng `9999`.
 4. **Đối soát với Ground Truth:**
-   - Sau khi báo cáo được sinh ra tại `reports/<output_dir>/IR_REPORT_10.10.40.10.md`, người đánh giá sử dụng tài liệu chuẩn [baocao/ground-truth.md](file:///C:/Users/mcbao/Desktop/baocao/ground-truth.md) để chấm điểm theo 4 trụ cột.
+   - Sau khi báo cáo được sinh ra tại `reports/<output_dir>/IR_REPORT_10.10.40.10.md`, người đánh giá sử dụng tài liệu chuẩn baocao/ground-truth.md (workspace baocao bên ngoài; chưa có trong checkout này) để chấm điểm theo 4 trụ cột.

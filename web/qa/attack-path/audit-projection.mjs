@@ -1,0 +1,4 @@
+import fs from 'node:fs';import ts from 'typescript';
+const compile=path=>'data:text/javascript;base64,'+Buffer.from(ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText).toString('base64');
+const {securityModel,groupLeaves}=await import(compile('src/features/securityGraph.ts'));
+for(const name of fs.readdirSync('qa/attack-path').filter(name=>name.endsWith('.json'))){const c=JSON.parse(fs.readFileSync('qa/attack-path/'+name));const m=securityModel(c,'chain');console.log(JSON.stringify({fixture:name,activities:m.nodes.length,relationships:m.edges.length,source:m.sourceEdgeCount,internal:m.internalEdgeIds.length,unmapped:m.unmappedEdgeIds.length,refs:new Set(m.nodes.flatMap(n=>n.evidenceIds)).size,collapsed:groupLeaves(m.nodes,m.edges,[],true).nodes.length}));}

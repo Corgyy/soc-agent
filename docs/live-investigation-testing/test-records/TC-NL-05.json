@@ -1,0 +1,238 @@
+﻿{
+    "test_case_id":  "TC-NL-05",
+    "scenario_id":  "NONE",
+    "objective":  "Special characters / OpenSearch query-injection-like string in ioc",
+    "expected_behavior":  "Safe handling without OpenSearch 400 crash; matches_ioc filters out false wildcard hits",
+    "execution_timestamp_utc":  "2026-11-22T15:12:50.437Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d1-2f09-7612-98b7-e8b7bdbee7b6/runs/wait",
+    "thread_id":  "01a203d1-2f09-7612-98b7-e8b7bdbee7b6",
+    "run_id":  "01a203d1-2f19-75ac-80d7-0ed23de100a9",
+    "run_meta":  {
+                     "run_id":  "01a203d1-2f19-75ac-80d7-0ed23de100a9",
+                     "status":  "success",
+                     "created_at":  "2026-11-22T15:12:50.457634+00:00",
+                     "updated_at":  "2026-11-22T15:13:04.007707+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  13.58,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "output_dir":  "./reports/qa_test_TC-NL-05",
+                                          "mode":  "wazuh_live",
+                                          "ioc":  "10.10.50.25* OR *:*"
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  "10.10.50.25* OR *:*",
+                             "status":  "INCONCLUSIVE",
+                             "attacker_ip":  "10.10.50.25* OR *:*",
+                             "victim_ip":  "Unknown",
+                             "target_timestamp":  "Unknown",
+                             "time_window_minutes":  10,
+                             "trigger_min_level":  10,
+                             "investigation_tier":  "single_domain",
+                             "target_domains":  [
+                                                    "network"
+                                                ],
+                             "initial_hypothesis":  {
+                                                        "suspected_intent":  "KhÃ´ng cÃ³ cáº£nh bÃ¡o nÃ o ÄÆ°á»£c ghi nháº­n (tá»ng sá» cáº£nh bÃ¡o = 0) vÃ  IOC chá» lÃ  máº«u wildcard \u002710.10.50.25* OR *:*\u0027 khÃ´ng khá»p dá»¯ liá»u thá»±c táº¿; khÃ´ng Äá»§ báº±ng chá»©ng Äá» xÃ¡c Äá»nh Ã½ Äá» Äá»i thá»§. Kháº£ nÄng cao lÃ  truy váº¥n rá»ng/lá»i cáº¥u hÃ¬nh hoáº·c IOC chÆ°a ÄÆ°á»£c triá»n khai ÄÃºng, khÃ´ng pháº£i má»t chiáº¿n dá»ch táº¥n cÃ´ng Äang diá»\u0085n ra.",
+                                                        "mitre_technique_hypothesis":  "T1595",
+                                                        "threat_level":  "LOW",
+                                                        "llm_provider":  "LLMBrain"
+                                                    },
+                             "wazuh_search":  {
+                                                  "attempts":  [
+                                                                   {
+                                                                       "lookback_hours":  1.0,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-22T14:12:51.420497+00:00",
+                                                                                          "lte":  "2026-11-22T15:12:51.420497+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  168,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-15T15:12:51.420497+00:00",
+                                                                                          "lte":  "2026-11-22T15:12:51.420497+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  336,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-08T15:12:51.420497+00:00",
+                                                                                          "lte":  "2026-11-22T15:12:51.420497+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  0,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   }
+                                                               ],
+                                                  "max_lookback_days":  14,
+                                                  "status":  "not_found",
+                                                  "time_range":  {
+                                                                     "gte":  "2026-11-08T15:12:51.420497+00:00",
+                                                                     "lte":  "2026-11-22T15:12:51.420497+00:00"
+                                                                 }
+                                              },
+                             "queries_history":  [
+
+                                                 ],
+                             "re_triage_history":  [
+                                                       {
+                                                           "step":  1,
+                                                           "hypothesis":  "XÃ¡c minh tráº¡ng thÃ¡i gÃ³i tin quÃ©t cá»ng: ÄÃ£ bá» tÆ°á»ng lá»­a cháº·n Äá»©ng (Drop/Reject) hay lá»t vÃ o mÃ¡y chá»§?",
+                                                           "verdict":  "INCONCLUSIVE",
+                                                           "action":  "CONTINUE_NEXT_STEP",
+                                                           "code_sanity_check":  "PASSED",
+                                                           "reasoning":  "PhÃ¡n quyáº¿t phÃ¹ há»£p vá»i tiÃªu chÃ­ cá»§a Playbook vÃ  báº±ng chá»©ng thu tháº­p ÄÆ°á»£c."
+                                                       }
+                                                   ],
+                             "triage_context_summary":  {
+                                                            "matched_records_count":  0,
+                                                            "status":  null,
+                                                            "inferred_entities":  {
+                                                                                      "attacker_ip":  "10.10.50.25* OR *:*",
+                                                                                      "victim_ip":  "Unknown"
+                                                                                  },
+                                                            "timeline":  {
+                                                                             "first_seen":  "Unknown",
+                                                                             "duration_minutes":  0,
+                                                                             "recommended_window_minutes":  10
+                                                                         },
+                                                            "warnings":  [
+                                                                             "No Wazuh alerts found for IOC \u002710.10.50.25* OR *:*\u0027 within the last 14 days. This does not establish that the IOC is benign."
+                                                                         ],
+                                                            "top_signatures":  [
+
+                                                                               ]
+                                                        },
+                             "evidence_assessment_summary":  null,
+                             "verification_chain":  [
+                                                        {
+                                                            "phase":  "Phase 0 - Initial Triage \u0026 Hypothesis",
+                                                            "tool":  "generate_initial_hypothesis_with_llm",
+                                                            "timestamp":  "2026-11-22 15:12:53.564000+00:00",
+                                                            "ioc":  "10.10.50.25* OR *:*",
+                                                            "attacker_ip":  "10.10.50.25* OR *:*",
+                                                            "victim_ip":  "Unknown",
+                                                            "target_timestamp":  "Unknown",
+                                                            "window_minutes":  10,
+                                                            "wazuh_search":  {
+                                                                                 "attempts":  [
+                                                                                                  {
+                                                                                                      "lookback_hours":  1.0,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-22T14:12:51.420497+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:12:51.420497+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  168,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-15T15:12:51.420497+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:12:51.420497+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  336,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-08T15:12:51.420497+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:12:51.420497+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  0,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  }
+                                                                                              ],
+                                                                                 "max_lookback_days":  14,
+                                                                                 "status":  "not_found",
+                                                                                 "time_range":  {
+                                                                                                    "gte":  "2026-11-08T15:12:51.420497+00:00",
+                                                                                                    "lte":  "2026-11-22T15:12:51.420497+00:00"
+                                                                                                }
+                                                                             },
+                                                            "investigation_tier":  "single_domain",
+                                                            "mitre_technique_hypothesis":  "T1595",
+                                                            "suspected_intent":  "KhÃ´ng cÃ³ cáº£nh bÃ¡o nÃ o ÄÆ°á»£c ghi nháº­n (tá»ng sá» cáº£nh bÃ¡o = 0) vÃ  IOC chá» lÃ  máº«u wildcard \u002710.10.50.25* OR *:*\u0027 khÃ´ng khá»p dá»¯ liá»u thá»±c táº¿; khÃ´ng Äá»§ báº±ng chá»©ng Äá» xÃ¡c Äá»nh Ã½ Äá» Äá»i thá»§. Kháº£ nÄng cao lÃ  truy váº¥n rá»ng/lá»i cáº¥u hÃ¬nh hoáº·c IOC chÆ°a ÄÆ°á»£c triá»n khai ÄÃºng, khÃ´ng pháº£i má»t chiáº¿n dá»ch táº¥n cÃ´ng Äang diá»\u0085n ra.",
+                                                            "threat_level":  "LOW",
+                                                            "llm_provider":  "LLMBrain",
+                                                            "raw_prompt":  "Báº¡n lÃ  ChuyÃªn gia SOC Triage L3. HÃ£y phÃ¢n tÃ­ch cÃ¡c cáº£nh bÃ¡o Äáº§u vÃ o dÆ°á»i ÄÃ¢y:\n- Target IOC: 10.10.50.25* OR *:*\n- Attacker IP: 10.10.50.25* OR *:*\n- Victim IP: Unknown (Máº¡ng ná»i bá»: False)\n- Tá»ng sá» cáº£nh bÃ¡o: 0\n- CÃ¡c chá»¯ kÃ½ cáº£nh bÃ¡o ghi nháº­n:\n\n\nNHIá»M Vá»¤:\n1. XÃ¡c Äá»nh Ã½ Äá» Äá»i thá»§ (suspected_intent).\n2. Äá» xuáº¥t Ká»¹ thuáº­t MITRE phÃ¹ há»£p nháº¥t (vÃ­ dá»¥: T1190 cho exploit web/SQLi/XSS, T1059 cho powershell/cmd, T1110 cho bruteforce, T1003.001 cho lsass, T1595 cho portscan).\n3. ÄÃ¡nh giÃ¡ má»©c Äá» Äe dá»a (threat_level: LOW, MEDIUM, HIGH, CRITICAL).\n\nTráº£ vá» JSON duy nháº¥t:\n{\n  \"suspected_intent\": \"MÃ´ táº£ Ã½ Äá» Äá»i thá»§\",\n  \"mitre_technique_hypothesis\": \"MÃ£ MITRE (vÃ­ dá»¥: T1190, T1003.001, T1110)\",\n  \"threat_level\": \"CRITICAL\" hoáº·c \"HIGH\" hoáº·c \"MEDIUM\" hoáº·c \"LOW\",\n  \"what_to_verify_next\": \"HÆ°á»ng Äiá»u tra Æ°u tiÃªn\"\n}\n",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Re-Triage Loop - Step 1",
+                                                            "tool":  "step_executor_node",
+                                                            "timestamp":  "2026-11-22 15:12:55.099299+00:00",
+                                                            "step":  1,
+                                                            "verdict":  "INCONCLUSIVE",
+                                                            "action":  "CONTINUE_NEXT_STEP",
+                                                            "code_sanity_check":  "PASSED",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 1 - Initial Recon",
+                                                            "tool":  "analyze_recon.py",
+                                                            "timestamp":  "2026-11-22 15:12:55.105511+00:00",
+                                                            "status":  "SKIPPED",
+                                                            "note":  "RFC1918 Private IP 10.10.50.25* OR *:* - external OSINT not applicable"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Host Evidence Collection",
+                                                            "tool":  "collect_logs.py",
+                                                            "timestamp":  "2026-11-22 15:12:55.117616+00:00",
+                                                            "status":  "SKIPPED",
+                                                            "note":  "Single-domain Network investigation - host telemetry not required"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Network Evidence Collection",
+                                                            "tool":  "analyze_network.py",
+                                                            "timestamp":  "2026-11-22 15:12:55.437951+00:00",
+                                                            "src_ip":  "10.10.50.25* OR *:*",
+                                                            "total_flows_analyzed":  0,
+                                                            "output_file":  "./reports/qa_test_TC-NL-05/network_analyzer_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 3 - Source-cited Correlation",
+                                                            "status":  "SUCCESS",
+                                                            "lineage_links":  0,
+                                                            "process_network_links":  0
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 5 - Evidence Reporting",
+                                                            "status":  "COMPLETED",
+                                                            "report_saved_at":  "./reports/qa_test_TC-NL-05/IR_REPORT_10.10.50.25__OR____.md",
+                                                            "findings":  0,
+                                                            "html_report_saved_at":  "reports/qa_test_TC-NL-05/IR_REPORT_10.10.50.25__OR____.html",
+                                                            "html_status":  "COMPLETED"
+                                                        }
+                                                    ],
+                             "final_report_path":  "./reports/qa_test_TC-NL-05/IR_REPORT_10.10.50.25__OR____.md",
+                             "final_report_html_path":  "reports/qa_test_TC-NL-05/IR_REPORT_10.10.50.25__OR____.html",
+                             "errors":  [
+
+                                        ],
+                             "final_report_md_preview":  "# BÃ¡o cÃ¡o Äiá»u tra báº±ng chá»©ng Wazuh\n\nIOC Äáº§u vÃ o: `10.10.50.25* OR *:*`. Endpoint liÃªn quan: `Unknown`.\nNguá»n giáº£ thuyáº¿t: `LLMBrain`.\nGiáº£ thuyáº¿t cáº§n xÃ¡c minh: KhÃ´ng cÃ³ cáº£nh bÃ¡o nÃ o ÄÆ°á»£c ghi nháº­n (tá»ng sá» cáº£nh bÃ¡o = 0) vÃ  IOC chá» lÃ  máº«u wildcard \u002710.10.50.25* OR *:*\u0027 khÃ´ng khá»p dá»¯ liá»u thá»±c táº¿; khÃ´ng Äá»§ báº±ng chá»©ng Äá» xÃ¡c Äá»nh Ã½ Äá» Äá»i thá»§. Kháº£ nÄng cao lÃ  truy váº¥n rá»ng/lá»i cáº¥u hÃ¬nh hoáº·c IOC chÆ°a ÄÆ°á»£c triá»n khai ÄÃºng, khÃ´ng pháº£i má»t chiáº¿n dá»ch táº¥n cÃ´ng Äang diá»\u0085n ra..\nVai trÃ² cá»§a peer vÃ  Ã½ Äá»nh táº¥n cÃ´ng pháº£i ÄÆ°á»£c xÃ¡c minh tá»« báº±ng chá»©ng; IP riÃªng khÃ´ng Äá»ng nghÄ©a mÃ¡y náº¡n nhÃ¢n.\nCÃ¡c IP nguá»n quan sÃ¡t trÃªn endpoint: ``.\n\n## Báº±ng chá»©ng kiá»m chá»©ng ÄÆ°á»£c vÃ  giá»i háº¡n káº¿t luáº­n\n\nPháº¡m vi UTC: `{\"gte\": \"2026-11-08T15:12:51.420497+00:00\", \"lte\": \"2026-11-22T15:12:51.420497+00:00\"}`. Tá»i Äa 14 ngÃ y.\nÄÃ£ phÃ¢n tÃ­ch 0 sá»± kiá»n sau khá»­ trÃ¹ng láº·p.\n\n| Thá»i gian UTC | HÃ nh vi | MITRE | Má»©c báº±ng chá»©ng | Nguá»n index / document ID |\n|---|---|---|---|---|\n\n### Káº¿t ná»i quan sÃ¡t ÄÆ°á»£c\n\n\n### Giá»i háº¡n\n\n- Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation.\n- No network telemetry retrieved; this is not evidence of benign activity.\n- No authentication telemetry retrieved; account takeover is not established.\n- No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery.\n- MITRE lÃ  Ã¡nh xáº¡ hÃ nh vi; tráº¡ng thÃ¡i suspicious cáº§n analyst xÃ¡c minh Ã½ Äá»nh vÃ  tháº©m quyá»n.\n\n## Tiáº¿n trÃ¬nh vÃ  tÃ i khoáº£n quan sÃ¡t ÄÆ°á»£c\n\n| UTC | TÃ i khoáº£n | Image | Parent | Command | Evidence ID "
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

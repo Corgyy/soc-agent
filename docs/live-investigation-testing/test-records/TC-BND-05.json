@@ -1,0 +1,22 @@
+﻿{
+    "test_case_id":  "TC-BND-05",
+    "scenario_id":  "NONE",
+    "objective":  "Malformed JSON syntax body sent to /runs/wait",
+    "expected_behavior":  "HTTP 422 / 400 JSON decode error",
+    "execution_timestamp_utc":  "2026-11-22T15:20:25.917Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d8-2241-751b-922d-14d844bc6f39/runs/wait",
+    "thread_id":  "01a203d8-2241-751b-922d-14d844bc6f39",
+    "run_id":  null,
+    "run_meta":  {
+                     "run_id":  null,
+                     "status":  null,
+                     "created_at":  null,
+                     "updated_at":  null
+                 },
+    "http_status":  422,
+    "duration_sec":  0.05,
+    "request_payload":  "{\"assistant_id\": \"investigation_orchestrator\", \"input\": {\"ioc\": \"10.10.50.25\"",
+    "response_summary":  null,
+    "raw_error_response":  "",
+    "transport_error":  null
+}

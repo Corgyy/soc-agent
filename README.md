@@ -20,7 +20,7 @@ Dự án áp dụng cấu trúc tài liệu theo mô hình tiêu chuẩn **Diát
   * [Tổng hợp 3 Kịch bản Lab & Mốc Thời gian Thực tế](docs/evaluation/lab_scenarios_truth.md)
   * [Hướng dẫn Điều tra Tổng quát & Báo cáo Bằng chứng](docs/evaluation/INVESTIGATION_GUIDE.md)
 * 🎓 **Hồ sơ Đồ án & Ground Truth (Academic Dossier)**:
-  * Toàn bộ tài liệu học thuật, báo cáo nhóm (`Nhom3.docx`, `thesis_office/`) và bộ đáp án chuẩn được lưu trữ tập trung tại [baocao/README.md](../baocao/README.md) và [baocao/ground-truth.md](../baocao/ground-truth.md).
+  * Toàn bộ tài liệu học thuật, báo cáo nhóm (`Nhom3.docx`, `thesis_office/`) và bộ đáp án chuẩn được lưu trữ tập trung tại baocao/README.md (workspace baocao bên ngoài; chưa có trong checkout này) và baocao/ground-truth.md (workspace baocao bên ngoài; chưa có trong checkout này).
 
 ---
 
@@ -108,7 +108,7 @@ doppler run -- python main.py --ioc 40.80.148.42
 | **`wazuh_live`** | Điều tra trực tiếp trên cụm Wazuh SIEM Cluster | Cụm OpenSearch Indexer (9200) & Manager (55000) | Xem mẫu bên dưới |
 
 ### Chi tiết Payload cho `wazuh_offline`:
-Dựa trên kịch bản thực tế đã kiểm nghiệm ([Ground Truth](../baocao/ground-truth.md)):
+Dựa trên kịch bản thực tế đã kiểm nghiệm (Ground Truth (workspace baocao bên ngoài; chưa có trong checkout này)):
 * **Kịch bản 1 - Phishing DOCX & Macro Execution:**
   ```json
   {
@@ -186,7 +186,7 @@ docker exec -w /app soc-agent-server python scripts/render_html_report.py --case
 
 ## 🔍 5. Giám sát & Tracing Chuyên Sâu qua LangSmith
 
-Hệ thống tích hợp sẵn mô-đun quan sát [`orchestrator/observability.py`](file:///c:/Users/mcbao/Desktop/soc-agent/orchestrator/observability.py) tự động phân loại tag, metadata theo từng mode và bước điều tra:
+Hệ thống tích hợp sẵn mô-đun quan sát [`orchestrator/observability.py`](orchestrator/observability.py) tự động phân loại tag, metadata theo từng mode và bước điều tra:
 * **Tự động kích hoạt qua Doppler**: Khi chạy lệnh với `doppler run --`, các biến `LANGSMITH_TRACING=true` và `LANGSMITH_API_KEY` được nạp trực tiếp, mọi trace điều tra tự động hiển thị trên Dashboard LangSmith tại project `soc-incident-response`.
 * **Cơ chế Fail-Safe & Zero-Secret**: Khi biến `LANGSMITH_API_KEY` chưa có hoặc mất kết nối mạng, hệ thống tự động fallback an toàn, tuyệt đối không gây crash luồng điều tra chính.
 
@@ -208,3 +208,9 @@ Hệ thống tích hợp sẵn mô-đun quan sát [`orchestrator/observability.p
        external: true
    ```
 3. Xem hướng dẫn chi tiết tại [docs/guides/04_wazuh_live_cluster.md](docs/guides/04_wazuh_live_cluster.md).
+
+## SOC Web local
+
+Web tại http://localhost:3000 — xem [Web README](web/README.md) và [kết quả kiểm thử](web/TEST_RESULTS.md).
+
+Khả năng LIVE của Web, API wrapper và hướng dẫn nối module mới: [WEB_INTEGRATION.md](WEB_INTEGRATION.md).

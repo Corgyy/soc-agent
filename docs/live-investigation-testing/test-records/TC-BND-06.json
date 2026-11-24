@@ -1,0 +1,59 @@
+﻿{
+    "test_case_id":  "TC-BND-06",
+    "scenario_id":  "NONE",
+    "objective":  "Long 1000-char ioc + invalid mode value",
+    "expected_behavior":  "Observe HTTP validation error for invalid mode enum or 1000-char wildcard query",
+    "execution_timestamp_utc":  "2026-11-22T15:20:26.064Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d8-22d4-736a-be39-a7c19796ad0e/runs/wait",
+    "thread_id":  "01a203d8-22d4-736a-be39-a7c19796ad0e",
+    "run_id":  "01a203d8-231c-733e-b106-2f23f0db0f8f",
+    "run_meta":  {
+                     "run_id":  "01a203d8-231c-733e-b106-2f23f0db0f8f",
+                     "status":  "error",
+                     "created_at":  "2026-11-22T15:20:26.140551+00:00",
+                     "updated_at":  "2026-11-22T15:20:43.449906+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  17.32,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "output_dir":  "./reports/qa_test_TC-BND-06",
+                                          "mode":  "invalid_mode_xyz",
+                                          "ioc":  "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  null,
+                             "status":  null,
+                             "attacker_ip":  null,
+                             "victim_ip":  null,
+                             "target_timestamp":  null,
+                             "time_window_minutes":  null,
+                             "trigger_min_level":  null,
+                             "investigation_tier":  null,
+                             "target_domains":  null,
+                             "initial_hypothesis":  null,
+                             "wazuh_search":  null,
+                             "queries_history":  null,
+                             "re_triage_history":  [
+                                                       {
+                                                           "step":  null,
+                                                           "hypothesis":  null,
+                                                           "verdict":  null,
+                                                           "action":  null,
+                                                           "code_sanity_check":  null,
+                                                           "reasoning":  null
+                                                       }
+                                                   ],
+                             "triage_context_summary":  null,
+                             "evidence_assessment_summary":  null,
+                             "verification_chain":  null,
+                             "final_report_path":  null,
+                             "final_report_html_path":  null,
+                             "errors":  null,
+                             "final_report_md_preview":  null
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

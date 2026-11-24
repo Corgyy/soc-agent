@@ -1,0 +1,606 @@
+﻿{
+    "test_case_id":  "TC-NET-01",
+    "scenario_id":  "S1/S2",
+    "objective":  "Victim management IP as IOC (10.10.40.10)",
+    "expected_behavior":  "Identifies 10.10.40.10 as victim endpoint and peers as suspects",
+    "execution_timestamp_utc":  "2026-11-22T15:17:43.077Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d5-a660-7567-8897-30640f25ed7e/runs/wait",
+    "thread_id":  "01a203d5-a660-7567-8897-30640f25ed7e",
+    "run_id":  "01a203d5-a6e8-7420-8035-b50d00a46ebf",
+    "run_meta":  {
+                     "run_id":  "01a203d5-a6e8-7420-8035-b50d00a46ebf",
+                     "status":  "success",
+                     "created_at":  "2026-11-22T15:17:43.272523+00:00",
+                     "updated_at":  "2026-11-22T15:18:15.466189+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  34.99,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "output_dir":  "./reports/qa_test_TC-NET-01",
+                                          "target_timestamp":  "2026-11-13T08:25:00Z",
+                                          "mode":  "wazuh_live",
+                                          "ioc":  "10.10.40.10"
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  "10.10.40.10",
+                             "status":  "REQUIRES_REVIEW",
+                             "attacker_ip":  "10.10.50.25",
+                             "victim_ip":  "10.10.40.10",
+                             "target_timestamp":  "2026-11-13T08:25:00Z",
+                             "time_window_minutes":  129,
+                             "trigger_min_level":  10,
+                             "investigation_tier":  "full_ir",
+                             "target_domains":  [
+                                                    "host",
+                                                    "network"
+                                                ],
+                             "initial_hypothesis":  {
+                                                        "suspected_intent":  "Kẻ tấn công đã xâm nhập thành công vào máy nạn nhân (10.10.40.10) và đang thực hiện chuỗi hành vi hậu khai thác: dùng mshta.exe thực thi file HTA giả mạo bản vá bảo mật (SecurityPatch_KB504991.hta) để thực thi mã độc, sau đó dùng curl.exe tải/cấy binary độc hại, tạo tiến trình svchost.exe đáng ngờ (có thể là process injection/T1055) và sinh ra hàng loạt cmd.exe bất thường nhằm duy trì truy cập, thực thi lệnh từ xa hoặc di chuyển ngang trong mạng nội bộ.",
+                                                        "mitre_technique_hypothesis":  "T1218.005",
+                                                        "threat_level":  "CRITICAL",
+                                                        "llm_provider":  "LLMBrain"
+                                                    },
+                             "wazuh_search":  {
+                                                  "attempts":  [
+                                                                   {
+                                                                       "lookback_hours":  1,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-13T07:25:00+00:00",
+                                                                                          "lte":  "2026-11-13T09:25:00+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  667,
+                                                                       "rejected_candidates":  171,
+                                                                       "result_limit_reached":  false
+                                                                   }
+                                                               ],
+                                                  "max_lookback_days":  14,
+                                                  "status":  "matched",
+                                                  "time_range":  {
+                                                                     "gte":  "2026-11-13T07:25:00+00:00",
+                                                                     "lte":  "2026-11-13T09:25:00+00:00"
+                                                                 },
+                                                  "total_waves_detected":  1,
+                                                  "active_wave_count":  667,
+                                                  "waves":  [
+                                                                {
+                                                                    "wave_index":  1,
+                                                                    "count":  667,
+                                                                    "first_seen":  "2026-11-13T07:25:05.123000+00:00",
+                                                                    "last_seen":  "2026-11-13T09:24:25.364000+00:00"
+                                                                }
+                                                            ]
+                                              },
+                             "queries_history":  [
+                                                     {
+                                                         "index_pattern":  "wazuh-alerts-*,wazuh-archives-*",
+                                                         "query":  {
+                                                                       "size":  500,
+                                                                       "query":  {
+                                                                                     "bool":  {
+                                                                                                  "should":  [
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.srcip":  "10.10.40.10"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "data.dstip":  "10.10.40.10"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match":  {
+                                                                                                                                   "agent.ip":  "10.10.40.10"
+                                                                                                                               }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.destinationIp":  "10.10.40.10"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.sourceIp":  "10.10.40.10"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.commandLine":  "10.10.40.10"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.targetFilename":  "10.10.40.10"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.win.eventdata.hashes":  "10.10.40.10"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "match_phrase":  {
+                                                                                                                                          "data.url":  "10.10.40.10"
+                                                                                                                                      }
+                                                                                                                 },
+                                                                                                                 {
+                                                                                                                     "wildcard":  {
+                                                                                                                                      "full_log":  "*10.10.40.10*"
+                                                                                                                                  }
+                                                                                                                 }
+                                                                                                             ],
+                                                                                                  "minimum_should_match":  1,
+                                                                                                  "filter":  [
+                                                                                                                 {
+                                                                                                                     "range":  {
+                                                                                                                                   "timestamp":  {
+                                                                                                                                                     "gte":  "2026-11-13T07:25:00+00:00",
+                                                                                                                                                     "lte":  "2026-11-13T09:25:00+00:00"
+                                                                                                                                                 }
+                                                                                                                               }
+                                                                                                                 }
+                                                                                                             ]
+                                                                                              }
+                                                                                 },
+                                                                       "sort":  [
+                                                                                    {
+                                                                                        "timestamp":  {
+                                                                                                          "order":  "desc"
+                                                                                                      }
+                                                                                    }
+                                                                                ]
+                                                                   },
+                                                         "pages":  9,
+                                                         "returned_count":  4246,
+                                                         "truncated":  false,
+                                                         "status":  "completed",
+                                                         "total_candidates":  4246
+                                                     }
+                                                 ],
+                             "re_triage_history":  [
+                                                       {
+                                                           "step":  1,
+                                                           "hypothesis":  "Điều tra nguồn dữ liệu Process: Process Creation, Network Traffic: Network Connection Creation liên quan đến Mshta",
+                                                           "verdict":  "INCONCLUSIVE",
+                                                           "action":  "ESCALATE_FULL_IR",
+                                                           "code_sanity_check":  "PASSED",
+                                                           "reasoning":  "Có quan sát hành vi đáng ngờ kèm document ID; cần điều tra đa nguồn, chưa tự xác nhận ý định độc hại."
+                                                       }
+                                                   ],
+                             "triage_context_summary":  {
+                                                            "matched_records_count":  667,
+                                                            "status":  null,
+                                                            "inferred_entities":  {
+                                                                                      "attacker_ip":  "10.10.50.25",
+                                                                                      "victim_ip":  "10.10.40.10",
+                                                                                      "agent_ids":  [
+                                                                                                        "005"
+                                                                                                    ],
+                                                                                      "observed_host_source_ips":  [
+                                                                                                                       "10.10.10.11",
+                                                                                                                       "10.10.40.255",
+                                                                                                                       "192.168.204.131",
+                                                                                                                       "ff02:0:0:0:0:0:0:fb"
+                                                                                                                   ],
+                                                                                      "role_basis":  "endpoint ownership and observed flow; peer role remains a hypothesis"
+                                                                                  },
+                                                            "timeline":  {
+                                                                             "first_seen":  "2026-11-13T07:25:05.123000+00:00",
+                                                                             "duration_minutes":  119,
+                                                                             "recommended_window_minutes":  129
+                                                                         },
+                                                            "warnings":  [
+
+                                                                         ],
+                                                            "top_signatures":  [
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "signed_binary_script_execution (T1218.005): C:\\Windows\\SysWOW64\\mshta.exe: \"C:\\Windows\\SysWOW64\\mshta.exe\" \"C:\\Users\\Thanh\\Desktop\\SecurityPatch_KB504991.hta\" {1E460BD7-F1C3-4B2E-88BF-4E770A288AF5}{1E460BD7-F1C3-4B2E-88BF-4E770A288AF5}",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1105): SIEM Rule Match: curl.exe launched with commands to create a binary file",
+                                                                                       "count":  1
+                                                                                   },
+                                                                                   {
+                                                                                       "signature":  "siem_mitre_detection (T1105): SIEM Rule Match: curl.exe launched with commands to create a binary file",
+                                                                                       "count":  1
+                                                                                   }
+                                                                               ]
+                                                        },
+                             "evidence_assessment_summary":  {
+                                                                 "event_count":  838,
+                                                                 "processes_count":  585,
+                                                                 "connections_count":  48,
+                                                                 "auth_count":  0,
+                                                                 "auth_chains":  [
+
+                                                                                 ],
+                                                                 "scan_patterns":  [
+
+                                                                                   ],
+                                                                 "lineage_count":  234,
+                                                                 "techniques":  [
+                                                                                    "T1005",
+                                                                                    "T1055",
+                                                                                    "T1059.001",
+                                                                                    "T1059.003",
+                                                                                    "T1082",
+                                                                                    "T1083",
+                                                                                    "T1087",
+                                                                                    "T1105",
+                                                                                    "T1112",
+                                                                                    "T1218.005",
+                                                                                    "T1562.001",
+                                                                                    "T1562.004",
+                                                                                    "T1565.001"
+                                                                                ],
+                                                                 "requires_investigation":  true,
+                                                                 "multi_stage":  true,
+                                                                 "clock_skew_count":  171,
+                                                                 "telemetry_gaps":  [
+                                                                                        "Command execution logs do not prove command output, file contents, remote receipt, or privilege escalation.",
+                                                                                        "171 events have more than five minutes of event/ingest time difference; verify endpoint clocks and replay delays before treating chronology as exact.",
+                                                                                        "No authentication telemetry retrieved; account takeover is not established.",
+                                                                                        "No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery."
+                                                                                    ],
+                                                                 "findings_count":  434,
+                                                                 "findings_sample":  [
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1087",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-10-30T19:46:16.469000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Discovery activity executed",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "vfHL06EBeQJcZ7Z3zM0U"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "vPHL06EBeQJcZ7Z3yM0u"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "powershell_execution",
+                                                                                             "technique_id":  "T1059.001",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-10-30T19:46:38.864000+00:00",
+                                                                                             "detail":  "\"C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\ngen.exe\" uninstall \"C:\\Windows\\assembly\\NativeImages_v4.0.30319_32\\Microsoft.P08ac43d5#\\9d20",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "uPHM06EBeQJcZ7Z3Is4M"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "t_HM06EBeQJcZ7Z3Is4M"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "tvHM06EBeQJcZ7Z3Is4M"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "tfHM06EBeQJcZ7Z3Is4M"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "s_HM06EBeQJcZ7Z3Hs4t"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "tPHM06EBeQJcZ7Z3Hs4t"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "svHM06EBeQJcZ7Z3Hs4t"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "powershell_execution",
+                                                                                             "technique_id":  "T1059.001",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-10-30T19:46:39.860000+00:00",
+                                                                                             "detail":  "\"C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\ngen.exe\" uninstall \"C:\\Windows\\assembly\\NativeImages_v4.0.30319_64\\Microsoft.P08ac43d5#\\52",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "vvHM06EBeQJcZ7Z3Jc7z"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "vfHM06EBeQJcZ7Z3Jc7z"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "vPHM06EBeQJcZ7Z3Jc7z"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "u_HM06EBeQJcZ7Z3Jc7z"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "uvHM06EBeQJcZ7Z3Jc7z"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "ufHM06EBeQJcZ7Z3Jc7z"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "powershell_execution",
+                                                                                             "technique_id":  "T1059.001",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-10-30T19:46:41.293000+00:00",
+                                                                                             "detail":  "\"C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\ngen.exe\" uninstall \"C:\\Windows\\assembly\\NativeImages_v4.0.30319_32\\Microsoft.Pefb7a36b#\\eea2",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "z_HM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "0PHM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "zvHM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "zPHM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "zfHM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "y_HM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "yvHM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "yfHM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "x_HM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "yPHM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "xvHM06EBeQJcZ7Z3Kc7a"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "powershell_execution",
+                                                                                             "technique_id":  "T1059.001",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-10-30T19:46:42.254000+00:00",
+                                                                                             "detail":  "\"C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\ngen.exe\" uninstall \"C:\\Windows\\assembly\\NativeImages_v4.0.30319_64\\Microsoft.Pcd26229b#\\11",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "2PHM06EBeQJcZ7Z3Lc7D"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "1vHM06EBeQJcZ7Z3Lc7D"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "1_HM06EBeQJcZ7Z3Lc7D"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "1fHM06EBeQJcZ7Z3Lc7D"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "1PHM06EBeQJcZ7Z3Lc7D"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "0vHM06EBeQJcZ7Z3Lc7D"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "0_HM06EBeQJcZ7Z3Lc7D"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "0fHM06EBeQJcZ7Z3Lc7D"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1087",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-10-30T19:47:02.714000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Discovery activity executed",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "J_HM06EBeQJcZ7Z3fNNQ"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "JvHM06EBeQJcZ7Z3fNNQ"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1087",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-10-30T19:47:03.487000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Discovery activity executed",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "K_HM06EBeQJcZ7Z3g9NZ"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "KPHM06EBeQJcZ7Z3g9NZ"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         },
+                                                                                         {
+                                                                                             "kind":  "siem_mitre_detection",
+                                                                                             "technique_id":  "T1087",
+                                                                                             "status":  "observed",
+                                                                                             "timestamp":  "2026-10-30T19:47:05.215000+00:00",
+                                                                                             "detail":  "SIEM Rule Match: Discovery activity executed",
+                                                                                             "evidence_refs":  [
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-archives-4.x-2026.11.13",
+                                                                                                                       "id":  "L_HM06EBeQJcZ7Z3i9OY"
+                                                                                                                   },
+                                                                                                                   {
+                                                                                                                       "index":  "wazuh-alerts-4.x-2026.11.13",
+                                                                                                                       "id":  "N_HM06EBeQJcZ7Z3i9OY"
+                                                                                                                   }
+                                                                                                               ]
+                                                                                         }
+                                                                                     ]
+                                                             },
+                             "verification_chain":  [
+                                                        {
+                                                            "phase":  "Phase 0 - Initial Triage \u0026 Hypothesis",
+                                                            "tool":  "generate_initial_hypothesis_with_llm",
+                                                            "timestamp":  "2026-11-22 15:17:51.132420+00:00",
+                                                            "ioc":  "10.10.40.10",
+                                                            "attacker_ip":  "10.10.50.25",
+                                                            "victim_ip":  "10.10.40.10",
+                                                            "target_timestamp":  "2026-11-13T08:25:00Z",
+                                                            "window_minutes":  129,
+                                                            "wazuh_search":  {
+                                                                                 "attempts":  [
+                                                                                                  {
+                                                                                                      "lookback_hours":  1,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-13T07:25:00+00:00",
+                                                                                                                         "lte":  "2026-11-13T09:25:00+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  667,
+                                                                                                      "rejected_candidates":  171,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  }
+                                                                                              ],
+                                                                                 "max_lookback_days":  14,
+                                                                                 "status":  "matched",
+                                                                                 "time_range":  {
+                                                                                                    "gte":  "2026-11-13T07:25:00+00:00",
+                                                                                                    "lte":  "2026-11-13T09:25:00+00:00"
+                                                                                                },
+                                                                                 "total_waves_detected":  1,
+                                                                                 "active_wave_count":  667,
+                                                                                 "waves":  [
+                                                                                               {
+                                                                                                   "wave_index":  1,
+                                                                                                   "count":  667,
+                                                                                                   "first_seen":  "2026-11-13T07:25:05.123000+00:00",
+                                                                                                   "last_seen":  "2026-11-13T09:24:25.364000+00:00"
+                                                                                               }
+                                                                                           ]
+                                                                             },
+                                                            "investigation_tier":  "full_ir",
+                                                            "mitre_technique_hypothesis":  "T1218.005",
+                                                            "suspected_intent":  "Kẻ tấn công đã xâm nhập thành công vào máy nạn nhân (10.10.40.10) và đang thực hiện chuỗi hành vi hậu khai thác: dùng mshta.exe thực thi file HTA giả mạo bản vá bảo mật (SecurityPatch_KB504991.hta) để thực thi mã độc, sau đó dùng curl.exe tải/cấy binary độc hại, tạo tiến trình svchost.exe đáng ngờ (có thể là process injection/T1055) và sinh ra hàng loạt cmd.exe bất thường nhằm duy trì truy cập, thực thi lệnh từ xa hoặc di chuyển ngang trong mạng nội bộ.",
+                                                            "threat_level":  "CRITICAL",
+                                                            "llm_provider":  "LLMBrain",
+                                                            "raw_prompt":  "Bạn là Chuyên gia SOC Triage L3. Hãy phân tích các cảnh báo đầu vào dưới đây:\n- Target IOC: 10.10.40.10\n- Attacker IP: 10.10.50.25\n- Victim IP: 10.10.40.10 (Mạng nội bộ: True)\n- Tổng số cảnh báo: 667\n- Các chữ ký cảnh báo ghi nhận:\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n- [1x] siem_mitre_detection (T1055): SIEM Rule Match: Sysmon - Suspicious Process - svchost.exe\n- [1x] signed_binary_script_execution (T1218.005): C:\\Windows\\SysWOW64\\mshta.exe: \"C:\\Windows\\SysWOW64\\mshta.exe\" \"C:\\Users\\Thanh\\Desktop\\SecurityPatch_KB504991.hta\" {1E460BD7-F1C3-4B2E-88BF-4E770A288AF5}{1E460BD7-F1C3-4B2E-88BF-4E770A288AF5}\n- [1x] siem_mitre_detection (T1105): SIEM Rule Match: curl.exe launched with commands to create a binary file\n- [1x] siem_mitre_detection (T1105): SIEM Rule Match: curl.exe launched with commands to create a binary file\n- [1x] siem_mitre_detection (T1105): SIEM Rule Match: curl.exe launched with commands to create a binary file\n- [1x] siem_mitre_detection (T1105): SIEM Rule Match: curl.exe launched with commands to create a binary file\n- [288x] Unknown Alert\n- [129x] Windows command prompt started by an abnormal process\n\nNHIỆM VỤ:\n1. Xác định ý đồ đối thủ (suspected_intent).\n2. Đề xuất Kỹ thuật MITRE phù hợp nhất (ví dụ: T1190 cho exploit web/SQLi/XSS, T1059 cho powershell/cmd, T1110 cho bruteforce, T1003.001 cho lsass, T1595 cho portscan).\n3. Đánh giá mức độ đe dọa (threat_level: LOW, MEDIUM, HIGH, CRITICAL).\n\nTrả về JSON duy nhất:\n{\n  \"suspected_intent\": \"Mô tả ý đồ đối thủ\",\n  \"mitre_technique_hypothesis\": \"Mã MITRE (ví dụ: T1190, T1003.001, T1110)\",\n  \"threat_level\": \"CRITICAL\" hoặc \"HIGH\" hoặc \"MEDIUM\" hoặc \"LOW\",\n  \"what_to_verify_next\": \"Hướng điều tra ưu tiên\"\n}\n",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Re-Triage Loop - Step 1",
+                                                            "tool":  "step_executor_node",
+                                                            "timestamp":  "2026-11-22 15:17:52.421669+00:00",
+                                                            "step":  1,
+                                                            "verdict":  "INCONCLUSIVE",
+                                                            "action":  "ESCALATE_FULL_IR",
+                                                            "code_sanity_check":  "PASSED",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 1 - Initial Recon",
+                                                            "tool":  "analyze_recon.py",
+                                                            "timestamp":  "2026-11-22 15:17:52.448469+00:00",
+                                                            "status":  "SKIPPED",
+                                                            "note":  "RFC1918 Private IP 10.10.50.25 - external OSINT not applicable"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Host Evidence Collection",
+                                                            "tool":  "collect_logs.py",
+                                                            "timestamp":  "2026-11-22 15:17:57.384054+00:00",
+                                                            "victim_ip":  "10.10.40.10",
+                                                            "suspicious_processes_found":  324,
+                                                            "output_file":  "./reports/qa_test_TC-NET-01/log_collector_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 2 - Network Evidence Collection",
+                                                            "tool":  "analyze_network.py",
+                                                            "timestamp":  "2026-11-22 15:17:54.963569+00:00",
+                                                            "src_ip":  "10.10.50.25",
+                                                            "total_flows_analyzed":  3,
+                                                            "output_file":  "./reports/qa_test_TC-NET-01/network_analyzer_result.json",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 3 - Source-cited Correlation",
+                                                            "status":  "SUCCESS",
+                                                            "lineage_links":  234,
+                                                            "process_network_links":  23
+                                                        },
+                                                        {
+                                                            "phase":  "Phase 5 - Evidence Reporting",
+                                                            "status":  "COMPLETED",
+                                                            "report_saved_at":  "./reports/qa_test_TC-NET-01/IR_REPORT_10.10.40.10.md",
+                                                            "findings":  434,
+                                                            "html_report_saved_at":  "reports/qa_test_TC-NET-01/IR_REPORT_10.10.40.10.html",
+                                                            "html_status":  "COMPLETED"
+                                                        }
+                                                    ],
+                             "final_report_path":  "./reports/qa_test_TC-NET-01/IR_REPORT_10.10.40.10.md",
+                             "final_report_html_path":  "reports/qa_test_TC-NET-01/IR_REPORT_10.10.40.10.html",
+                             "errors":  [
+
+                                        ],
+                             "final_report_md_preview":  "# Báo cáo điều tra bằng chứng Wazuh\n\nIOC đầu vào: `10.10.40.10`. Endpoint liên quan: `10.10.40.10`.\nNguồn giả thuyết: `LLMBrain`.\nGiả thuyết cần xác minh: Kẻ tấn công đã xâm nhập thành công vào máy nạn nhân (10.10.40.10) và đang thực hiện chuỗi hành vi hậu khai thác: dùng mshta.exe thực thi file HTA giả mạo bản vá bảo mật (SecurityPatch_KB504991.hta) để thực thi mã độc, sau đó dùng curl.exe tải/cấy binary độc hại, tạo tiến trình svchost.exe đáng ngờ (có thể là process injection/T1055) và sinh ra hàng loạt cmd.exe bất thường nhằm duy trì truy cập, thực thi lệnh từ xa hoặc di chuyển ngang trong mạng nội bộ..\nVai trò của peer và ý định tấn công phải được xác minh từ bằng chứng; IP riêng không đồng nghĩa máy nạn nhân.\nCác IP nguồn quan sát trên endpoint: `10.10.10.11, 10.10.40.255, 192.168.204.131, ff02:0:0:0:0:0:0:fb`.\n\n## Bằng chứng kiểm chứng được và giới hạn kết luận\n\nPhạm vi UTC: `{\"gte\": \"2026-11-13T07:25:00+00:00\", \"lte\": \"2026-11-13T09:25:00+00:00\"}`. Tối đa 14 ngày.\nĐã phân tích 838 sự kiện sau khử trùng lặp.\n\n| Thời gian UTC | Hành vi | MITRE | Mức bằng chứng | Nguồn index / document ID |\n|---|---|---|---|---|\n| 2026-10-30T19:46:16.469000+00:00 | SIEM Rule Match: Discovery activity executed | T1087 | observed | wazuh-archives-4.x-2026.11.13/vfHL06EBeQJcZ7Z3zM0U; wazuh-alerts-4.x-2026.11.13/vPHL06EBeQJcZ7Z3yM0u |\n| 2026-10-30T19:46:38.864000+00:00 | \"C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\ngen.exe\" uninstall \"C:\\Windows\\assembly\\NativeImages_v4.0.30319_32\\Microsoft.P08ac43d5#\\9d205b9a23c7c5f2ae23cd5301288384\\Microsoft.PowerShell.Utility.Activities.ni.dll\" /noroot /LegacyServiceBehavior | T1059.001 | observed | wazuh-archives-4.x-2026.11.13/uPHM06EBeQJcZ7Z3Is4M; wazuh-archives-4.x-2026.11.13/t_HM06EBeQJcZ7Z3Is4M; wazuh-archives-4.x-2026.11.13/tvHM06EBeQJcZ7Z3"
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

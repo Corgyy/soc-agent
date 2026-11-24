@@ -1,0 +1,225 @@
+﻿{
+    "test_case_id":  "TC-BND-02",
+    "scenario_id":  "NONE",
+    "objective":  "Whitespace-only ioc",
+    "expected_behavior":  "Cleaned to \u0027unknown_ioc\u0027, 0 matches -\u003e INCONCLUSIVE",
+    "execution_timestamp_utc":  "2026-11-22T15:19:44.831Z",
+    "api_endpoint":  "http://127.0.0.1:2024/threads/01a203d7-81c6-7478-ad91-8562802d4385/runs/wait",
+    "thread_id":  "01a203d7-81c6-7478-ad91-8562802d4385",
+    "run_id":  "01a203d7-81f2-7050-8658-f4a7a40dfd94",
+    "run_meta":  {
+                     "run_id":  "01a203d7-81f2-7050-8658-f4a7a40dfd94",
+                     "status":  "success",
+                     "created_at":  "2026-11-22T15:19:44.882779+00:00",
+                     "updated_at":  "2026-11-22T15:19:51.260916+00:00"
+                 },
+    "http_status":  200,
+    "duration_sec":  6.4,
+    "request_payload":  {
+                            "assistant_id":  "investigation_orchestrator",
+                            "input":  {
+                                          "output_dir":  "./reports/qa_test_TC-BND-02",
+                                          "mode":  "wazuh_live",
+                                          "ioc":  "   "
+                                      }
+                        },
+    "response_summary":  {
+                             "ioc":  "",
+                             "status":  "closed_noise",
+                             "attacker_ip":  "",
+                             "victim_ip":  "Unknown",
+                             "target_timestamp":  "2026-11-22T14:33:08.937000+00:00",
+                             "time_window_minutes":  10,
+                             "trigger_min_level":  10,
+                             "investigation_tier":  "fast_path",
+                             "target_domains":  [
+                                                    "network"
+                                                ],
+                             "initial_hypothesis":  {
+                                                        "suspected_intent":  "Cảnh báo dưới ngưỡng mở ca điều tra (INFORMATIONAL_ONLY)",
+                                                        "mitre_technique_hypothesis":  "T1595",
+                                                        "threat_level":  "LOW",
+                                                        "llm_provider":  "fast_path_heuristic"
+                                                    },
+                             "wazuh_search":  {
+                                                  "attempts":  [
+                                                                   {
+                                                                       "lookback_hours":  1.0,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-22T14:19:45.723264+00:00",
+                                                                                          "lte":  "2026-11-22T15:19:45.723264+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  12,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  false
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  168,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-15T15:19:45.723264+00:00",
+                                                                                          "lte":  "2026-11-22T15:19:45.723264+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  119,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  true
+                                                                   },
+                                                                   {
+                                                                       "lookback_hours":  336,
+                                                                       "time_range":  {
+                                                                                          "gte":  "2026-11-08T15:19:45.723264+00:00",
+                                                                                          "lte":  "2026-11-22T15:19:45.723264+00:00"
+                                                                                      },
+                                                                       "status":  "completed",
+                                                                       "returned_count":  119,
+                                                                       "rejected_candidates":  0,
+                                                                       "result_limit_reached":  true
+                                                                   }
+                                                               ],
+                                                  "max_lookback_days":  14,
+                                                  "status":  "matched",
+                                                  "time_range":  {
+                                                                     "gte":  "2026-11-08T15:19:45.723264+00:00",
+                                                                     "lte":  "2026-11-22T15:19:45.723264+00:00"
+                                                                 },
+                                                  "total_waves_detected":  2,
+                                                  "active_wave_count":  12,
+                                                  "waves":  [
+                                                                {
+                                                                    "wave_index":  1,
+                                                                    "count":  107,
+                                                                    "first_seen":  "2026-11-21T04:36:29.991000+00:00",
+                                                                    "last_seen":  "2026-11-21T04:40:32.331000+00:00"
+                                                                },
+                                                                {
+                                                                    "wave_index":  2,
+                                                                    "count":  12,
+                                                                    "first_seen":  "2026-11-22T14:33:08.937000+00:00",
+                                                                    "last_seen":  "2026-11-22T15:15:14.280000+00:00"
+                                                                }
+                                                            ]
+                                              },
+                             "queries_history":  [
+
+                                                 ],
+                             "re_triage_history":  [
+
+                                                   ],
+                             "triage_context_summary":  {
+                                                            "matched_records_count":  12,
+                                                            "status":  "INFORMATIONAL_ONLY",
+                                                            "inferred_entities":  {
+                                                                                      "attacker_ip":  "",
+                                                                                      "victim_ip":  "Unknown"
+                                                                                  },
+                                                            "timeline":  {
+                                                                             "first_seen":  "2026-11-22T14:33:08.937000+00:00",
+                                                                             "duration_minutes":  0,
+                                                                             "recommended_window_minutes":  10
+                                                                         },
+                                                            "warnings":  [
+                                                                             "Các cảnh báo phát hiện (Level cao nhất: 3) dưới ngưỡng kích hoạt ca điều tra (Level 10). Đóng ca sớm qua Fast-Path.",
+                                                                             "Wazuh collection budget reached: search results are incomplete."
+                                                                         ],
+                                                            "top_signatures":  [
+
+                                                                               ]
+                                                        },
+                             "evidence_assessment_summary":  null,
+                             "verification_chain":  [
+                                                        {
+                                                            "phase":  "Phase 0 - Initial Triage \u0026 Hypothesis",
+                                                            "tool":  "generate_initial_hypothesis_with_llm",
+                                                            "timestamp":  "2026-11-22 15:19:51.094387+00:00",
+                                                            "ioc":  "",
+                                                            "attacker_ip":  "",
+                                                            "victim_ip":  "Unknown",
+                                                            "target_timestamp":  "2026-11-22T14:33:08.937000+00:00",
+                                                            "window_minutes":  10,
+                                                            "wazuh_search":  {
+                                                                                 "attempts":  [
+                                                                                                  {
+                                                                                                      "lookback_hours":  1.0,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-22T14:19:45.723264+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:19:45.723264+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  12,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  false
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  168,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-15T15:19:45.723264+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:19:45.723264+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  119,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  true
+                                                                                                  },
+                                                                                                  {
+                                                                                                      "lookback_hours":  336,
+                                                                                                      "time_range":  {
+                                                                                                                         "gte":  "2026-11-08T15:19:45.723264+00:00",
+                                                                                                                         "lte":  "2026-11-22T15:19:45.723264+00:00"
+                                                                                                                     },
+                                                                                                      "status":  "completed",
+                                                                                                      "returned_count":  119,
+                                                                                                      "rejected_candidates":  0,
+                                                                                                      "result_limit_reached":  true
+                                                                                                  }
+                                                                                              ],
+                                                                                 "max_lookback_days":  14,
+                                                                                 "status":  "matched",
+                                                                                 "time_range":  {
+                                                                                                    "gte":  "2026-11-08T15:19:45.723264+00:00",
+                                                                                                    "lte":  "2026-11-22T15:19:45.723264+00:00"
+                                                                                                },
+                                                                                 "total_waves_detected":  2,
+                                                                                 "active_wave_count":  12,
+                                                                                 "waves":  [
+                                                                                               {
+                                                                                                   "wave_index":  1,
+                                                                                                   "count":  107,
+                                                                                                   "first_seen":  "2026-11-21T04:36:29.991000+00:00",
+                                                                                                   "last_seen":  "2026-11-21T04:40:32.331000+00:00"
+                                                                                               },
+                                                                                               {
+                                                                                                   "wave_index":  2,
+                                                                                                   "count":  12,
+                                                                                                   "first_seen":  "2026-11-22T14:33:08.937000+00:00",
+                                                                                                   "last_seen":  "2026-11-22T15:15:14.280000+00:00"
+                                                                                               }
+                                                                                           ]
+                                                                             },
+                                                            "investigation_tier":  "fast_path",
+                                                            "mitre_technique_hypothesis":  "T1595",
+                                                            "suspected_intent":  "Cảnh báo dưới ngưỡng mở ca điều tra (INFORMATIONAL_ONLY)",
+                                                            "threat_level":  "LOW",
+                                                            "llm_provider":  "fast_path_heuristic",
+                                                            "raw_prompt":  "",
+                                                            "status":  "SUCCESS"
+                                                        },
+                                                        {
+                                                            "phase":  "Tier 1 - Fast-Path",
+                                                            "tool":  "fast_path_node",
+                                                            "timestamp":  "2026-11-22 15:19:51.236705+00:00",
+                                                            "ioc":  "unknown_ioc",
+                                                            "status":  "SUCCESS",
+                                                            "verdict":  "CLOSED_NOISE"
+                                                        }
+                                                    ],
+                             "final_report_path":  "./reports/qa_test_TC-BND-02/fast_path_summary.md",
+                             "final_report_html_path":  "reports/qa_test_TC-BND-02/fast_path_summary.html",
+                             "errors":  [
+
+                                        ],
+                             "final_report_md_preview":  "# BÁO CÁO SÀNG LỌC NGOẠI BIÊN NHANH (TIER 1 FAST-PATH TRIAGE)\n\n- **Mục tiêu IOC:** `unknown_ioc`\n- **Mốc thời gian:** `2026-11-22T14:33:08.937000+00:00`\n- **Kỹ thuật MITRE:** `Reconnaissance - T1595 (Active Scanning)`\n- **Trạng thái phòng thủ:** Lưu lượng thăm dò/quét cổng ngoại biên đã bị Tường lửa/IDS phát hiện và chặn đứng (Drop/Block/Reject).\n- **Đánh giá rủi ro:** Không phát hiện dấu hiệu xâm nhập sâu vào máy trạm nội bộ (False Alarm / Noise Reduction).\n- **Kết luận điều tra:** Vụ việc được phân loại là rác cảnh báo và đóng tự động trong \u003c1 giây.\n- **Trạng thái:** `closed_noise`\n"
+                         },
+    "raw_error_response":  null,
+    "transport_error":  null
+}

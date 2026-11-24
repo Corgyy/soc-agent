@@ -2,7 +2,7 @@
 
 > **Tài liệu thuộc phân vùng:** `docs/evaluation/`  
 > **Căn cứ khoa học:** Luận văn tốt nghiệp `baocao/Nhom3.docx` (Mục 2.6.2, 2.6.3 & 3.3).  
-> **Tài liệu đối soát trực tiếp:** [baocao/ground-truth.md](file:///C:/Users/mcbao/Desktop/baocao/ground-truth.md).
+> **Tài liệu đối soát trực tiếp:** baocao/ground-truth.md (workspace baocao bên ngoài; chưa có trong checkout này).
 
 ---
 
