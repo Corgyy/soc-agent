@@ -165,7 +165,7 @@ class WazuhTimeRangeTests(unittest.TestCase):
                     "agent": {"id": "007", "ip": "192.168.1.10"},
                     "data": {"win": {"system": {"eventID": "3"},
                                       "eventdata": {"destinationIp": "203.0.113.10"}}}
-                }], []]) as search, \
+                }], [], []]) as search, \
                 patch.object(nodes, "run_alert_triage", return_value=triage_result), \
                 patch.object(nodes, "generate_initial_hypothesis_with_llm", return_value={}), \
                 patch.object(nodes, "MitreAttckProvider") as mitre, \
@@ -181,7 +181,7 @@ class WazuhTimeRangeTests(unittest.TestCase):
             self.assertEqual(state["wazuh_search"]["attempts"][-1]["lookback_hours"], 168)
             nodes.host_node(state)
             nodes.network_node(state)
-            self.assertEqual(search.call_count, 3)
+            self.assertEqual(search.call_count, 4)
             expected = state["wazuh_search"]["time_range"]
             for call in search.call_args_list[1:]:
                 self.assertEqual(query_range(call.args[0]), expected)

@@ -13,6 +13,13 @@ export interface CaseNote {
   text: string;
 }
 export interface CaseQuery {
+  result_sources?: {source: Record<string, any>; saved_result_documents: number}[];
+  query_id?: string;
+  executed_at?: string;
+  error?: string;
+  partial?: boolean;
+  results?: Record<string, any>[];
+  evidence_refs?: {index: string; id: string}[];
   index_pattern?: string | null;
   query?: unknown;
   pages?: number | null;
@@ -34,6 +41,9 @@ export interface CaseSummary {
   updatedAt: string;
   window: CaseWindow | null;
   findingCount: number;
+  observationCount: number;
+  eventCount: number | null;
+  modelObservationCount: number;
   queryCount: number;
   hasReport: boolean;
   hasEvidence: boolean;
@@ -41,6 +51,12 @@ export interface CaseSummary {
   integrity: string;
 }
 export interface CaseDetail extends CaseSummary {
+  artifactId: string;
+  assessment: Record<string, any>;
+  sourceDiscovery: Record<string, any>;
+  turns: Record<string, any>[];
+  leadTracking: Record<string, any>;
+  findings: Record<string, any>[];
   analyst: { status: string; notes: CaseNote[] };
   queries: CaseQuery[];
   report: { name: string | null; markdown: string | null };
@@ -48,6 +64,7 @@ export interface CaseDetail extends CaseSummary {
   case_json_error?: string | null;
 }
 export interface CaseAnswer {
+  retrieval?: {reads?: unknown[];case_ids?: string[]};
   mode: "llm" | "search";
   answerable: boolean;
   answer: string;
@@ -88,6 +105,9 @@ export function mapCaseSummary(raw: unknown): CaseSummary {
         ? { start: window.start, end: window.end }
         : null,
     findingCount: number(r.findingCount),
+    observationCount: number(r.observationCount),
+    eventCount: typeof r.eventCount === "number" ? r.eventCount : null,
+    modelObservationCount: number(r.modelObservationCount),
     queryCount: number(r.queryCount),
     hasReport: Boolean(r.hasReport),
     hasEvidence: Boolean(r.hasEvidence),
@@ -103,6 +123,11 @@ export function mapCaseDetail(raw: unknown): CaseDetail {
   const report = (r.report && typeof r.report === "object" ? r.report : {}) as Record<string, unknown>;
   return {
     ...summary,
+    artifactId: text(r.artifactId, summary.id),
+    assessment: (r.assessment || {}) as Record<string, any>,
+    sourceDiscovery: (r.sourceDiscovery || {}) as Record<string, any>,
+    turns: array<Record<string, any>>(r.turns),
+    leadTracking: (r.leadTracking || {}) as Record<string, any>,
     analyst: {
       status: text(analyst.status, "new"),
       notes: array<Record<string, unknown>>(analyst.notes).map((note) => ({
@@ -112,6 +137,7 @@ export function mapCaseDetail(raw: unknown): CaseDetail {
       })),
     },
     queries: array<CaseQuery>(r.queries),
+    findings: array<Record<string, any>>(r.findings),
     report: {
       name: typeof report.name === "string" ? report.name : null,
       markdown: typeof report.markdown === "string" ? report.markdown : null,
@@ -137,6 +163,7 @@ export function mapCaseAnswer(raw: unknown): CaseAnswer {
       })),
     missing: array<unknown>(r.missing).map((item) => text(item)).filter(Boolean),
     suggestedQuery: null,
+    retrieval: r.retrieval && typeof r.retrieval === "object" ? r.retrieval as CaseAnswer["retrieval"] : undefined,
   };
 }
 

@@ -26,7 +26,7 @@ export function useResource<T>(
     async function load() {
       const call = ++version;
       if (!active) return;
-      if (document.hidden) {
+      if (document.hidden && call > 1) {
         timer = setTimeout(load, interval || 30000);
         return;
       }

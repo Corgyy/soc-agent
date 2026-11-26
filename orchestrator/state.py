@@ -32,6 +32,13 @@ class CaseState(TypedDict, total=False):
     sysmon_file: Optional[str]                          # Đường dẫn log Sysmon
     network_file: Optional[str]                         # Đường dẫn log Network streams
     output_dir: Optional[str]                           # Thư mục lưu kết quả (mặc định ./reports)
+    case_id: Optional[str]
+    thread_id: Optional[str]
+    turn_id: Optional[str]
+    objective: Optional[str]
+    continuation_context: Optional[Dict[str, Any]]
+    leads: Optional[List[Dict[str, Any]]]
+    agent_findings: Optional[List[Dict[str, Any]]]
 
     # BỔ SUNG: State Machine Re-Triage Loop & Cognitive Observability
     current_step_index: Optional[int]                   # Vị trí bước trong investigation_chain của Playbook

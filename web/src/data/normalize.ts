@@ -29,7 +29,10 @@ export interface Discovery {
   querySchema: Record<string, Record<string, string>>;
 }
 export interface Snapshot {
+  artifactId?: string;
+  dataOrigin?: string;
   coverage?: Json;
+  evidenceSources?: Record<string, Json>;
   nextCursor?: string;
   querySpec?: Json;
   answer?: string;
@@ -65,7 +68,7 @@ export interface LiveInvestigation extends Investigation {
 }
 const reference = (r: Json | undefined) =>
   r?.id ? `${r.index || "source"}/${r.id}` : "";
-function sourceName(e: Json) {
+export function sourceName(e: Json) {
   const name =
     e.event?.dataset ||
     e.event?.module ||
@@ -76,14 +79,16 @@ function sourceName(e: Json) {
     "Wazuh";
   const text = JSON.stringify([
     name,
-    e.data?.win?.system?.providerName,
+    e.data?.win?.system?.providerName || e.provider,
   ]).toLowerCase();
+  if (e.format === "filterlog" || /(?:^|\s)filterlog(?:\[\d+\])?:/.test(e.full_log || "")) return "Firewall / filterlog";
   if (text.includes("sysmon")) return "Windows / Sysmon";
-  if (text.includes("suricata")) return "Suricata";
-  if (text.includes("zeek")) return "Zeek";
+  if (text.includes("suricata")) return e.event?.dataset ? `Suricata / ${e.event.dataset}` : "Suricata";
+  if (text.includes("zeek")) return e.event?.dataset ? `Zeek / ${e.event.dataset}` : "Zeek";
   if (text.includes("filterlog") || text.includes("pfsense")) return "pfSense";
   if (text.includes("auth") || text.includes("sshd"))
     return "Linux authentication";
+  if (text.includes("windows") || e.data?.win || e.provider) return `Windows / ${e.provider || e.data?.win?.system?.providerName || name}`;
   return String(name);
 }
 export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
@@ -106,7 +111,7 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
       ...old,
       id,
       timestamp: old?.timestamp || String(time || ""),
-      source: old?.source || source,
+      source: s.evidenceSources?.[id] ? sourceName(s.evidenceSources[id]) : old?.source || source,
       title: old?.title || title,
       description: old?.description || title,
       reference: id,
@@ -155,7 +160,7 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
       add(
         item.evidence_ref,
         item.time,
-        source,
+        item.source ? sourceName(item.source) : `${source} · source not recorded`,
         item.command_line ||
           item.image ||
           item.target_filename ||
@@ -178,7 +183,7 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
         add(
           r,
           f.timestamp,
-          "Assessment reference",
+          "Source not recorded",
           f.detail || f.kind || "Finding",
           { finding: f },
         ),
@@ -288,7 +293,7 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
       edge(
         from,
         to,
-        `${flow.destination_port ? ":" + flow.destination_port + " · " : ""}${flow.action || "connection observed"}`,
+        `${flow.destination_port ? ":" + flow.destination_port + " · " : ""}${flow.action || "connection observed"} · ${evidence.get(id)?.source || "source not recorded"}`,
         [id],
         "network-flow",
       );
@@ -320,6 +325,11 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
       );
   if (!evidence.size)
     limitations.push("No source-cited evidence in this snapshot yet.");
+  const sourceCoverage: Record<string, number> = {};
+  const sourceLabels = s.evidenceSources && Object.keys(s.evidenceSources).length
+    ? Object.values(s.evidenceSources).map(sourceName)
+    : [...evidence.values()].map(e => e.source);
+  for (const label of sourceLabels) sourceCoverage[label] = (sourceCoverage[label] || 0) + 1;
   const hypothesis = state.initial_hypothesis || {};
   return {
     id: s.id,
@@ -352,6 +362,9 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
     techniques: a.techniques || [],
     enrichment: s.recon || state.initial_recon || {},
     metadata: {
+      sourceCoverage,
+      sourceCoverageScope: s.evidenceSources && Object.keys(s.evidenceSources).length ? "saved evidence references" : "current evidence projection",
+      evidenceSources: s.evidenceSources,
       snapshot: s,
       coverage: s.coverage,
       nextCursor: s.nextCursor,

@@ -1,6 +1,22 @@
 import os
 from typing import Dict, Any, Optional
 
+
+def remote_trace_status(trace_id: Optional[str]) -> Dict[str, Any]:
+    """Check an actual recorded trace ID without inventing a remote URL."""
+    if not trace_id:
+        return {"status": "unavailable", "reason": "No trace ID was recorded"}
+    if not is_langsmith_enabled():
+        return {"status": "disabled", "traceId": trace_id}
+    try:
+        from langsmith import Client
+        client = Client()
+        run = client.read_run(trace_id)
+        return {"status": "available", "traceId": str(run.trace_id), "runId": str(run.id),
+                "url": client.get_run_url(run=run)}
+    except Exception as exc:
+        return {"status": "unavailable", "traceId": trace_id, "reason": type(exc).__name__}
+
 def is_placeholder_key(key: Optional[str]) -> bool:
     """Kiểm tra xem LangSmith API Key có phải là placeholder hoặc chưa được cấu hình."""
     if not key:

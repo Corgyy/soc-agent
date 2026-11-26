@@ -2,7 +2,7 @@
 
 Open **http://localhost:8080**. Service `web` belongs to existing Compose project `soc-agent`, binds `127.0.0.1:8080` (host port 3000 is inside a reserved Hyper-V range on this machine), and uses `restart: unless-stopped`.
 
-The Web now defaults to **LIVE**, connected to existing Wazuh retrieval, structured query generation, LangGraph sessions/runs, evidence assessment and saved report artifacts. DEMO remains an explicit separate workspace. Case Store is not required to query evidence or run an investigation.
+The product uses one workspace backed by the existing filesystem Case Store, Wazuh and LangGraph. AI Agent has Natural Language (global saved Case Q&A), Structured (SIEM search) and New Investigation (explicit event start/end). Demo fixtures remain available only to tests. History groups saved turns by actual thread identity; Cases expose executed queries/results and evidence; Reports lists actual Markdown/HTML artifacts and downloads original bytes.
 
 ## Run / update
 

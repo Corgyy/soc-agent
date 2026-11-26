@@ -1,3 +1,4 @@
+import {ContentText} from "./ContentLanguage";
 import { useCallback, useState } from "react";
 import { ReactFlow, Background, Controls, MarkerType } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -7,10 +8,19 @@ import type { Json } from "../data/normalize";
 export function WorkflowView({
   execution,
   runStatus,
+  threadId,
+  runId,
 }: {
   execution: Json[];
   runStatus?: string;
+  threadId?: string;
+  runId?: string;
 }) {
+  const loadExecution = useCallback((signal: AbortSignal) => threadId && runId
+    ? apiRead(`web/sessions/${encodeURIComponent(threadId)}?run_id=${encodeURIComponent(runId)}&include_execution=1`, signal)
+    : Promise.resolve({execution}), [threadId, runId]);
+  const recorded = useResource(loadExecution, 0);
+  const steps = execution.length ? execution : (recorded.data as Json | undefined)?.execution || [];
   const load = useCallback(
       (signal: AbortSignal) => apiRead("web/workflow", signal),
       [],
@@ -21,7 +31,7 @@ export function WorkflowView({
     nodes = data?.nodes || [],
     edges = data?.edges || [];
   const tasks = new Map(
-    execution.flatMap((step) =>
+    steps.flatMap((step: Json) =>
       (step.tasks || []).map(
         (t: Json) => [t.name, t.status] as [string, string],
       ),
@@ -35,6 +45,7 @@ export function WorkflowView({
         <span className="badge">Execution: {runStatus || "Not recorded"}</span>
       </div>
       {resource.error && <p>{resource.error}</p>}
+      {recorded.error && <p className="gap">Execution checkpoints unavailable: {recorded.error}. Saved results remain available.</p>}
       {mode === "graph" ? (
         <>
           <div style={{ height: 480 }}>
@@ -72,14 +83,10 @@ export function WorkflowView({
               <Controls showInteractive={false} />
             </ReactFlow>
           </div>
-          <small>
-            Graph definition from the existing LangGraph API. Recorded task
-            metadata supplies statuses; no duration or traversal is inferred
-            from graph topology.
-          </small>
+          <small><ContentText text={"Graph definition from the existing LangGraph API. Recorded task metadata supplies statuses; no duration or traversal is inferred from graph topology."}/></small>
         </>
       ) : (
-        execution.map((step, i) => (
+        steps.map((step: Json, i: number) => (
           <details key={step.checkpointId || i} open={i === 0}>
             <summary>
               {step.timestamp} · Step {step.step} ·{" "}

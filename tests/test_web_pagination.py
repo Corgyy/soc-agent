@@ -5,6 +5,25 @@ from orchestrator import web_api as web
 from orchestrator import web_query as query
 
 
+def test_direct_search_reuses_existing_replay_exclusion_and_records_actual_dsl(monkeypatch):
+    from orchestrator.wazuh_api_client import WazuhLiveClient
+    client = WazuhLiveClient({'replay_location_prefix': 'soc-replay/', 'include_replay': False})
+    monkeypatch.delenv('WAZUH_INCLUDE_REPLAY', raising=False)
+    calls = []
+    class Response:
+        status_code = 200
+        def json(self):
+            return {'hits': {'hits': []}}
+    monkeypatch.setattr(query.requests, 'request', lambda *a, **k: calls.append(k['json']) or Response())
+    dsl = {'size': 0, 'query': {'bool': {'filter': []}}}
+    query.indexer(client, '/wazuh-alerts-*/_search', dsl)
+    assert 'soc-replay/' in json.dumps(calls[0])
+    assert dsl == calls[0]  # same actual request is displayed in the query trace
+    scroll = {'scroll': '5m', 'scroll_id': 'actual-scroll'}
+    query.indexer(client, '/_search/scroll', scroll)
+    assert calls[-1] == scroll and 'query' not in scroll
+
+
 def test_windows_are_half_open_and_never_exceed_14_days():
     spans = query.windows('2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z')
     assert len(spans) == 3

@@ -112,7 +112,7 @@ class TestScenarioDecontamination:
     # =========================================================================
     # 3. TEST VẤN ĐỀ 3: BỘ LỌC CÔ LẬP NẠN NHÂN (VICTIM SCOPING FILTER)
     # =========================================================================
-    def test_victim_scoping_filter_isolates_primary_victim(self, monkeypatch):
+    def test_primary_victim_does_not_discard_other_relevant_hosts(self, monkeypatch):
         """
         Kiểm tra Bộ lọc Phạm vi Nạn nhân trong triage_node:
         Khi 1 IP nguồn (NAT/VPN) tấn công nhiều máy (Máy 001 và Máy 002),
@@ -167,8 +167,8 @@ class TestScenarioDecontamination:
             # Sự kiện của Máy 002 PHẢI bị loại khỏi scoped_events.
             agent_ids = [e.get("agent", {}).get("id") for e in scoped_events]
             assert "001" in agent_ids
-            assert "002" not in agent_ids  # Bị loại bỏ thành công!
-            assert len(scoped_events) == 2
+            assert "002" in agent_ids  # Retain related hosts; primary is a display role.
+            assert len(scoped_events) == 3
 
     # =========================================================================
     # 4. TEST VẤN ĐỀ 4: RÀNG BUỘC PROCESS TREE GUARDRAIL TRONG LLM PROMPT

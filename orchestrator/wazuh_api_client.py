@@ -5,6 +5,8 @@ import urllib3
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, List, Optional
+from pathlib import Path
+from uuid import uuid4
 from orchestrator.evidence import normalize_event, matches_ioc, deduplicate
 from orchestrator.analyst_debugger import debugger
 from orchestrator.code_tracer import audit_step
@@ -21,6 +23,47 @@ try:
     import requests
 except ImportError:
     requests = None
+
+def query_field_diagnostics(query, field_caps, records):
+    """Explain actual indexed semantics; never rewrite or reject a model query."""
+    clauses = []
+    def walk(node):
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+        elif isinstance(node, dict):
+            for operator, value in node.items():
+                if operator in ("term", "terms", "match", "match_phrase", "wildcard", "prefix") and isinstance(value, dict):
+                    clauses.extend((operator, field, literal) for field, literal in value.items())
+                else:
+                    walk(value)
+    def at(record, path):
+        current = record
+        while isinstance(current, dict):
+            if path in current:
+                return current[path]
+            head, separator, path = path.partition(".")
+            if not separator:
+                return None
+            current = current.get(head)
+        return None
+    walk(query)
+    diagnostics = []
+    for operator, field, literal in clauses:
+        types = field_caps.get(field, {})
+        value = literal.get("query", literal.get("value")) if isinstance(literal, dict) else literal
+        row = {"field": field, "operator": operator, "mapped_types": list(types),
+               "mapping_status": "mapped" if types else "not_in_discovered_mapping"}
+        if "keyword" in types and operator in ("match", "match_phrase", "term"):
+            row["semantics"] = "Keyword matches the whole indexed value; a basename/fragment is not a substring search. Inspect full saved values or choose appropriate DSL."
+        if isinstance(value, str):
+            matches = [record for record in records if isinstance(at(record, field), str) and value.casefold() in at(record, field).casefold()]
+            examples = list({at(record, field): record.get("_evidence") for record in matches}.items())
+            row.update(saved_substring_match_count=len(matches),
+                       saved_value_examples=[{"value": text, "evidence_ref": ref} for text,ref in (examples if len(examples) <= 2 else [examples[0], examples[-1]])])
+        diagnostics.append(row)
+    return diagnostics
+
 
 def load_wazuh_config() -> Dict[str, Any]:
     config_path = "config.json"
@@ -111,6 +154,19 @@ class WazuhLiveClient:
         self.last_search: Dict[str, Any] = {}
         self.last_query: Dict[str, Any] = {}
         self.query_audit: List[Dict[str, Any]] = []
+        self.audit_directory: Optional[str] = None
+        self.query_context: Dict[str, Any] = {}
+
+    def _save_query(self, audit):
+        """Publish a consistent execution snapshot, including while a run is active."""
+        if self.audit_directory:
+            from orchestrator.case_store import _write_json_atomic, _read_json
+            directory = Path(self.audit_directory)
+            directory.mkdir(parents=True, exist_ok=True)
+            lifecycle, _ = _read_json(directory / "investigation.json")
+            if isinstance(lifecycle, dict):
+                audit["identity"] = {key: lifecycle.get(key) for key in ("case_id", "thread_id", "turn_id", "run_id", "trace_id")}
+            _write_json_atomic(directory / f"query_execution_{audit['query_id']}.json", audit)
 
     @audit_step("Phase 1: Khởi tạo & Kiểm tra Kết nối", "Kiểm tra trạng thái sẵn sàng của Wazuh Indexer và Manager")
     def check_connection(self) -> Dict[str, Any]:
@@ -156,20 +212,34 @@ class WazuhLiveClient:
 
     def _query_indexer(self, dsl_query: Dict[str, Any], index_pattern: Optional[str] = None) -> List[Dict[str, Any]]:
         """Read paginated alerts and raw events, preserving index/document IDs."""
-        if requests is None:
-            raise WazuhQueryError("Wazuh search requires the 'requests' package")
         index_pattern = index_pattern or self.cfg.get("index_pattern", "wazuh-alerts-*,wazuh-archives-*")
         limit = min(max(1, int(self.cfg.get("max_events", 5000))), 50000)
         scroll_id = None
-        audit = {"index_pattern": index_pattern, "query": deepcopy(dsl_query), "pages": 0,
-                 "returned_count": 0, "truncated": False, "status": "searching"}
+        query = deepcopy(dsl_query)
+        query["size"] = min(query.get("size", 500), limit)
+        query["track_total_hits"] = True
+        audit = {"query_id": str(uuid4()), "dedup_policy": "owner-id-time-data-full_log-v2", "tool": "WazuhLiveClient._query_indexer",
+                 "purpose": self.query_context.get("purpose") or "Retrieve SIEM evidence using the recorded DSL", "lead_id": self.query_context.get("lead_id"),
+                 "field_diagnostics": self.query_context.get("field_diagnostics"),
+                 "executed_at": datetime.now(timezone.utc).isoformat(),
+                 "index_pattern": index_pattern, "query": deepcopy(query), "pages": 0,
+                 "returned_count": 0, "truncated": False, "status": "searching",
+                 "requests": [], "results": [], "evidence_refs": []}
         self.query_audit.append(audit)
         self.last_query = audit
+        events = []
         try:
-            url = f"{self.indexer_url}/{index_pattern}/_search?scroll=1m&ignore_unavailable=true"
-            query = deepcopy(dsl_query)
-            query["size"] = min(query.get("size", 500), limit)
-            query["track_total_hits"] = True
+            self._save_query(audit)
+            if requests is None:
+                raise WazuhQueryError("Wazuh search requires the 'requests' package")
+            search_params = {"ignore_unavailable": True}
+            if query["size"] != 0:
+                search_params["scroll"] = "1m"
+            url = f"{self.indexer_url}/{index_pattern}/_search?" + ("scroll=1m&" if query["size"] != 0 else "") + "ignore_unavailable=true"
+            audit["requests"].append({"method": "POST", "path": f"/{index_pattern}/_search",
+                                      "params": search_params,
+                                      "body": deepcopy(query)})
+            self._save_query(audit)
             r = requests.post(
                 url,
                 auth=self.indexer_auth,
@@ -178,11 +248,17 @@ class WazuhLiveClient:
                 verify=self.verify_ssl,
                 timeout=self.timeout
             )
-            events = []
             while True:
                 if r.status_code != 200:
                     raise WazuhQueryError(f"Wazuh Indexer search failed: HTTP {r.status_code}")
                 payload = r.json()
+                if "aggregations" in payload:
+                    audit["aggregations"] = payload["aggregations"]
+                audit["shards"] = payload.get("_shards", {})
+                if audit["shards"].get("total") == 0:
+                    audit["source_status"] = "unavailable"
+                    raise WazuhQueryError("No available index matched the requested source pattern")
+                audit["source_status"] = "available"
                 scroll_id = payload.get("_scroll_id", scroll_id)
                 if payload.get("timed_out") or payload.get("_shards", {}).get("failed", 0):
                     raise WazuhQueryError("Wazuh Indexer search returned incomplete results")
@@ -192,11 +268,18 @@ class WazuhLiveClient:
                 total = total.get("value", 0) if isinstance(total, dict) else total
                 audit["total_candidates"] = max(audit.get("total_candidates", 0), total)
                 events.extend(normalize_event(h) for h in hits[:limit - len(events)])
+                normalized = deduplicate(events)
+                audit.update({"returned_count": len(events), "agent_result_count": len(normalized), "results": normalized,
+                              "evidence_refs": [ref for e in normalized for ref in e.get("_evidence_sources") or [e.get("_evidence")]]})
+                self._save_query(audit)
                 if len(events) >= limit:
                     audit["truncated"] = audit["total_candidates"] > len(events) or (bool(scroll_id) and not total)
                     break
                 if not hits or not scroll_id or len(events) >= audit["total_candidates"]:
                     break
+                audit["requests"].append({"method": "POST", "path": "/_search/scroll",
+                                          "body": {"scroll": "1m", "scroll_id": scroll_id}})
+                self._save_query(audit)
                 r = requests.post(f"{self.indexer_url}/_search/scroll",
                                   auth=self.indexer_auth, verify=self.verify_ssl, timeout=self.timeout,
                                   json={"scroll": "1m", "scroll_id": scroll_id})
@@ -210,14 +293,19 @@ class WazuhLiveClient:
                 actor="WazuhLiveClient"
             )
             return deduplicate(events)
-        except WazuhQueryError:
+        except WazuhQueryError as exc:
             audit["status"] = "error"
+            audit["error"] = str(exc)
             raise
         except Exception as exc:
             audit["status"] = "error"
+            audit["error"] = type(exc).__name__
             # Do not include connection details or credentials from the exception.
             raise WazuhQueryError(f"Wazuh Indexer search failed ({type(exc).__name__})") from None
         finally:
+            audit["finished_at"] = datetime.now(timezone.utc).isoformat()
+            audit["partial"] = bool(audit["truncated"] or (events and audit["status"] == "error"))
+            self._save_query(audit)
             if scroll_id:
                 try:
                     requests.delete(f"{self.indexer_url}/_search/scroll", auth=self.indexer_auth,
@@ -225,6 +313,54 @@ class WazuhLiveClient:
                                     json={"scroll_id": [scroll_id]})
                 except Exception:
                     pass
+
+    def discover_sources(self, time_range=None):
+        """Discover actual sensor/host coverage in scope; aggregate pages are audited."""
+        pattern = self.cfg.get("index_pattern", "wazuh-alerts-*,wazuh-archives-*")
+        catalog = {"index_pattern": pattern, "time_range": time_range, "sources": [], "query_ids": [], "status": "searching"}
+        try:
+            response = requests.get(f"{self.indexer_url}/{pattern}/_field_caps",
+                                    params={"fields": "event.*,decoder.*,agent.*,data.*,soc_time,timestamp,location,full_log"},
+                                    auth=self.indexer_auth, verify=self.verify_ssl, timeout=self.timeout)
+            response.raise_for_status()
+            catalog["field_caps"] = {field: {kind: {key: info.get(key) for key in ("searchable", "aggregatable")}
+                                                          for kind, info in types.items()}
+                                     for field, types in response.json().get("fields", {}).items()}
+        except Exception as exc:
+            catalog["field_caps_error"] = type(exc).__name__
+        fields = catalog.get("field_caps", {})
+        grouping = [field for field in ("event.dataset", "decoder.name", "agent.id")
+                    if any(info.get("aggregatable") for info in fields.get(field, {}).values())]
+        if not grouping:
+            catalog["status"] = "unavailable"
+            return catalog
+        after = None
+        try:
+            while True:
+                composite = {"size": 100, "sources": [{field: {"terms": {"field": field, "missing_bucket": True}}}
+                                                       for field in grouping]}
+                if after:
+                    composite["after"] = after
+                query = {"size": 0, "query": {"bool": {"filter": [
+                    {"range": {self.time_field: self._time_range(time_range)}}]}},
+                    "aggs": {"sources": {"composite": composite,
+                        "aggs": {"example": {"top_hits": {"size": 1}}}}}}
+                self._apply_replay_filter(query)
+                self.query_context = {"purpose": "Discover available source and host coverage in the requested event scope"}
+                self._query_indexer(query, index_pattern=pattern)
+                catalog["query_ids"].append(self.last_query["query_id"])
+                page = self.last_query.get("aggregations", {}).get("sources", {})
+                for bucket in page.get("buckets", []):
+                    catalog["sources"].append({"identity": bucket["key"], "document_count": bucket["doc_count"],
+                                               "examples": bucket.get("example", {}).get("hits", {}).get("hits", [])})
+                following = page.get("after_key")
+                if not page.get("buckets") or not following or following == after:
+                    break
+                after = following
+            catalog["status"] = "completed"
+        except Exception as exc:
+            catalog.update(status="error", error=type(exc).__name__)
+        return catalog
 
     def _replay_excluded(self) -> bool:
         """Exclude the configured replay location prefix from live investigations."""
@@ -262,7 +398,8 @@ class WazuhLiveClient:
         start_time: str,
         end_time: str,
         min_level: Optional[int] = None,
-        size: int = 100
+        size: int = 100,
+        ioc: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Truy vấn tìm cảnh báo theo khung giờ mà KHÔNG CẦN biết trước IOC (Time-First / Threat Hunting)."""
         threshold = (
@@ -283,6 +420,11 @@ class WazuhLiveClient:
             },
             "sort": [{"rule.level": {"order": "desc"}}, {self.time_field: {"order": "desc"}}]
         }
+        if ioc and ioc != "unknown_ioc":
+            query["query"]["bool"]["should"] = [{"match_phrase": {field: ioc}} for field in
+                ("data.srcip", "data.dstip", "agent.ip", "agent.name", "data.win.eventdata.sourceIp", "data.win.eventdata.destinationIp")]
+            query["query"]["bool"]["should"].append({"wildcard": {"full_log": "*" + ioc + "*"}})
+            query["query"]["bool"]["minimum_should_match"] = 1
         self._apply_replay_filter(query)
         return self._query_indexer(query, index_pattern="wazuh-alerts-*")
 

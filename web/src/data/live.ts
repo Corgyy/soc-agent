@@ -9,6 +9,9 @@ export async function request<T = any>(
   signal?: AbortSignal,
   method?: string,
 ): Promise<T> {
+  // Saved Q&A includes catalog/retrieval before the existing model response wait.
+  const modelRequest = path.endsWith("/natural") || path === "web/content-language" || (path.startsWith("web/cases/") && path.endsWith("/ask"));
+  const timeout = modelRequest ? 110000 : 45000;
   const r = await fetch(`/api/${path}`, {
     method: method || (body === undefined ? "GET" : "POST"),
     headers:
@@ -17,9 +20,9 @@ export async function request<T = any>(
     signal: signal
       ? AbortSignal.any([
           signal,
-          AbortSignal.timeout(path.endsWith("/natural") ? 110000 : 45000),
+          AbortSignal.timeout(timeout),
         ])
-      : AbortSignal.timeout(path.endsWith("/natural") ? 110000 : 45000),
+      : AbortSignal.timeout(timeout),
   });
   const data = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
   if (!r.ok)

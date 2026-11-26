@@ -261,6 +261,7 @@ def test_live_graph_investigates_varied_scenarios_without_scenario_answer_key(sc
     monkeypatch.setattr("orchestrator.wazuh_api_client.WazuhLiveClient", lambda: c)
     monkeypatch.setattr(c, "search_alerts_by_ioc", lambda ioc: events)
     monkeypatch.setattr(c, "search_sysmon_events", lambda *args, **kwargs: events)
+    monkeypatch.setattr(c, "search_network_events", lambda *args, **kwargs: events)
     monkeypatch.setattr("orchestrator.llm.get_deepseek_llm", lambda **kwargs: None)
     monkeypatch.setattr(nodes, "run_initial_recon", lambda **kwargs: {"status": "SKIPPED"})
     state = graph.invoke({"ioc": peer, "mode": "wazuh_live", "output_dir": str(tmp_path),

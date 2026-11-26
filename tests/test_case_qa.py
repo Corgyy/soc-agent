@@ -61,17 +61,19 @@ def test_retrieval_filters_by_entity_and_kind(case_dir):
 
     kinds = {row["kind"] for row in result["rows"]}
     assert kinds
-    assert kinds <= {"auth", "auth_chain", "connection", "query", "finding"}
-    assert "web_injection_attempt" not in {row["data"].get("kind") for row in result["rows"]}
+    assert {"auth", "auth_chain", "query", "report"} <= kinds
+    assert len(result["all_rows"]) >= len(result["rows"])  # previews never gate categories by wording
 
 
-def test_report_text_is_not_a_citation_source(case_dir):
+def test_saved_report_is_accessible_as_report_not_event_proof(case_dir):
     bundle = build_bundle(case_dir)
 
     result = retrieve(bundle, "report nói gì?")
 
-    assert all(row["kind"] != "report" for row in result["rows"])
-    assert all("report" not in " ".join(row["refs"]).lower() for row in result["rows"])
+    assert result["rows"]
+    reports = [row for row in result["rows"] if row["kind"] == "report"]
+    assert reports[0]["refs"][0].startswith("report:IR_REPORT_x.md:")
+    assert "not independent event evidence" in case_qa._prompt("report?", result["rows"])
 
 
 def test_hallucinated_citation_is_dropped(case_dir):

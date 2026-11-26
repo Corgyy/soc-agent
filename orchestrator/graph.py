@@ -2,6 +2,7 @@ from functools import wraps
 from langgraph.graph import StateGraph, START, END
 from orchestrator.state import CaseState
 from orchestrator.schemas import CaseInputState
+from orchestrator.case_store import record_lifecycle
 from orchestrator.analyst_debugger import debugger, debugger_scope, live_trace_router_decision
 from orchestrator.nodes import (
     triage_node,
@@ -82,7 +83,18 @@ def _with_debugger(fn, reset_first: bool = False):
         with debugger_scope(key):
             if reset_first:
                 debugger.reset()
-            return fn(state, *args, **kwargs)
+            try:
+                result = fn(state, *args, **kwargs)
+            except Exception:
+                if state.get("output_dir"):
+                    record_lifecycle(state, fn.__name__, "failed")
+                raise
+            if isinstance(result, dict):
+                merged = {**state, **result}
+                if merged.get("output_dir"):
+                    terminal = fn.__name__ in ("report_node", "reject_input_node", "close_benign_node")
+                    record_lifecycle(merged, fn.__name__, "completed" if terminal else "running")
+            return result
     return wrapper
 
 

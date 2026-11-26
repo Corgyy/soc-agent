@@ -5,7 +5,11 @@ import base64
 import hashlib
 import json
 import os
+import re
+from itertools import islice
 import tempfile
+from functools import wraps
+from threading import RLock
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -13,33 +17,89 @@ from typing import Any, Dict, List, Optional, Tuple
 REPORTS = Path(__file__).resolve().parent.parent / "reports"
 ANALYST_STATUSES = ("new", "investigating", "needs_review", "closed")
 DISCOVERY_ARTIFACTS = ("triage_context.json", "evidence_assessment.json",
-                       "html_report_context.json")
-MAX_JSON_BYTES = 30_000_000
+                       "html_report_context.json", "investigation.json", "invalid_input_summary.md")
 MAX_REPORT_BYTES = 2_000_000
+_STORE_LOCK = RLock()
+_FILE_LOCKS = {}
+_SUMMARY_CACHE = {}
+
+
+def _serialized_file_access(fn=None, *, path_for=None):
+    """Protect same-file read/replace without blocking unrelated Case artifacts."""
+    if fn is None:
+        return lambda actual: _serialized_file_access(actual, path_for=path_for)
+    @wraps(fn)
+    def locked(*args, **kwargs):
+        path = path_for(*args, **kwargs) if path_for else (args[0] if args else kwargs["path"])
+        key = str(Path(path).resolve())
+        with _STORE_LOCK:
+            lock = _FILE_LOCKS.setdefault(key, RLock())
+        with lock:
+            return fn(*args, **kwargs)
+    return locked
 
 
 class CaseNotFound(LookupError):
     """Case id does not resolve to a report directory."""
 
 
+@_serialized_file_access
 def _read_json(path: Path) -> Tuple[Optional[Any], Optional[str]]:
     try:
-        if not path.is_file() or path.stat().st_size > MAX_JSON_BYTES:
+        if not path.is_file():
             return None, None
-        return json.loads(path.read_text(encoding="utf-8")), None
+        return json.loads(path.read_text(encoding="utf-8-sig")), None
     except (OSError, ValueError, UnicodeError) as exc:
         return None, f"{path.name}: {type(exc).__name__}"
 
 
+def _artifact_name(name):
+    return (name in DISCOVERY_ARTIFACTS
+            or name.startswith("query_execution_") and name.endswith(".json")
+            or name.startswith("IR_REPORT_") and name.endswith(".md"))
+
+
 def _has_artifact(directory: Path) -> bool:
-    if any((directory / name).is_file() for name in DISCOVERY_ARTIFACTS):
-        return True
-    return any(directory.glob("IR_REPORT_*.md"))
+    try:
+        with os.scandir(directory) as entries:
+            return any(_artifact_name(entry.name) and entry.is_file() for entry in entries)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
+def case_directories(directory: Path) -> List[Path]:
+    """A canonical Case plus explicit continuation turn folders, legacy-safe."""
+    turns = Path(directory) / "turns"
+    children = [p for p in turns.iterdir() if p.is_dir() and _has_artifact(p)] if turns.is_dir() else []
+    def turn_order(path):
+        lifecycle, _ = _read_json(path / "investigation.json")
+        try:
+            created = datetime.fromisoformat(str((lifecycle or {}).get("created_at")).replace("Z", "+00:00"))
+            return (created.replace(tzinfo=created.tzinfo or timezone.utc).timestamp(), path.name)
+        except (ValueError, TypeError):
+            return (path.stat().st_mtime, path.name)
+    return [Path(directory)] + sorted(children, key=turn_order)
 
 
 def case_id_for(path: Path, root: Path = REPORTS) -> str:
     relative = Path(path).resolve().relative_to(Path(root).resolve())
     return base64.urlsafe_b64encode(str(relative).encode()).decode().rstrip("=")
+
+
+def recorded_run_directory(thread_id: str, run_id: str, root: Path = REPORTS) -> Optional[Path]:
+    """Resolve only an exact persisted runtime identity, without loading evidence."""
+    if not thread_id or not run_id:
+        return None
+    matches = []
+    for directory, _, files in os.walk(root):
+        if "investigation.json" not in files:
+            continue
+        path = Path(directory)
+        identity, _ = _read_json(path / "investigation.json")
+        if isinstance(identity, dict) and identity.get("thread_id") == thread_id and identity.get("run_id") == run_id:
+            matches.append(path)
+    # Ambiguous recorded identities must never silently select another snapshot.
+    return matches[0] if len(matches) == 1 else None
 
 
 def case_path(case_id: str, root: Path = REPORTS) -> Path:
@@ -78,24 +138,157 @@ def _findings(directory: Path, triage: Dict[str, Any]) -> List[Dict[str, Any]]:
     return []
 
 
-def _queries(directory: Path, triage: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _execution_fields(path: Path, array_fields):
+    """Stream selected top-level arrays; JSON layout/order/BOM are immaterial."""
+    decoder = json.JSONDecoder()
+    with path.open(encoding="utf-8-sig") as stream:
+        buffer = ""
+        def more():
+            nonlocal buffer
+            chunk = stream.read(65536)
+            if not chunk:
+                raise ValueError("Incomplete saved query execution")
+            buffer += chunk
+        def token():
+            nonlocal buffer
+            while not buffer.strip():
+                more()
+            buffer = buffer.lstrip()
+            return buffer[0]
+        def take(expected):
+            nonlocal buffer
+            if token() != expected:
+                raise ValueError("Invalid saved query execution")
+            buffer = buffer[1:]
+        def value():
+            nonlocal buffer
+            token()
+            while True:
+                try:
+                    result, end = decoder.raw_decode(buffer)
+                    # A number can span a chunk; wait for its delimiter.
+                    if end == len(buffer) and isinstance(result, (int, float)):
+                        chunk = stream.read(65536)
+                        if chunk:
+                            buffer += chunk
+                            continue
+                    buffer = buffer[end:]
+                    return result
+                except json.JSONDecodeError:
+                    more()
+        take("{")
+        if token() == "}":
+            return
+        while True:
+            key = value()
+            if not isinstance(key, str):
+                raise ValueError("Invalid saved query key")
+            take(":")
+            if key in array_fields and token() == "[":
+                take("[")
+                if token() == "]":
+                    yield key, [], False
+                else:
+                    while True:
+                        yield key, value(), True
+                        if token() == "]":
+                            break
+                        take(",")
+                take("]")
+            else:
+                yield key, value(), False
+            if token() == "}":
+                return
+            take(",")
+
+
+def execution_metadata(path: Path, include_aggregations=False):
+    """Read all metadata regardless of position, without retaining result arrays."""
+    arrays = {"requests", "results", "evidence_refs"} | (set() if include_aggregations else {"aggregations"})
+    try:
+        from orchestrator.evidence import source_provenance
+        metadata, sources = {}, {}
+        for key, value, item in _execution_fields(path, arrays):
+            if key == "results" and item and isinstance(value, dict):
+                record = value.get("_source", value)
+                descriptor = source_provenance(record) if isinstance(record, dict) else {}
+                identity = json.dumps(descriptor, sort_keys=True, ensure_ascii=False)
+                if identity not in sources:
+                    sources[identity] = {"source": descriptor, "saved_result_documents": 0}
+                sources[identity]["saved_result_documents"] += 1
+            if key not in arrays:
+                metadata[key] = value
+        metadata["result_sources"] = list(sources.values())
+        return metadata
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+def iter_execution_results(path: Path, field="results"):
+    """Read old/new execution arrays incrementally, independent of formatting."""
+    for key, value, item in _execution_fields(path, {field, "requests", "results", "evidence_refs", "aggregations"}):
+        if key == field:
+            if item:
+                yield value
+            elif value not in (None, []):
+                raise ValueError("Saved query result must be an array")
+
+
+def execution_record(path: Path):
+    """Full saved execution for existing Python/QA consumers, without size loss."""
+    result = {}
+    try:
+        for key, value, item in _execution_fields(path, {"requests", "results", "evidence_refs", "aggregations"}):
+            if item:
+                result.setdefault(key, []).append(value)
+            else:
+                result[key] = value
+        return result
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+def query_results(case_id: str, query_id: str, offset=0, limit=50, root=REPORTS):
+    directory = case_path(case_id, root=root)
+    offset, limit = max(0, int(offset)), max(1, int(limit))
+    for turn in case_directories(directory):
+        for path in turn.glob("query_execution_*.json"):
+            metadata = execution_metadata(path)
+            if not metadata or metadata.get("query_id") != query_id:
+                continue
+            page = list(islice(iter_execution_results(path), offset, offset + limit + 1))
+            body = metadata.get("query") or {}
+            aggregate = (execution_metadata(path, include_aggregations=True) or {}).get("aggregations") if "aggs" in body or "aggregations" in body else None
+            return {"aggregations": aggregate, "total_candidates": metadata.get("total_candidates"), "query_id": query_id, "case_id": case_id, "turn_directory": str(turn.relative_to(directory)),
+                    "events": page[:limit], "offset": offset, "total": metadata.get("agent_result_count"),
+                    "nextOffset": offset + limit if len(page) > limit else None, "status": metadata.get("status"),
+                    "partial": metadata.get("partial", False)}
+    raise CaseNotFound("Saved query execution not found")
+
+
+def _queries(directory: Path, triage: Dict[str, Any], metadata_only: bool = False, include_refs: bool = False) -> List[Dict[str, Any]]:
+    executions = []
+    for path in sorted(directory.glob("query_execution_*.json")):
+        item = execution_metadata(path) if metadata_only else execution_record(path)
+        if isinstance(item, dict) and item.get("query_id"):
+            if metadata_only and include_refs:
+                item["evidence_refs"] = list(iter_execution_results(path, "evidence_refs"))
+            executions.append(item)
     raw = triage.get("query_history")
     if not isinstance(raw, list) or not raw:
         trace, _ = _read_json(directory / "query_trace.json")
         raw = trace.get("queries") if isinstance(trace, dict) else []
     rows, seen = [], set()
-    for item in raw or []:
+    for item in executions + (raw or []):
         if not isinstance(item, dict):
             continue
-        key = (item.get("index_pattern"), json.dumps(item.get("query"), sort_keys=True, default=str))
-        if key in seen:
+        key = item.get("query_id")
+        if key and key in seen:
             continue
-        seen.add(key)
-        row = {name: item.get(name) for name in
-               ("index_pattern", "query", "pages", "returned_count", "truncated",
-                "status", "total_candidates")}
-        rows.append(row)
-    return rows
+        if key:
+            seen.add(key)
+        rows.append(dict(item))
+    return sorted(rows, key=lambda row: str(row.get("executed_at") or ""))
 
 
 def _range_in(node: Any) -> Optional[Tuple[str, str]]:
@@ -103,10 +296,15 @@ def _range_in(node: Any) -> Optional[Tuple[str, str]]:
         for key, value in node.items():
             if key == "range" and isinstance(value, dict):
                 for field, bounds in value.items():
-                    if field in ("timestamp", "@timestamp") and isinstance(bounds, dict):
+                    if isinstance(bounds, dict):
                         start = bounds.get("gte") or bounds.get("gt")
                         end = bounds.get("lte") or bounds.get("lt")
                         if start and end:
+                            try:
+                                datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+                                datetime.fromisoformat(str(end).replace("Z", "+00:00"))
+                            except ValueError:
+                                continue
                             return str(start), str(end)
             found = _range_in(value)
             if found:
@@ -162,27 +360,60 @@ def _analyst(directory: Path) -> Tuple[Dict[str, Any], Optional[str]]:
     return {"status": status, "notes": notes}, error
 
 
+@_serialized_file_access
 def _summary(directory: Path, root: Path = REPORTS) -> Dict[str, Any]:
-    triage, _ = _read_json(directory / "triage_context.json")
+    """Reuse small derived metadata while every saved artifact is unchanged."""
+    from copy import deepcopy
+    directories = case_directories(directory)
+    signatures = []
+    for turn in directories:
+        with os.scandir(turn) as entries:
+            signatures.append((str(turn), tuple(sorted(
+                (entry.name, stat.st_mtime_ns, stat.st_size)
+                for entry in entries if not entry.name.endswith(".tmp") and entry.is_file()
+                for stat in [entry.stat()]))))
+    signature = tuple(signatures)
+    key = (str(Path(root).resolve()), str(Path(directory).resolve()))
+    with _STORE_LOCK:
+        cached = _SUMMARY_CACHE.get(key)
+    if cached and cached[0] == signature:
+        return deepcopy(cached[1])
+    result = _build_summary(directory, root, directories)
+    with _STORE_LOCK:
+        _SUMMARY_CACHE[key] = (signature, deepcopy(result))
+    return result
+
+
+def _build_summary(directory, root, directories):
+    latest = directories[-1]
+    lifecycle, _ = _read_json(latest / "investigation.json")
+    lifecycle = lifecycle if isinstance(lifecycle, dict) else {}
+    triage, _ = _read_json(latest / "triage_context.json")
     triage = triage if isinstance(triage, dict) else {}
-    html, _ = _read_json(directory / "html_report_context.json")
+    html, _ = _read_json(latest / "html_report_context.json")
     html = html if isinstance(html, dict) else {}
 
-    findings = _findings(directory, triage)
-    queries = _queries(directory, triage)
+    assessment, _ = _read_json(latest / "evidence_assessment.json")
+    findings = assessment.get("findings", []) if isinstance(assessment, dict) else _findings(latest, triage)
+    queries = []
+    for turn in directories:
+        context, _ = _read_json(turn / "triage_context.json") if not any(turn.glob("query_execution_*.json")) else ({}, None)
+        queries.extend(_queries(turn, context if isinstance(context, dict) else {}, metadata_only=True))
     analyst, case_error = _analyst(directory)
     entities = triage.get("inferred_entities") if isinstance(triage.get("inferred_entities"), dict) else {}
     triage_ioc = triage.get("ioc_investigated")
 
     report_mode = html.get("mode")
-    if report_mode and (not html.get("ioc") or html.get("ioc") == triage_ioc):
+    if lifecycle.get("mode"):
+        mode = lifecycle["mode"]
+    elif report_mode and (not html.get("ioc") or html.get("ioc") == triage_ioc):
         mode = report_mode
     elif report_mode or html.get("ioc"):
         mode = "mixed"
     else:
         mode = "unknown"
 
-    files = [item for item in directory.iterdir() if item.is_file()]
+    files = [item for turn in directories for item in turn.iterdir() if item.is_file()]
     updated = max((item.stat().st_mtime for item in files), default=directory.stat().st_mtime)
     stored, stored_error = _read_json(directory / "case.json")
     stored_fp = stored.get("fingerprint") if isinstance(stored, dict) else None
@@ -197,22 +428,32 @@ def _summary(directory: Path, root: Path = REPORTS) -> Dict[str, Any]:
 
     return {
         "id": case_id_for(directory, root=root),
-        "title": directory.name,
+        "title": lifecycle.get("title") or directory.name,
         "mode": mode,
         "reportMode": report_mode,
-        "ioc": triage_ioc or html.get("ioc"),
+        "ioc": triage_ioc or html.get("ioc") or lifecycle.get("ioc"),
         "victimIp": entities.get("victim_ip") or html.get("victim_ip"),
         "attackerIp": entities.get("attacker_ip") or html.get("attacker_ip"),
         "analystStatus": analyst["status"],
-        "runStatus": html.get("status"),
+        "runStatus": lifecycle.get("execution_status") or html.get("status"),
+        "identity": {key: lifecycle.get(key) for key in ("thread_id", "run_id", "trace_id", "parent_run_id")},
+        "resultStatus": lifecycle.get("status") or html.get("status"),
+        "turnCount": len(directories),
+        "model": lifecycle.get("model"), "provider": lifecycle.get("provider"),
         "updatedAt": datetime.fromtimestamp(updated, timezone.utc).isoformat(),
-        "window": _window(queries, findings),
+        "createdAt": (_read_json(directory / "investigation.json")[0] or {}).get("created_at"),
+        "latestTurnAt": lifecycle.get("created_at"),
+        "window": ({"start": lifecycle["start_time"], "end": lifecycle["end_time"]}
+                   if lifecycle.get("start_time") and lifecycle.get("end_time") else _window(queries, findings)),
         "findingCount": len(findings),
+        "observationCount": sum(f.get("occurrence_count", 1) for f in findings),
+        "eventCount": (assessment or {}).get("event_count"),
+        "modelObservationCount": sum(f.get("origin") == "investigation_model" for f in findings),
         "queryCount": len(queries),
-        "hasReport": bool(_report(directory, html)["name"]),
+        "hasReport": bool(_report(latest, html)["name"]),
         "hasEvidence": (directory / "evidence_assessment.json").is_file()
                        or (directory / "live_case_evidence.json").is_file(),
-        "hasHtml": bool(html),
+        "hasHtml": (latest / "html_report_context.json").is_file(),
         "integrity": integrity,
         "case_json_error": case_error,
     }
@@ -223,8 +464,14 @@ def list_cases(search: str = "", analyst_status: str = "",
     root = Path(root)
     if not root.is_dir():
         return []
-    items = [_summary(directory, root) for directory in root.iterdir()
-             if directory.is_dir() and _has_artifact(directory)]
+    items = []
+    for folder, _, filenames in os.walk(root):
+        directory = Path(folder)
+        if directory == root or not any(_artifact_name(name) for name in filenames):
+            continue
+        if directory.parent.name == "turns" and _has_artifact(directory.parent.parent):
+            continue
+        items.append(_summary(directory, root))
     text = str(search or "").lower()
     if text:
         items = [item for item in items if text in " ".join(str(item.get(key) or "") for key in
@@ -234,26 +481,51 @@ def list_cases(search: str = "", analyst_status: str = "",
     return sorted(items, key=lambda item: item["updatedAt"], reverse=True)
 
 
-def get_case(case_id: str, root: Path = REPORTS) -> Dict[str, Any]:
+def _source_descriptor(source):
+    from orchestrator.evidence import source_provenance
+    example = next(iter(source.get('examples') or []), {})
+    return source_provenance(example.get('_source', example))
+
+
+def get_case(case_id: str, root: Path = REPORTS, include_results: bool = True) -> Dict[str, Any]:
     directory = case_path(case_id, root=root)
     summary = _summary(directory, root)
-    triage, _ = _read_json(directory / "triage_context.json")
+    directories = case_directories(directory)
+    latest = directories[-1]
+    assessment, _ = _read_json(latest / "evidence_assessment.json")
+    triage, _ = _read_json(latest / "triage_context.json") if not isinstance(assessment, dict) else ({}, None)
     triage = triage if isinstance(triage, dict) else {}
-    html, _ = _read_json(directory / "html_report_context.json")
+    html, _ = _read_json(latest / "html_report_context.json") if not any(latest.glob("IR_REPORT_*.md")) else ({}, None)
     html = html if isinstance(html, dict) else {}
     analyst, case_error = _analyst(directory)
-    queries = _queries(directory, triage)
-    report = _report(directory, html)
+    queries = []
+    for turn in directories:
+        context, _ = _read_json(turn / "triage_context.json")
+        queries.extend({**q, "turn_directory": str(turn.relative_to(directory))} for q in _queries(turn, context if isinstance(context, dict) else {}, metadata_only=not include_results, include_refs=not include_results))
+    report = _report(latest, html)
     detail = dict(summary)
     detail["analyst"] = analyst
     detail["queries"] = queries
     detail["report"] = report
+    detail["findings"] = assessment.get("findings", []) if isinstance(assessment, dict) else _findings(latest, triage)
+    detail["assessment"] = assessment
+    if not include_results and isinstance(detail["assessment"], dict):
+        detail["assessment"] = {k:v for k,v in detail["assessment"].items() if k in ("event_count", "requires_investigation", "telemetry_gaps", "multi_stage", "techniques")}
+    detail["lifecycle"], _ = _read_json(latest / "investigation.json")
+    detail["turns"] = [{"directory": str(turn.relative_to(directory)),
+                        "identity": _read_json(turn / "investigation.json")[0]} for turn in directories]
+    detail["artifactId"] = case_id_for(latest, root=root)
+    detail["leadTracking"], _ = _read_json(latest / "investigation_leads.json")
+    detail["sourceDiscovery"], _ = _read_json(latest / "source_discovery.json")
+    if not include_results and isinstance(detail["sourceDiscovery"], dict):
+        detail["sourceDiscovery"] = {**{k:v for k,v in detail["sourceDiscovery"].items() if k != "field_caps"},
+                                      "sources": [{**{k:v for k,v in source.items() if k != "examples"}, "source_descriptor": _source_descriptor(source)} for source in detail["sourceDiscovery"].get("sources", [])]}
     detail["coverage"] = {
         "hasTriage": (directory / "triage_context.json").is_file(),
         "hasAssessment": (directory / "evidence_assessment.json").is_file(),
         "hasEvidence": (directory / "live_case_evidence.json").is_file(),
         "hasReport": bool(report["name"]),
-        "hasHtml": bool(html),
+        "hasHtml": summary.get("hasHtml", False),
         "rawEvents": (directory / "live_case_evidence.json").is_file(),
         "queries": len(queries),
     }
@@ -261,6 +533,7 @@ def get_case(case_id: str, root: Path = REPORTS) -> Dict[str, Any]:
     return detail
 
 
+@_serialized_file_access
 def _write_json_atomic(path: Path, payload: Dict[str, Any]) -> None:
     handle, temp_name = tempfile.mkstemp(prefix=".case.", suffix=".tmp", dir=str(path.parent))
     try:
@@ -275,6 +548,51 @@ def _write_json_atomic(path: Path, payload: Dict[str, Any]) -> None:
         except OSError:
             pass
         raise
+
+
+@_serialized_file_access(path_for=lambda state, *args, **kwargs: Path(state["output_dir"]) / "investigation.json")
+def record_lifecycle(state: Dict[str, Any], phase: str, execution_status: str = "running") -> None:
+    """Persist actual runtime identity; absent tracing stays explicitly unavailable."""
+    directory = Path(state["output_dir"])
+    prior, _ = _read_json(directory / "investigation.json")
+    payload = dict(prior) if isinstance(prior, dict) else {}
+    try:
+        from langgraph.config import get_config
+        config = get_config()
+    except RuntimeError:
+        config = {}
+    metadata = config.get("metadata") or {}
+    configurable = config.get("configurable") or {}
+    for key in ("thread_id", "run_id"):
+        value = metadata.get(key) or configurable.get(key)
+        if value:
+            payload[key] = str(value)
+    try:
+        from langsmith.run_helpers import get_current_run_tree
+        run = get_current_run_tree()
+        if run:
+            payload["trace_id"] = str(run.trace_id)
+            payload["node_run_id"] = str(run.id)
+            payload["node_parent_run_id"] = str(run.parent_run_id) if run.parent_run_id else None
+            root_run = run
+            while root_run.parent_run:
+                root_run = root_run.parent_run
+            if root_run.id == root_run.trace_id:
+                payload["root_run_id"] = str(root_run.id)
+                payload["parent_run_id"] = str(root_run.parent_run_id) if root_run.parent_run_id else None
+    except ImportError:
+        pass
+    for key in ("ioc", "mode", "start_time", "end_time", "target_timestamp", "status", "case_id", "thread_id", "turn_id", "objective"):
+        if state.get(key) is not None:
+            payload[key] = state[key]
+    stamp = datetime.now(timezone.utc).isoformat()
+    if os.getenv("DEEPSEEK_API_KEY"):
+        payload.update(provider="DeepSeek", model=os.getenv("DEEPSEEK_MODEL", "deepseek-chat"))
+    elif os.getenv("OPENAI_API_KEY"):
+        payload.update(provider="OpenAI-compatible", model=os.getenv("OPENAI_MODEL_NAME", "gpt-4o-mini"))
+    payload.setdefault("created_at", stamp)
+    payload.update(updated_at=stamp, phase=phase, execution_status=execution_status)
+    _write_json_atomic(directory / "investigation.json", payload)
 
 
 def update_case(case_id: str, analyst_status: Optional[str] = None,

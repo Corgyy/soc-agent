@@ -48,8 +48,11 @@ def test_correlation_node_adds_portproxy_links(tmp_path, monkeypatch):
     from orchestrator import nodes
 
     class FakeClient:
+        def discover_sources(self, scope):
+            return {"status": "completed", "sources": []}
+
         def __init__(self, *args, **kwargs):
-            pass
+            self.cfg = {'index_pattern': 'wazuh-alerts-*,wazuh-archives-*'}
 
         def search_portproxy_events(self, time_range=None, size=200):
             return [_portproxy_event()]

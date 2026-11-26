@@ -38,6 +38,8 @@ def unpack(value):
 
 
 def indexer(client, path, body, method='POST'):
+    if '/_search' in path and '/_search/scroll' not in path and isinstance(body, dict):
+        client._apply_replay_filter(body)
     response = requests.request(method, client.indexer_url + path, auth=client.indexer_auth,
         verify=client.verify_ssl, timeout=client.timeout, json=body)
     if response.status_code != 200:

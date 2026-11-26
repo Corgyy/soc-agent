@@ -71,7 +71,7 @@ def test_start_end_range_is_used_for_live_ioc_search(tmp_path, monkeypatch):
             self.last_search = {"attempts": [], "status": "matched", "time_range": None}
             self.query_audit = []
 
-        def search_alerts_by_time_window(self, start, end, min_level=None):
+        def search_alerts_by_time_window(self, start, end, min_level=None, ioc=None):
             captured["range"] = (start, end, min_level)
             return [{
                 "id": "hit-1", "timestamp": "2026-11-13T08:00:00Z",

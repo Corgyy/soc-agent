@@ -1,3 +1,5 @@
+import {ContentText} from "./ContentLanguage";
+import { StartPanel } from "./InvestigationStart";
 import {readQueryCache} from "./queryCache";
 import { normalizeSnapshot } from "../data/normalize";
 import { request } from "../data/live";
@@ -5,6 +7,11 @@ import { WorkflowView } from "./WorkflowView";
 import { QueryWorkspace as QueryPanel, DataOverview } from "./QueryWorkspace";
 import { ArtifactRaw } from "./ArtifactRaw";
 import { CasesWorkspace } from "./CasesWorkspace";
+import { GlobalCaseQuery } from "./GlobalCaseQuery";
+import { CaseOverview } from "./CaseOverview";
+import { ReportsWorkspace } from "./ReportsWorkspace";
+import { EventDetails } from "./EventDetails";
+import { HistoryWorkspace } from "./HistoryWorkspace";
 import { PanelBoundary } from "../components/PanelBoundary";
 import {
   useCallback,
@@ -48,12 +55,10 @@ const Chronology = lazy(() =>
 );
 const navigation = [
   ["overview", "Overview", LayoutDashboard],
-  ["query", "AI Query", Search],
+  ["query", "AI Agent", Search],
   ["history", "Investigation History", FolderOpen],
   ["reports", "Reports", FileText],
   ["cases", "Cases", FolderOpen],
-  ["architecture", "Lab Architecture", Network],
-  ["investigation", "New Investigation", Network],
 ] as const;
 const tabNames = [
   "Summary",
@@ -106,6 +111,8 @@ function EvidenceTable({
     [kindFilter, setKindFilter] = useState("All"),
     [entityFilter, setEntityFilter] = useState("");
   const [page, setPage] = useState(0);
+  const sourceCounts = new Map<string, number>();
+  for (const event of events) sourceCounts.set(event.source, (sourceCounts.get(event.source) || 0) + 1);
   const rows = events
     .filter(
       (e) =>
@@ -122,6 +129,10 @@ function EvidenceTable({
     );
   return (
     <>
+      <p className="muted"><ContentText text={"Sources represented by the references below. A network connection can be recorded by Windows or by a network sensor; source availability alone does not prove it was investigated."}/></p>
+      <div className="toolbar" aria-label="Evidence source coverage">
+        {[...sourceCounts].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => <button key={name} className="badge" onClick={() => { setSource(name); setPage(0); }}>{name} · {count} refs</button>)}
+      </div>
       <div className="toolbar">
         <input
           aria-label="Filter evidence"
@@ -261,84 +272,8 @@ function EvidenceTable({
     </>
   );
 }
-function StartPanel({
-  onStarted,
-  initial = "",
-}: {
-  onStarted: (id: string, run: string) => void;
-  initial?: string;
-}) {
-  const [ioc, setIoc] = useState(initial),
-    [timestamp, setTimestamp] = useState(""),
-    [windowMinutes, setWindow] = useState(15),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  return (
-    <section className="panel start-panel">
-      <div className="section-heading">
-        <h3>Start a live investigation</h3>
-        <span className="badge">Existing LangGraph agent</span>
-      </div>
-      <p className="muted">
-        IOC / host or time-first hunting. Runs independently of Case Store. This
-        explicitly invokes the existing agent and may call configured LLM /
-        enrichment providers.
-      </p>
-      <div className="toolbar">
-        <input
-          aria-label="Investigation IOC"
-          placeholder="IP, host, domain or IOC"
-          value={ioc}
-          onChange={(e) => setIoc(e.target.value)}
-        />
-        <input
-          aria-label="Investigation timestamp"
-          type="datetime-local"
-          value={timestamp}
-          onChange={(e) => setTimestamp(e.target.value)}
-        />
-        <label>
-          Window ± minutes
-          <input
-            aria-label="Investigation window minutes"
-            type="number"
-            min={1}
-            max={120}
-            value={windowMinutes}
-            onChange={(e) => setWindow(Number(e.target.value))}
-          />
-        </label>
-        <button
-          className="primary"
-          disabled={busy || (!ioc.trim() && !timestamp)}
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            try {
-              const result = await startInvestigation({
-                ioc,
-                timestamp: timestamp
-                  ? new Date(timestamp).toISOString()
-                  : undefined,
-                windowMinutes,
-              });
-              onStarted(result.id, result.runId);
-            } catch (e) {
-              setError((e as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <Play size={15} />
-          {busy ? "Starting…" : "Start investigation"}
-        </button>
-      </div>
-      <ErrorLine message={error} />
-    </section>
-  );
-}
-export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
+export function LiveWorkspace() {
+  const [aiTab, setAiTab] = useState("Natural Language");
   const [route, setRoute] = useState(location.hash.slice(1) || "overview"),
     [tab, setTab] = useState(
       Math.max(
@@ -578,7 +513,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
           <p>
             LIVE WORKSPACE
             <br />
-            <small>Existing agents & evidence</small>
+            <small><ContentText text={"Existing agents & evidence"}/></small>
           </p>
         </div>
       </aside>
@@ -608,16 +543,6 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
             >
               <RefreshCw size={15} /> Refresh
             </button>
-            <select
-              aria-label="Data mode"
-              value="live"
-              onChange={(e) => {
-                if (e.target.value === "demo") onDemo();
-              }}
-            >
-              <option value="live">Live workspace</option>
-              <option value="demo">Demo workspace</option>
-            </select>
           </div>
         </header>
         <div className="workspace">
@@ -644,121 +569,19 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
               <p className="muted">
                 {c && page === "investigation"
                   ? `${c.sourceType} · ${c.runId || "No LangGraph run ID"} · ${c.status}`
-                  : "Partial availability is supported. Each module refreshes independently."}
+                  : <ContentText text="Partial availability is supported. Each module refreshes independently." vi="Các phần khả dụng được hiển thị độc lập; mỗi phần tự cập nhật dữ liệu."/>}
               </p>
             </div>
           </div>
-          {page === "overview" && <DataOverview />}
-          {page === "architecture" && (
-            <section className="panel">
-              <h3>Evidence architecture</h3>
-              <p>
-                Agents → Wazuh Manager → Indexer → existing retrieval /
-                investigation graph → Web adapters → investigation workspace.
-              </p>
-              <p>
-                Zeek observes passively. Suricata alerts do not prove a DROP.
-                Wazuh is telemetry, not a packet hop. Case Store is pending
-                integration.
-              </p>
-            </section>
-          )}
-          {page === "overview" && (
-            <>
-              <div className="capability-grid">
-                {moduleList
-                  .filter((m) =>
-                    ["wazuh", "query", "investigation", "agents"].includes(
-                      m.id,
-                    ),
-                  )
-                  .map((m) => (
-                    <section className="panel capability-card" key={m.id}>
-                      <span
-                        className={`availability ${m.available ? "ready" : ""}`}
-                      >
-                        {m.available ? "Available" : "Unavailable"}
-                      </span>
-                      <h3>{m.name}</h3>
-                      <small>{m.source}</small>
-                      <p>{m.operations.join(" · ")}</p>
-                      {m.reason && <small>{m.reason}</small>}
-                    </section>
-                  ))}
-              </div>
-              <ErrorLine message={caps.error} retry={caps.refresh} />
-              <div className="overview-grid">
-                <section className="panel">
-                  <div className="section-heading">
-                    <h3>Recent Wazuh alerts</h3>
-                    <button onClick={alerts.refresh}>Refresh alerts</button>
-                  </div>
-                  {alerts.loading && <p>Retrieving alerts…</p>}
-                  <ErrorLine message={alerts.error} retry={alerts.refresh} />
-                  {alerts.data && (
-                    <>
-                      <small>
-                        {alerts.updatedAt} · bounded last-24-hour retrieval
-                      </small>
-                      <EvidenceTable
-                        events={alerts.data.evidence.filter((e) => e.raw)}
-                        select={inspect}
-                      />
-                    </>
-                  )}
-                </section>
-                <section className="panel">
-                  <h3>Model / source visibility</h3>
-                  <p>
-                    {caps.data?.model.provider ||
-                      "Checking provider configuration"}
-                  </p>
-                  <p>{caps.data?.model.model}</p>
-                  <span className="badge">
-                    {!caps.data
-                      ? "Provider configuration pending"
-                      : caps.data.model.configured
-                        ? "Configured · inference not probed"
-                        : "No model key configured"}
-                  </span>
-                  <h3 className="spaced">Wazuh agents</h3>
-                  {caps.data?.sources.agents.map((a) => (
-                    <div className="status-row" key={a.id}>
-                      <span>
-                        {a.name}
-                        <small>{a.ip}</small>
-                      </span>
-                      <b>{a.status}</b>
-                    </div>
-                  ))}
-                  <p className="muted">
-                    No autonomous AI invocation when opening pages.
-                  </p>
-                  <button onClick={() => go("investigation")}>
-                    Start investigation
-                  </button>
-                </section>
-              </div>
-              <section className="panel">
-                <div className="section-heading">
-                  <h3>Recent investigation sessions</h3>
-                  <button onClick={() => go("history")}>All history</button>
-                </div>
-                <ErrorLine message={sessions.error} retry={sessions.refresh} />
-                {list((sessions.data?.items || []).slice(0, 5), "session")}
-              </section>
-              <section className="panel">
-                <h3>Saved report artifacts</h3>
-                <ErrorLine
-                  message={artifacts.error}
-                  retry={artifacts.refresh}
-                />
-                {list((artifacts.data?.items || []).slice(0, 5), "artifact")}
-              </section>
-            </>
-          )}
+          {page === "overview" && <CaseOverview />}
           <div style={{ display: page === "query" ? "block" : "none" }}>
+            <div className="toolbar segmented">{["Natural Language", "Structured", "New Investigation"].map(t =>
+              <button key={t} className={aiTab === t ? "active" : ""} onClick={() => setAiTab(t)}>{t}</button>)}</div>
+            <div hidden={aiTab !== "Natural Language"}><GlobalCaseQuery /></div>
+            <div hidden={aiTab !== "New Investigation"}><StartPanel onStarted={openSession} /></div>
+            <div hidden={aiTab !== "Structured"}>
             <QueryPanel
+              structuredOnly
               discovery={caps.data}
               select={(e) => {
                 setTransient(undefined);
@@ -771,6 +594,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                 go(`investigation/retrieval/${v.id}`);
               }}
             />
+            </div>
           </div>
           {page === "cases" && (
             <CasesWorkspace
@@ -778,64 +602,8 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
               onOpenCase={(id) => go(`cases/${id}`)}
             />
           )}
-          {["history", "reports"].includes(page) && (
-            <>
-              <section className="panel">
-                <div className="toolbar">
-                  <input
-                    aria-label="Search live history"
-                    placeholder="Search IOC, session ID, artifact name or result status"
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setListPages({});
-                    }}
-                  />
-                  <button
-                    onClick={() => {
-                      sessions.refresh();
-                      artifacts.refresh();
-                    }}
-                  >
-                    Refresh history
-                  </button>
-                  <select
-                    aria-label="History sort"
-                    value={listSort}
-                    onChange={(e) => {
-                      setListSort(e.target.value);
-                      setListPages({});
-                    }}
-                  >
-                    <option>Newest</option>
-                    <option>Oldest</option>
-                  </select>
-                </div>
-                {page === "history" && (
-                  <>
-                    <h3>LangGraph sessions</h3>
-                    <ErrorLine
-                      message={sessions.error}
-                      retry={sessions.refresh}
-                    />
-                    {list(visibleSessions, "session")}
-                  </>
-                )}
-                {page === "reports" && (
-                  <>
-                    <h3 className="spaced">
-                      Saved artifacts · standalone directory snapshots
-                    </h3>
-                    <ErrorLine
-                      message={artifacts.error}
-                      retry={artifacts.refresh}
-                    />
-                    {list(visibleArtifacts, "artifact")}
-                  </>
-                )}
-              </section>
-            </>
-          )}
+          {page === "history" && <HistoryWorkspace sessions={sessions.data?.items || []} error={sessions.error} />}
+          {page === "reports" && <ReportsWorkspace />}
           {page === "investigation" && (
             <>
               {!identifier && (
@@ -885,6 +653,8 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                     <summary>Identity</summary>
                     <code className="doc-ref">
                       {identifier} / {runId}
+                      {c?.metadata.snapshot?.dataOrigin && ` · ${c.metadata.snapshot.dataOrigin}`}
+                      {c?.metadata.snapshot?.identity?.turn_id && ` · turn ${c.metadata.snapshot.identity.turn_id}`}
                     </code>
                   </details>
                   <select
@@ -929,6 +699,11 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                   )}
                 </div>
               )}
+              {c && <section className="panel" aria-label="Investigation evidence sources">
+                <strong>Sources in {c.metadata.sourceCoverageScope}</strong>
+                <div className="toolbar">{Object.entries(c.metadata.sourceCoverage || {}).sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => <span className="badge" key={name}>{name} · {String(count)} refs</span>)}</div>
+                <small><ContentText text={"Counts refer to saved document references, not unique sessions or confirmed findings. Sources merely available in Wazuh are not included. Network Route shows only connections with recorded endpoints."}/></small>
+              </section>}
               <div className="tabs">
                 {tabNames.map((t, i) => (
                   <button
@@ -971,7 +746,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                       <div className="overview-grid">
                         <section className="panel">
                           <h3>Investigation summary</h3>
-                          <p>{c.summary}</p>
+                          <p><ContentText text={c.summary}/></p>
                           <small>
                             {c.sourceType === "retrieval"
                               ? "Existing Python assessment; no AI inference in this retrieval."
@@ -987,7 +762,9 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                               {c.findings.length} findings
                             </span>
                           </div>
-                          <p className="muted">{c.hypothesis}</p>
+                          <p className="muted"><ContentText text={c.hypothesis}/></p>
+                          <p><strong>Evidence sources:</strong> {[...new Set(c.evidence.map(e => e.source))].sort().join(" · ") || "No source-cited evidence yet"}</p>
+                          <small><ContentText text={"Sources in the current evidence projection; available SIEM sources are not counted as investigated evidence."}/></small>
                           <p>
                             MITRE:{" "}
                             {c.techniques.join(", ") || "No mapping supplied"}
@@ -996,9 +773,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                         <section className="panel">
                           <h3>Limitations / missing evidence</h3>
                           {c.missingEvidence.map((s, i) => (
-                            <p className="gap" key={i}>
-                              {s}
-                            </p>
+                            <p className="gap" key={i}><ContentText text={s}/></p>
                           ))}
                         </section>
                       </div>
@@ -1040,7 +815,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                         select={inspect}
                         focusIds={evidenceFocus}
                       />
-                      {kind === "artifact" && (
+                      {(kind === "artifact" || c?.metadata.snapshot?.artifactId) && (
                         <>
                           <button
                             disabled={rawLoading}
@@ -1051,7 +826,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                                 const events: Json[] = [];
                                 while (true) {
                                   const batch = await request<Json>(
-                                    `web/artifacts/${identifier}/events?offset=${offset}&limit=500`,
+                                    `web/artifacts/${c?.metadata.snapshot?.artifactId || identifier}/events?offset=${offset}&limit=500`,
                                   );
                                   events.push(...batch.events);
                                   if (batch.nextOffset === null) break;
@@ -1073,7 +848,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                             references. Source search below reads all raw
                             records.
                           </p>
-                          <ArtifactRaw id={identifier} select={inspect} />
+                          <ArtifactRaw key={c?.metadata.snapshot?.artifactId || identifier} id={c?.metadata.snapshot?.artifactId || identifier} select={inspect} />
                         </>
                       )}
                     </section>
@@ -1158,7 +933,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                                     {f.type}{" "}
                                     {f.techniqueId ? `· ${f.techniqueId}` : ""}
                                   </span>
-                                  <p>{f.text}</p>
+                                  <p><ContentText text={f.text}/></p>
                                   {f.confidence && (
                                     <small>Confidence: {f.confidence}</small>
                                   )}
@@ -1188,18 +963,12 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                           </details>
                         ))}
                         {!visibleFindings.length && (
-                          <p className="muted">
-                            No structured findings in the current checkpoint.
-                          </p>
+                          <p className="muted"><ContentText text={"No structured findings in the current checkpoint."}/></p>
                         )}
                       </section>
                       <section className="panel">
                         <h3>Analyst review</h3>
-                        <p className="muted">
-                          Session-only notes. Persistent review storage is not
-                          implemented; no backend save is claimed. Export
-                          includes this note.
-                        </p>
+                        <p className="muted"><ContentText text={"Session-only notes. Persistent review storage is not implemented; no backend save is claimed. Export includes this note."}/></p>
                         <textarea
                           aria-label="Live analyst note"
                           value={note}
@@ -1211,7 +980,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                         <h3 className="spaced">
                           Hypothesis · requires validation
                         </h3>
-                        <p>{c.hypothesis}</p>
+                        <p><ContentText text={c.hypothesis}/></p>
                       </section>
                     </div>
                   )}
@@ -1221,14 +990,9 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                       <WorkflowView
                         execution={c.execution}
                         runStatus={c.runStatus}
+                        threadId={kind === 'session' ? identifier : c.metadata.snapshot?.threadId}
+                        runId={c.runId}
                       />
-                      {!c.execution.length && (
-                        <p className="muted">
-                          {c.sourceType === "session"
-                            ? "No checkpoints for this run yet. Pending runs refresh automatically."
-                            : "This source is not a LangGraph execution. No trace is fabricated."}
-                        </p>
-                      )}
                       <details>
                         <summary>
                           Tool/query activity and recorded verification chain
@@ -1249,14 +1013,14 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                       </details>
                     </section>
                   )}
-                  {tab === 5 && kind === "artifact" && (
+                  {tab === 5 && (kind === "artifact" || c?.metadata.snapshot?.artifactId) && (
                     <div className="toolbar">
                       <a
-                        href={`/api/web/artifacts/${identifier}/export?original=1`}
+                        href={`/api/web/artifacts/${c?.metadata.snapshot?.artifactId || identifier}/export?original=1`}
                       >
                         Download original report
                       </a>
-                      <a href={`/api/web/artifacts/${identifier}/export`}>
+                      <a href={`/api/web/artifacts/${c?.metadata.snapshot?.artifactId || identifier}/export`}>
                         Export all saved raw events
                       </a>
                     </div>
@@ -1273,7 +1037,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                         </button>
                       </div>
                       <pre className="report">
-                        {reportSnapshot(c, note, false)}
+                        <ContentText text={reportSnapshot(c, note, false)}/>
                       </pre>
                     </section>
                   )}
@@ -1291,7 +1055,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
             <>
               <section className="panel">
                 <div className="section-heading">
-                  <h3>Verified capability registry</h3>
+                  <h3>Service availability</h3>
                   <button onClick={caps.refresh}>Recheck capabilities</button>
                 </div>
                 <ErrorLine message={caps.error} retry={caps.refresh} />
@@ -1311,14 +1075,14 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {moduleList.map((m) => (
+                      {moduleList.filter(m => ["wazuh", "investigation", "query-agent", "case-store", "langsmith"].includes(m.id)).map((m) => (
                         <tr key={m.id}>
                           <td>{m.name}</td>
-                          <td>{m.available ? "Available" : "Unavailable"}</td>
+                          <td>{m.id === "langsmith" ? (m.available ? "Configured · remote unverified" : "Not configured") : m.id === "query-agent" ? (m.available ? "Saved reader available" : "Unavailable") : m.available ? "Available" : "Unavailable"}</td>
                           <td>{m.operations.join(", ") || "None"}</td>
                           <td>
                             {m.source}
-                            <small>{m.reason}</small>
+                            <small><ContentText text={m.reason}/></small>
                           </td>
                         </tr>
                       ))}
@@ -1326,21 +1090,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                   </table>
                 </div>
               </section>
-              <section className="panel">
-                <h3>Runtime boundaries</h3>
-                <p>
-                  Browser → existing Nginx → existing LangGraph server + thin
-                  Python adapters → Wazuh client / saved artifacts. No separate
-                  service, persistent case database or realtime infrastructure
-                  added.
-                </p>
-                <p>
-                  Ask AI invokes the Query Agent; Start investigation invokes
-                  the Investigation Agent. Timeline event time remains distinct
-                  from checkpoint execution time. Backend clocks, provider
-                  errors and telemetry gaps are preserved.
-                </p>
-              </section>
+              <section className="panel"><h3>AI model configuration</h3><p>{caps.data?.model.provider || "Unavailable"} · {caps.data?.model.model || "Model unavailable"}</p><p>{caps.data?.model.status || "Configuration has not been read"}. Configured credentials do not verify provider balance or successful inference.</p></section>
             </>
           )}
           <footer className="workspace-footer">
@@ -1433,7 +1183,7 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
               </div>
             )}
             {!selection.ids.length && (
-              <p>No source evidence supplied for this relationship.</p>
+              <p><ContentText text={"No source evidence supplied for this relationship."}/></p>
             )}
             <div className="toolbar">
               <button
@@ -1463,22 +1213,16 @@ export function LiveWorkspace({ onDemo }: { onDemo: () => void }) {
                     <h3>{e.source}</h3>
                     <time>{e.timestamp || "No valid event timestamp"}</time>
                     <p className="doc-ref">{e.reference}</p>
-                    <p>{e.description}</p>
-                    <h3>Normalized fields</h3>
+                    <p><ContentText text={e.description}/></p>
+                    <details><summary>Normalized fields / JSON</summary>
                     <pre className="raw-data">
                       {JSON.stringify(e.fields, null, 2)}
-                    </pre>
-                    <h3>Raw event</h3>
+                    </pre></details>
                     {e.raw || originals[id]?.raw ? (
-                      <pre className="raw-data">
-                        {JSON.stringify(e.raw || originals[id]?.raw, null, 2)}
-                      </pre>
+                      <EventDetails event={(e.raw || originals[id]?.raw) as Json} />
                     ) : (
                       <>
-                        <p>
-                          Raw source is not included in this snapshot; source
-                          document reference is preserved.
-                        </p>
+                        <p><ContentText text={"Raw source is not included in this snapshot; source document reference is preserved."}/></p>
                         <button
                           disabled={documentLoading === id}
                           onClick={async () => {

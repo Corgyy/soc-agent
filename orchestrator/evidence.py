@@ -148,6 +148,20 @@ def normalize_event(record):
     return source
 
 
+def source_provenance(event):
+    """Small source descriptor; it does not replace the original evidence."""
+    data = event.get("data") or {}
+    win = data.get("win") or {}
+    result = {key: event[key] for key in ("event", "decoder", "location", "agent") if event.get(key)}
+    provider = (win.get("system") or {}).get("providerName")
+    if provider:
+        result["provider"] = provider
+    # Identify undecoded syslog from its record prefix, not an incidental URL/string.
+    if re.search(r"(?:^|\s)filterlog(?:\[\d+\])?:", str(event.get("full_log") or "")):
+        result["format"] = "filterlog"
+    return result
+
+
 def matches_ioc(event, ioc):
     text = json.dumps(event, ensure_ascii=False).lower()
     try:
@@ -164,10 +178,14 @@ def deduplicate(events):
     for record in events:
         event = normalize_event(record)
         # A Wazuh event can be indexed in both alerts and archives.
-        key = (event.get("agent", {}).get("id"), event.get("id"))
-        if not key[1]:
-            key = (event.get("timestamp"), json.dumps(event.get("data", {}), sort_keys=True),
-                   event.get("full_log"))
+        # Wazuh IDs can be reused by distinct records (notably syslog bursts
+        # and reprocessed exports). Merge copies only when their event content
+        # and time agree; retaining refs while discarding different log bodies
+        # would make those refs falsely appear to support the surviving body.
+        agent = event.get("agent") or {}
+        key = (agent.get("id") or agent.get("name") or agent.get("ip"), event.get("id"),
+               event.get("timestamp"), json.dumps(event.get("data", {}), sort_keys=True),
+               event.get("full_log"))
         if key not in result:
             result[key] = event
             event.setdefault("_evidence_sources", [event["_evidence"]])
@@ -300,6 +318,8 @@ def infer_entities(events, ioc):
     # Input IOC is a suspect peer unless it is an observed endpoint identity.
     attacker = ioc if victim != ioc else (peer_votes.most_common(1)[0][0] if peer_votes else "Unknown")
     return {"attacker_ip": attacker, "victim_ip": victim, "agent_ids": selected_ids,
+            "related_hosts": list({str(e.get("agent", {}).get("id")): e.get("agent", {}) for e in events
+                                   if e.get("agent", {}).get("id") not in (None, "000") and not _is_infrastructure_agent(e.get("agent", {}))}.values()),
             "observed_host_source_ips": observed_host_ips,
             "role_basis": "endpoint ownership and observed flow; peer role remains a hypothesis"}
 
@@ -407,9 +427,81 @@ def extract_portproxy_links(events, victim_ip=None):
             "victim_match": bool(victim_ip and address == str(victim_ip)),
             "technique_id": "T1090",
             "evidence_ref": reference or {"id": event.get("id")},
-            "command_line": text,
+            "command_line": data.get("CommandLine") or data.get("commandLine") or event.get("full_log") or text,
         })
     return links
+
+
+def investigation_entities(events):
+    """Observed identities with provenance; sensor owner is not the flow endpoint."""
+    entities = {}
+    reference_keys = defaultdict(set)
+    fields = {"srcip", "dstip", "SourceIp", "DestinationIp", "src_ip", "dest_ip", "user", "User",
+              "srcuser", "dstuser", "processGuid", "parentProcessGuid", "ProcessGuid", "ParentProcessGuid",
+              "uid", "session", "session_id", "queue_id", "message_id", "sender", "recipient",
+              "from", "to", "id", "CommandLine", "ParentCommandLine", "TargetFilename", "QueryName", "filename", "targetFilename", "image", "Image", "computer", "hostname"}
+    def add(kind, value, refs):
+        if value is None or value == "" or isinstance(value, (dict, list)):
+            return
+        key = (kind, str(value))
+        item = entities.setdefault(key, {"field": kind, "value": str(value), "evidence_refs": []})
+        for ref in refs:
+            ref_key = (ref.get("index"), ref.get("id")) if isinstance(ref, dict) else None
+            if ref and ref_key not in reference_keys[key]:
+                reference_keys[key].add(ref_key)
+                item["evidence_refs"].append(ref)
+    def walk(value, path, refs):
+        for key, child in value.items():
+            if isinstance(child, dict):
+                walk(child, path + key + ".", refs)
+            elif key in fields:
+                add(path + key, child, refs)
+    for event in events:
+        refs = event.get("_evidence_sources") or [event.get("_evidence") or {}]
+        for key, value in (event.get("agent") or {}).items():
+            if key in ("id", "name", "ip"):
+                add("agent." + key, value, refs)
+        walk(event.get("data") or {}, "data.", refs)
+    return list(entities.values())
+
+
+def entity_previews(entities):
+    """Field inventory with representative values; originals remain in store."""
+    groups = {}
+    for entity in entities:
+        groups.setdefault(entity["field"], []).append(entity)
+    return [{"field": field, "value_count": len(items), "preview": True,
+             "value": item["value"], "evidence_count": len(item["evidence_refs"]),
+             "evidence_refs": item["evidence_refs"][:3]}
+            for field, items in groups.items() for item in (items if len(items) <= 2 else [items[0], items[-1]])]
+
+
+def aggregate_findings(findings):
+    """Group repeated observations, retaining every original detail and source ref.
+
+    Groups describe a category on an observed owner, never a causal attack chain.
+    Model finding IDs can be updated across iterations; legacy details remain.
+    """
+    groups = {}
+    for item in findings:
+        refs = item.get("evidence_refs") or []
+        owner = item.get("host") or item.get("agent_id") or tuple(sorted({str(r.get("agent_id") or r.get("host") or "") for r in refs}))
+        key = (item.get("origin") or ("siem_rule" if item.get("kind") == "siem_mitre_detection" else "behavior_analysis"),
+               item.get("kind"), str(item.get("technique_id")), str(item.get("siem_rule_id")), str(owner),
+               item.get("status"), item.get("id") or (item.get("detail") if item.get("origin") == "investigation_model" else None))
+        group = groups.setdefault(key, {**item, "evidence_refs": [], "observations": [], "occurrence_count": 0})
+        group["occurrence_count"] += item.get("occurrence_count", 1)
+        for observation in item.get("observations") or [{k: v for k, v in item.items() if k not in ("observations", "occurrence_count")}]:
+            if observation not in group["observations"]:
+                group["observations"].append(observation)
+        for ref in refs:
+            if ref not in group["evidence_refs"]:
+                group["evidence_refs"].append(ref)
+        times = [str(t) for t in (group.get("first_seen"), group.get("timestamp"), item.get("first_seen"), item.get("timestamp")) if t]
+        ends = [str(t) for t in (group.get("last_seen"), item.get("last_seen"), item.get("timestamp")) if t]
+        group["first_seen"] = min(times) if times else None
+        group["last_seen"] = max(ends) if ends else None
+    return list(groups.values())
 
 
 def assess_evidence(events):
@@ -445,13 +537,15 @@ def assess_evidence(events):
         findings.append({"kind": kind, "technique_id": technique, "status": strength,
                          "timestamp": event.get("timestamp"), "detail": detail,
                          "siem_rule_id": rule.get("id") if isinstance(rule, dict) else None,
+                         "agent_id": (event.get("agent") or {}).get("id"), "host": (event.get("agent") or {}).get("ip"),
                          "evidence_refs": event.get("_evidence_sources", [event["_evidence"]])})
 
     for event in events:
         data, agent = event.get("data", {}), event.get("agent", {})
         ref = event["_evidence"]
         common = {"time": event.get("timestamp"), "evidence_ref": ref,
-                  "agent_id": agent.get("id"), "host": agent.get("ip"), "user": data.get("User")}
+                  "agent_id": agent.get("id"), "host": agent.get("ip"), "user": data.get("User"),
+                  "source": source_provenance(event)}
 
         # Tầng 1 (Wazuh-First): Đọc trực tiếp thẻ MITRE do SIEM Ruleset gắn sẵn (nếu có)
         rule_mitre = event.get("rule", {}).get("mitre", {})
@@ -601,10 +695,13 @@ def assess_evidence(events):
     for (src, dst), flows in scan_groups.items():
         # A scan is temporal fan-out, not simply ports seen over fourteen days.
         flows.sort(key=lambda f: f["time"] or "")
-        for offset, first in enumerate(flows):
-            anchor = parse_timestamp(first["time"])
-            window = [f for f in flows[offset:] if anchor and parse_timestamp(f["time"]) and
-                      0 <= (parse_timestamp(f["time"]) - anchor).total_seconds() <= 300]
+        # No window can meet the existing five-port condition in this group.
+        if len({str(f["destination_port"]) for f in flows if f["destination_port"]}) < 5:
+            continue
+        timed_flows = [(f, parse_timestamp(f["time"])) for f in flows]
+        for offset, (first, anchor) in enumerate(timed_flows):
+            window = [f for f, stamp in timed_flows[offset:] if anchor and stamp and
+                      0 <= (stamp - anchor).total_seconds() <= 300]
             ports = sorted({str(f["destination_port"]) for f in window if f["destination_port"]})
             if len(ports) >= 5:
                 scans.append({"src_ip": src, "dest_ip": dst, "ports": ports,
@@ -664,7 +761,19 @@ def assess_evidence(events):
         gaps.append("No authentication telemetry retrieved; account takeover is not established.")
     if not any("mail" in e.get("location", "").lower() or "postfix" in str(e.get("predecoder", {})).lower() for e in events):
         gaps.append("No mail delivery evidence retrieved; an attachment execution does not prove phishing delivery.")
-    return {"event_count": len(events), "processes": processes, "connections": connections,
+    owners_by_ref = {(ref.get("index"), ref.get("id")): event.get("agent", {}) for event in events
+                     for ref in event.get("_evidence_sources") or [event.get("_evidence") or {}]}
+    for item in findings:
+        owners = {str(owner.get("id") or owner.get("name") or owner.get("ip")): owner
+                  for ref in item.get("evidence_refs", [])
+                  if (owner := owners_by_ref.get((ref.get("index"), ref.get("id"))))}
+        item["related_hosts"] = list(owners.values())
+        if len(owners) == 1:
+            owner = next(iter(owners.values()))
+            item.setdefault("agent_id", owner.get("id"))
+            item.setdefault("host", owner.get("ip") or owner.get("name"))
+    findings = aggregate_findings(findings)
+    return {"event_count": len(events), "entities": investigation_entities(events), "processes": processes, "connections": connections,
             "files": files, "authentication": auth, "auth_chains": auth_chains, "scan_patterns": scans,
             "lineage": lineage, "findings": findings, "telemetry_gaps": gaps,
             "clock_skew": clock_skew, "dual_use_downgraded": dual_use_downgraded,
@@ -681,12 +790,12 @@ def assess_evidence(events):
 def assessment_markdown(assessment, search=None):
     lines = ["## Bằng chứng kiểm chứng được và giới hạn kết luận", ""]
     if search:
-        lines.append("Phạm vi UTC: `" + json.dumps(search.get("time_range", {})) + "`. Tối đa 14 ngày.")
+        lines.append("Phạm vi sự kiện (ISO-8601, giữ offset): `" + json.dumps(search.get("time_range", {})) + "`.")
     lines.append(f"Đã phân tích {assessment.get('event_count', 0)} sự kiện sau khử trùng lặp.")
     lines.extend(["", "| Thời gian UTC | Hành vi | MITRE | Mức bằng chứng | Nguồn index / document ID |", "|---|---|---|---|---|"])
     for finding in assessment.get("findings", []):
         refs = "; ".join(f"{r.get('index') or 'local'}/{r['id']}" for r in finding["evidence_refs"])
-        detail = finding["detail"].replace("|", "\\|").replace("\n", " ")
+        detail = (finding["detail"] + (f" [grouped observations: {finding['occurrence_count']} ; {finding.get('first_seen')} → {finding.get('last_seen')}]" if finding.get("occurrence_count", 1) > 1 else "")).replace("|", "\\|").replace("\n", " ")
         lines.append(f"| {finding.get('timestamp')} | {detail} | {finding['technique_id']} | {finding['status']} | {refs} |")
     lines.extend(["", "### Kết nối quan sát được", ""])
     for connection in assessment.get("connections", []):

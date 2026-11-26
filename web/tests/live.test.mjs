@@ -147,3 +147,31 @@ test('browser session query restoration preserves identity and clears stale data
  globalThis.sessionStorage={getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
  try {assert.equal(writeQueryCache({id:'retrieval-b',events:[event('b')]}),true);assert.equal(readQueryCache().id,'retrieval-b');globalThis.sessionStorage.setItem=()=>{throw new Error('quota')};assert.equal(writeQueryCache({id:'retrieval-c'}),false);assert.equal(readQueryCache(),undefined);} finally {globalThis.sessionStorage=original;}
 });
+
+
+test("source attribution survives unloaded raw records and retains sensor datasets", () => {
+ const sources = {
+  "real-index/z": {event:{dataset:"zeek.conn",module:"zeek"}},
+  "real-index/s": {event:{dataset:"suricata.flow",module:"suricata"}},
+  "real-index/f": {location:"syslog-receiver",format:"filterlog"},
+  "real-index/w": {event:{dataset:"windows.windows_eventchannel"},provider:"Microsoft-Windows-Sysmon"},
+ };
+ const c=normalizeSnapshot({id:"saved",snapshotType:"artifact",events:[],evidenceSources:sources,assessment:{connections:Object.keys(sources).map(key=>({evidence_ref:ref(key.split("/")[1]),src_ip:"192.0.2.1",destination_ip:"192.0.2.2"}))}});
+ assert.deepEqual(new Set(c.evidence.map(e=>e.source)),new Set(["Zeek / zeek.conn","Suricata / suricata.flow","Firewall / filterlog","Windows / Sysmon"]));
+ assert.ok(c.edges.some(e=>e.relation.includes("Zeek / zeek.conn")));
+ assert.equal(c.evidence.every(e=>!e.raw),true);
+});
+
+test("undecoded firewall prefix is recognized, incidental filterlog text is not",()=>{
+ const firewall={...event("fw"),event:{},location:"syslog-receiver",full_log:"Nov 22 13:26:33 filterlog[12]: 57,,,100000,em0,match,block,in,4"};
+ const incidental={...event("http","zeek.http"),full_log:'{"uri":"/filterlog/test"}'};
+ const c=normalizeSnapshot({id:"x",snapshotType:"retrieval",events:[firewall,incidental]});
+ assert.equal(c.evidence.find(e=>e.id.endsWith("/fw")).source,"Firewall / filterlog");
+ assert.equal(c.evidence.find(e=>e.id.endsWith("/http")).source,"Zeek / zeek.http");
+});
+
+test("new assessment provenance works without raw and old unknown sources stay explicit",()=>{
+ const c=normalizeSnapshot({id:"s",snapshotType:"session",assessment:{connections:[{evidence_ref:ref("new"),source:{event:{dataset:"suricata.flow"}}},{evidence_ref:ref("legacy")} ]}});
+ assert.equal(c.evidence.find(e=>e.id.endsWith("/new")).source,"Suricata / suricata.flow");
+ assert.equal(c.evidence.find(e=>e.id.endsWith("/legacy")).source,"Network · source not recorded");
+});

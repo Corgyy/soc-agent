@@ -102,6 +102,8 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
     out_dir = resolve_output_dir(state.get("output_dir"), state.get("ioc"))
     os.makedirs(out_dir, exist_ok=True)
     triage_path = os.path.join(out_dir, "triage_context.json")
+    from orchestrator.case_store import record_lifecycle
+    record_lifecycle({**state, "output_dir": out_dir}, "triage_node")
     raw_ioc = state.get("ioc")
     
     # Auto-unpack nested JSON object if the user pasted the entire config payload into the 'ioc' field on Studio
@@ -128,6 +130,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
             handle.write(content)
         return {
             "ioc": None,
+            "output_dir": out_dir,
             "mode": state.get("mode"),
             "status": "INVALID_INPUT",
             "final_report_path": report_file,
@@ -189,6 +192,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         if mode == "wazuh_live":
             from orchestrator.wazuh_api_client import WazuhLiveClient
             client = WazuhLiveClient()
+            client.audit_directory = out_dir
             case_data = state.get("case_data")
             if case_data:
                 trigger = case_data.get("trigger_alert")
@@ -249,7 +253,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                 }
             elif start_time and end_time:
                 candidate_alerts = client.search_alerts_by_time_window(
-                    start_time, end_time, min_level=min_lvl or 0
+                    start_time, end_time, min_level=min_lvl or 0, ioc=ioc
                 )
                 if ioc and ioc != "unknown_ioc":
                     candidate_alerts = [event for event in candidate_alerts if matches_ioc(event, ioc)]
@@ -315,6 +319,23 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                     except TypeError:
                         live_hits = client.search_alerts_by_ioc(ioc)
                 wazuh_search = client.last_search
+
+            if not live_hits and (wazuh_search or {}).get("time_range"):
+                # A zero-alert result is not a zero-telemetry result. Reuse the
+                # existing Indexer boundary without a rule/severity filter.
+                search_range = wazuh_search["time_range"]
+                if original_ioc not in ("unknown_ioc", "None", ""):
+                    live_hits = client.search_network_events(ioc, time_range=search_range)
+                else:
+                    query = {"size": 500, "query": {"bool": {"filter": [
+                        {"range": {client.time_field: client._time_range(search_range)}}]}},
+                        "sort": [{client.time_field: {"order": "desc"}}]}
+                    client._apply_replay_filter(query)
+                    live_hits = client._query_indexer(query)
+                    if live_hits:
+                        ioc = _derive_ioc_from_events(live_hits)
+                wazuh_search["seed_source"] = "raw_fallback"
+                wazuh_search["status"] = "matched_raw" if live_hits else "not_found"
 
             trigger_threshold = (
                 state.get("trigger_min_level")
@@ -443,19 +464,9 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
             primary_agent_ids = set(roles.get("agent_ids", []))
             primary_victim_ip = roles.get("victim_ip")
 
-            # Victim Scoping Filter: Lọc bỏ sự kiện của các máy trạm khác khi có IP chung (Shared NAT / Multi-Host)
-            scoped_events = []
-            for ev in deduplicate(live_hits):
-                ev_agent = ev.get("agent", {}).get("id")
-                data = ev.get("data", {}) if isinstance(ev.get("data"), dict) else {}
-                ev_dst = data.get("dstip") or data.get("DestinationIp") or ev.get("dest_ip") or ev.get("dstip")
-                if primary_agent_ids or (primary_victim_ip and primary_victim_ip != "Unknown"):
-                    if (ev_agent and ev_agent in primary_agent_ids) or (primary_victim_ip and ev_dst == primary_victim_ip):
-                        scoped_events.append(ev)
-                else:
-                    scoped_events.append(ev)
-
-            case_events = scoped_events or deduplicate(live_hits)
+            # A display-primary host is not an investigation scope. Keep all
+            # IOC-relevant seeds, including other endpoint and sensor owners.
+            case_events = deduplicate(live_hits)
             evidence_assessment = assess_evidence(case_events)
             query_history = client.query_audit if ('client' in locals() and client) else []
             if any(q.get("truncated") for q in query_history):
@@ -495,11 +506,14 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                 "ioc_investigated": ioc,
                 "source_data": "Live Wazuh Indexer",
                 "matched_records_count": 0,
-                "warnings": [f"No Wazuh alerts found for IOC '{ioc}' within the last 14 days. This does not establish that the IOC is benign."],
+                "warnings": [f"No matching records retrieved for IOC '{ioc}' in the recorded search scope. This does not establish benign activity."],
                 "inferred_entities": {"attacker_ip": ioc, "victim_ip": "Unknown"},
                 "timeline": {"first_seen": "Unknown", "duration_minutes": 0, "recommended_window_minutes": 10}
             }
         result["wazuh_search"] = wazuh_search
+        if mode == "wazuh_live":
+            query_history = client.query_audit
+            result["query_history"] = query_history
         if wazuh_search and wazuh_search.get("attempts") and wazuh_search["attempts"][-1].get("result_limit_reached"):
             result.setdefault("warnings", []).append(
                 "Wazuh collection budget reached: search results are incomplete."
@@ -618,7 +632,8 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                 victim_ip=victim_ip,
                 is_victim_internal=is_victim_internal,
                 top_signatures=top_signatures,
-                matched_count=matched_count
+                matched_count=matched_count,
+                investigation_context={"objective": state.get("objective"), "continuation": state.get("continuation_context")}
             )
             if evidence_assessment and initial_hypothesis.get("llm_provider") == "rule_based_fallback":
                 candidates = [item for item in evidence_assessment["findings"] if item.get("technique_id")]
@@ -828,6 +843,28 @@ def close_benign_node(state: CaseState) -> Dict[str, Any]:
         "verification_chain": [audit_entry]
     }, renderer=render_html_report)
 
+def _current_case_assessment(state):
+    """Refresh common evidence for early-report and re-triage paths as well."""
+    from pathlib import Path
+    from orchestrator.case_store import _read_json
+    from orchestrator.evidence import aggregate_findings
+    directory = Path(state.get("output_dir", "./reports"))
+    records = []
+    for name in ("live_case_evidence.json", "live_wazuh_network.json"):
+        value, _ = _read_json(directory / name)
+        if isinstance(value, list):
+            records.extend(value)
+    if not records:
+        return state.get("evidence_assessment") or assess_evidence([])
+    assessment = assess_evidence(deduplicate(records))
+    saved, _ = _read_json(directory / "evidence_assessment.json")
+    model = {f.get("id") or json.dumps(f, sort_keys=True, default=str): f
+             for source in ((saved or {}).get("findings", []), (state.get("evidence_assessment") or {}).get("findings", []), state.get("agent_findings") or [])
+             for f in source if f.get("origin") == "investigation_model"}
+    assessment["findings"] = aggregate_findings(assessment["findings"] + list(model.values()))
+    return assessment
+
+
 def step_executor_node(state: CaseState) -> Dict[str, Any]:
     """
     OODA Loop Step: Thực thi bước điều tra trong Playbook SOP (0 Token Python SIEM / Log Retrieval).
@@ -958,7 +995,7 @@ def step_executor_node(state: CaseState) -> Dict[str, Any]:
             "status": "Queried"
         }
 
-    assessment = state.get("evidence_assessment") or {}
+    assessment = _current_case_assessment(state)
     if state.get("mode") in ("wazuh_live", "wazuh_offline") or bool(state.get("evidence_assessment")):
         step_evidence["case_findings"] = assessment.get("findings", [])
         step_evidence["telemetry_gaps"] = assessment.get("telemetry_gaps", [])
@@ -987,6 +1024,7 @@ def step_executor_node(state: CaseState) -> Dict[str, Any]:
     code_sanity = decision.get("code_sanity_check", "PASSED")
     
     history_entry = {
+        "turn_id": state.get("turn_id"),
         "step": cur_step + 1,
         "hypothesis": step_spec.get("hypothesis", "Xác minh bằng chứng"),
         "evidence_analyzed": step_evidence,
@@ -1013,6 +1051,7 @@ def step_executor_node(state: CaseState) -> Dict[str, Any]:
         tier = "full_ir"
 
     return {
+        **({"evidence_assessment": assessment} if state.get("mode") in ("wazuh_live", "wazuh_offline") or state.get("evidence_assessment") is not None else {}),
         "current_step_index": cur_step + 1,
         "re_triage_verdict": verdict,
         "re_triage_action": action,
@@ -1193,7 +1232,7 @@ def host_node(state: CaseState) -> Dict[str, Any]:
         # Bổ trợ viễn trắc endpoint toàn diện tại host_node (Separation of Concerns)
         triage_ctx = state.get("triage_context") or {}
         inferred = triage_ctx.get("inferred_entities") or {}
-        agent_ids = inferred.get("agent_ids") or []
+        agent_ids = sorted({host["id"] for host in inferred.get("related_hosts", []) if host.get("id")} | set(inferred.get("agent_ids") or []))
         if not agent_ids and state.get("case_data"):
             aid = state["case_data"].get("agent_id")
             if aid:
@@ -1202,6 +1241,7 @@ def host_node(state: CaseState) -> Dict[str, Any]:
         if state.get("mode") == "wazuh_live":
             from orchestrator.wazuh_api_client import WazuhLiveClient
             client = WazuhLiveClient()
+            client.audit_directory = out_dir
             search_range = (state.get("wazuh_search") or {}).get("time_range")
             endpoint_hits = client.enrich_endpoint_telemetry(
                 victim_ip, time_range=search_range, agent_ids=agent_ids
@@ -1357,11 +1397,12 @@ def network_node(state: CaseState) -> Dict[str, Any]:
                             break
                 except (json.JSONDecodeError, OSError):
                     time.sleep(0.05)
-        if not live_net and state.get("mode") == "wazuh_live":
+        if state.get("mode") == "wazuh_live":
             from orchestrator.wazuh_api_client import WazuhLiveClient
             client = WazuhLiveClient()
+            client.audit_directory = out_dir
             search_range = (state.get("wazuh_search") or {}).get("time_range")
-            live_net = client.search_network_events(attacker_ip, time_range=search_range)
+            live_net = deduplicate(live_net + client.search_network_events(attacker_ip, time_range=search_range))
         temp_net = os.path.join(out_dir, "live_wazuh_network.json")
         with open(temp_net, "w", encoding="utf-8") as f:
             json.dump(live_net, f)
@@ -1422,6 +1463,255 @@ def network_node(state: CaseState) -> Dict[str, Any]:
         "errors": [result["error"]] if "error" in result else []
     }
 
+def _planner_record(record):
+    """Business fields and provenance; avoid repeating JSON logs and Win metadata."""
+    record = normalize_event(record)
+    data = {k:v for k,v in (record.get("data") or {}).items() if k != "win" and v not in (None, "")}
+    windows = (record.get("data") or {}).get("win") or {}
+    known = {key.casefold(): value for key,value in data.items()}
+    extra = {key:value for key,value in (windows.get("eventdata") or {}).items()
+             if key.casefold() not in known or known[key.casefold()] != value}
+    if extra:
+        data["windows_extra"] = extra
+    # Provider identity/message can carry evidence absent from eventdata.
+    for key, value in windows.items():
+        if key != "eventdata" and value not in (None, "", {}):
+            data["windows_" + key] = value
+    raw = record.get("full_log") or ""
+    try:
+        raw_is_object = isinstance(json.loads(raw), dict)
+    except (ValueError, TypeError):
+        raw_is_object = False
+    return {"timestamp": record.get("timestamp"), "event_time": record.get("event_time"),
+            "clock_skew_seconds": record.get("clock_skew_seconds"), "ingest_timestamp": record.get("_ingest_timestamp"),
+            "agent": record.get("agent"), "event": record.get("event"), "decoder": record.get("decoder"),
+            "predecoder": record.get("predecoder"), "rule": record.get("rule"), "data": data,
+            "full_log": "JSON original is retained in saved query results; normalized fields above" if raw_is_object else raw,
+            "evidence_ref": record.get("_evidence"), "location": record.get("location")}
+
+
+def _planner_preview(record):
+    """Representative business fields; full records remain model-readable."""
+    from orchestrator.case_qa import _trim
+    from orchestrator.evidence import clean_text
+    value = _planner_record(record)
+    data, seen = {}, set()
+    def fields(item, prefix=""):
+        for key, child in item.items():
+            path = prefix + key
+            if key == "windows_system":
+                # Provider metadata/message stays in the full saved record.
+                continue
+            if isinstance(child, dict):
+                fields(child, path + ".")
+            else:
+                identity = (key.casefold(), clean_text(str(child)))
+                if identity not in seen:
+                    data[path] = child
+                    seen.add(identity)
+    fields(value["data"])
+    return {**_trim({k:v for k,v in value.items() if k != "data"}), "data": _trim(data), "preview": True}
+
+
+def _planner_entity_preview(entities):
+    from orchestrator.evidence import entity_previews
+    return entity_previews(entities)
+
+
+def _read_planner_evidence(records, entities, request):
+    # Reuse the saved QA reader's selectors/paging, within this investigation.
+    from orchestrator.case_qa import read_saved_rows
+    collection = request.get("collection", "records")
+    values = entities if collection == "entities" else records
+    if request.get("field") and collection == "entities":
+        values = [item for item in values if item["field"] == request["field"]]
+    rows = [{"kind": collection, "data": item,
+             "refs": [f"{r.get('index')}/{r.get('id')}" for r in item.get("evidence_refs", item.get("_evidence_sources", [item.get("_evidence", {})]))]}
+            for item in values]
+    return read_saved_rows(rows, request)
+
+
+def _source_result_samples(records):
+    groups = {}
+    for record in records:
+        key = ((record.get("event") or {}).get("dataset") or (record.get("decoder") or {}).get("name"),
+               (record.get("agent") or {}).get("id"),
+               str(((record.get("data") or {}).get("win") or {}).get("system", {}).get("eventID") or (record.get("rule") or {}).get("id")),
+               (record.get("predecoder") or {}).get("program_name"),
+               tuple(sorted(set(re.findall(r"\b([A-Za-z_][\w.-]*)=", record.get("full_log") or "")))))
+        group = groups.setdefault(key, {"count": 0, "first": record, "last": record})
+        group["count"] += 1
+        group["last"] = record
+    return [{**group, "first": _planner_preview(group["first"]), "last": _planner_preview(group["last"])} for group in groups.values()]
+
+
+def _investigate_evidence_leads(state, records, assessment):
+    """Extend the current correlation step with model-selected evidence queries."""
+    from pathlib import Path
+    from orchestrator.case_store import _read_json, _write_json_atomic, _queries
+    from orchestrator.llm import generate_investigation_followup
+    from orchestrator.wazuh_api_client import WazuhLiveClient, query_field_diagnostics
+    from orchestrator.wazuh_query_generator import SCHEMA_DICT
+    from orchestrator.evidence import investigation_entities, aggregate_findings
+    from orchestrator.case_qa import _trim
+    directory = Path(state["output_dir"])
+    client = WazuhLiveClient()
+    client.audit_directory = str(directory)
+    discovery = client.discover_sources((state.get("wazuh_search") or {}).get("time_range"))
+    _write_json_atomic(directory / "source_discovery.json", discovery)
+    leads, agent_findings, outcome = [], [], None
+    attempted = set()
+    planner_updates = []
+    while True:
+        queries = _queries(directory, {})
+        samples = {}
+        known_refs = {}
+        for record in records:
+            for ref in record.get("_evidence_sources") or [record.get("_evidence") or {}]:
+                if ref.get("index") and ref.get("id"):
+                    known_refs[(ref["index"], ref["id"])] = ref
+            dataset = (record.get("event") or {}).get("dataset") or (record.get("decoder") or {}).get("name") or "unknown"
+            event_type = str(((record.get("data") or {}).get("win") or {}).get("system", {}).get("eventID") or (record.get("rule") or {}).get("id") or "")
+            owner = (record.get("agent") or {}).get("id")
+            key = (dataset, owner, event_type, (record.get("predecoder") or {}).get("program_name"),
+                   tuple(sorted(set(re.findall(r"\b([A-Za-z_][\w.-]*)=", record.get("full_log") or "")))))
+            group = samples.setdefault(key, {"source": dataset, "agent_id": owner, "event_type": event_type,
+                                              "count": 0, "first": record, "last": record})
+            group["count"] += 1
+            group["last"] = record
+        entities = investigation_entities(records)
+        field_groups = {}
+        for field, types in discovery.get("field_caps", {}).items():
+            signature = "; ".join(kind + (" searchable" if info.get("searchable") else "") + (" aggregatable" if info.get("aggregatable") else "") for kind, info in types.items())
+            field_groups.setdefault(signature, []).append(field)
+        context = {
+            "saved_evidence_access": {"records": len(records), "entities": len(entities),
+                "preview": "Initial source/field examples are previews only. Full records and all entity values remain readable with read_saved."},
+            "ioc": state.get("ioc"), "objective": state.get("objective"),
+            "event_scope": (state.get("wazuh_search") or {}).get("time_range"),
+            "continuation": state.get("continuation_context"), "leads": leads,
+            "available_index_pattern": client.cfg.get("index_pattern"), "field_schema": SCHEMA_DICT,
+            "event_count": len(records), "source_host_type_samples": [{**{k:v for k,v in sample.items() if k not in ("first", "last")},
+                "first": _planner_preview(sample["first"]),
+                "last": _planner_preview(sample["last"]) if sample["last"] != sample["first"] else {"same_as_first": True}}
+                for sample in samples.values()],
+            "source_discovery": {**{k:v for k,v in discovery.items() if k not in ("field_caps", "sources")}, "sources": [{**entry, "examples": [_planner_preview(normalize_event(example)) for example in entry.get("examples", [])]} for entry in discovery.get("sources", [])], "field_caps_by_type_and_flags": field_groups}, "entities": _planner_entity_preview(entities),
+            "model_observations": agent_findings,
+            "findings": [{**{k: v for k, v in f.items() if k not in ("observations", "evidence_refs")}, "evidence_count": len(f.get("evidence_refs", [])), "evidence_refs": (f.get("evidence_refs", []) if len(f.get("evidence_refs", [])) <= 2 else [f["evidence_refs"][0], f["evidence_refs"][-1]]), "preview": True} for f in aggregate_findings(assessment.get("findings", []))],
+            "telemetry_gaps": assessment.get("telemetry_gaps", []),
+            "executions": [{k: v for k, v in q.items() if k not in ("results", "evidence_refs", "aggregations", "requests")} for q in queries],
+            "last_outcome": outcome,
+        }
+        stop_reason = None
+        try:
+            plan = generate_investigation_followup(context)
+        except json.JSONDecodeError as exc:
+            outcome = {"status": "planner_response_error", "error": str(exc),
+                       "reason": "Previous response was not valid JSON. Return a concise valid JSON update and next query or explicit stop."}
+            _write_json_atomic(directory / "investigation_leads.json", {
+                "leads": leads, "agent_findings": agent_findings, "last_outcome": outcome, "stop_reason": None})
+            continue
+        except Exception as exc:
+            if type(exc).__name__ == "LengthFinishReasonError":
+                outcome = {"status": "planner_response_error", "error": "Provider response was truncated",
+                           "reason": "Return only incremental business updates and the next query or explicit stop. Do not repeat unchanged evidence, leads or source catalog."}
+                _write_json_atomic(directory / "investigation_leads.json", {
+                    "leads": leads, "agent_findings": agent_findings, "last_outcome": outcome, "stop_reason": None})
+                continue
+            plan = None
+            code = getattr(exc, "status_code", None)
+            outcome = {"status": "provider_error", "error_type": type(exc).__name__, "http_status": code}
+            stop_reason = f"Follow-up planner unavailable: {type(exc).__name__}" + (f" (HTTP {code})" if code else "")
+        planner_updates.append({"sequence": len(planner_updates)+1, "plan": plan,
+                                "last_outcome_status": (outcome or {}).get("status"),
+                                "event_count": len(records), "query_count": len(queries)})
+        _write_json_atomic(directory / "investigation_planner_updates.json", planner_updates)
+        if plan is None:
+            stop_reason = stop_reason or "Follow-up model is not configured; existing investigation output retained."
+        else:
+            known_leads = {lead.get("id"): lead for lead in leads if isinstance(lead, dict) and lead.get("id")}
+            for lead in plan.get("leads") or []:
+                if isinstance(lead, dict) and lead.get("id"):
+                    known_leads[lead["id"]] = {**known_leads.get(lead["id"], {}), **lead}
+            leads = list(known_leads.values())
+            if plan.get("source_assessment"):
+                discovery["source_assessment"] = plan["source_assessment"]
+                _write_json_atomic(directory / "source_discovery.json", discovery)
+            for finding in plan.get("findings") or []:
+                if not isinstance(finding, dict):
+                    continue
+                refs = [ref for ref in finding.get("evidence_refs") or [] if isinstance(ref, dict)
+                        and (ref.get("index"), ref.get("id")) in known_refs]
+                if refs:
+                    saved = {"technique_id": None, "timestamp": None, "status": "inferred", **finding,
+                             "evidence_refs": refs, "origin": "investigation_model"}
+                    previous = next((i for i, f in enumerate(agent_findings) if saved.get("id") and f.get("id") == saved["id"]), None)
+                    if previous is not None:
+                        saved["evidence_refs"] = list({(r["index"], r["id"]): r for r in agent_findings[previous]["evidence_refs"] + refs}.values())
+                        agent_findings[previous] = {**agent_findings[previous], **saved}
+                    elif saved not in agent_findings:
+                        agent_findings.append(saved)
+            if not plan.get("next_query") and not plan.get("read_saved"):
+                stop_reason = str(plan.get("stop_reason") or "Agent selected no further useful query in the recorded scope.")
+        _write_json_atomic(directory / "investigation_leads.json", {
+            "leads": leads, "agent_findings": agent_findings,
+            "last_outcome": outcome, "stop_reason": stop_reason})
+        if stop_reason:
+            for lead in leads:
+                if isinstance(lead, dict) and lead.get("status") in (None, "open", "investigating"):
+                    lead.update(status="unresolved", resolution_reason=lead.get("resolution_reason") or stop_reason)
+            _write_json_atomic(directory / "investigation_leads.json", {
+                "leads": leads, "agent_findings": agent_findings, "last_outcome": outcome, "stop_reason": stop_reason})
+            return records, assessment, leads, agent_findings
+        if plan.get("read_saved"):
+            request = plan["read_saved"]
+            if isinstance(request, dict):
+                page = _read_planner_evidence(records, entities, request)
+                outcome = {"status": "saved_evidence_read", "request": request, **page}
+            else:
+                outcome = {"status": "invalid_saved_read", "reason": "read_saved requires selector object"}
+            continue
+        request = plan["next_query"]
+        if not isinstance(request, dict) or not isinstance(request.get("query"), dict):
+            outcome = {"status": "invalid_query_plan", "reason": "The existing search tool requires a DSL object."}
+            continue
+        body = dict(request["query"])
+        scope = (state.get("wazuh_search") or {}).get("time_range")
+        if scope:
+            body["query"] = {"bool": {"must": [body.get("query") or {"match_all": {}}],
+                                      "filter": [{"range": {request.get("time_field") or client.time_field: client._time_range(scope)}}]}}
+        pattern = request.get("index_pattern") or client.cfg.get("index_pattern")
+        signature = json.dumps([pattern, body], sort_keys=True)
+        if signature in attempted and not request.get("retry_reason"):
+            outcome = {"status": "already_executed", "reason": "Same request already executed. Choose new evidence or explain an intentional retry."}
+            continue
+        attempted.add(signature)
+        diagnostics = query_field_diagnostics(body, discovery.get("field_caps", {}), records)
+        client.query_context = {"purpose": request.get("purpose"), "lead_id": request.get("lead_id"), "field_diagnostics": diagnostics}
+        try:
+            result = client._query_indexer(body, index_pattern=pattern)
+            outcome = {"status": "completed", "query_id": client.last_query.get("query_id"), "returned_count": len(result),
+                       "aggregations": client.last_query.get("aggregations"), "partial": client.last_query.get("partial"),
+                       "field_diagnostics": diagnostics,
+                       "result_entities": _planner_entity_preview(investigation_entities(result)),
+                       "result_records": [{**_planner_preview(record), "_evidence": record.get("_evidence")} for record in result] if len(result) <= 48 else _source_result_samples(result),
+                       "result_records_sampled": True, "saved_result_count": len(result)}
+        except Exception as exc:
+            result = client.last_query.get("results") or []
+            outcome = {"status": "error", "query_id": client.last_query.get("query_id"), "error_type": type(exc).__name__, "error": client.last_query.get("error"), "field_diagnostics": diagnostics,
+                       "partial_results": _source_result_samples(result), "saved_result_count": len(result), "result_records_sampled": True}
+        for lead in leads:
+            if lead.get("id") == request.get("lead_id"):
+                lead["query_ids"] = list(dict.fromkeys((lead.get("query_ids") or []) + [client.last_query.get("query_id")]))
+                lead["last_result"] = {k: v for k, v in outcome.items() if k not in ("result_records", "partial_results")}
+        if result:
+            records = deduplicate(records + result)
+            assessment = assess_evidence(records)
+            _write_json_atomic(directory / "live_case_evidence.json", records)
+        # An empty/aggregation query changes the plan, not the saved event set.
+        _write_json_atomic(directory / "evidence_assessment.json", {**assessment, "findings": assessment.get("findings", []) + agent_findings})
+
+
 @audit_step("Giai đoạn 3: Phân tích Tương quan & So khớp Chéo", "Tương quan bằng chứng Host - Network và xác nhận các chuỗi tấn công High-Fidelity")
 def correlation_node(state: CaseState) -> Dict[str, Any]:
     """Phase 3: So khớp chéo bằng chứng (Hội tụ 2 nhánh song song)."""
@@ -1429,6 +1719,21 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
     manifest_path = os.path.join(out_dir, "pivot_manifest.json")
     if state.get("mode") in ("wazuh_live", "wazuh_offline") or bool(state.get("evidence_assessment")):
         assessment = state.get("evidence_assessment") or {}
+        from orchestrator.evidence import aggregate_findings
+        # Both parallel branches have completed here. Merge their actual records
+        # once, rather than letting host/network overwrite each other's evidence.
+        from pathlib import Path
+        from orchestrator.case_store import _read_json, _write_json_atomic, _queries
+        combined = []
+        for name in ("live_case_evidence.json", "live_wazuh_network.json"):
+            records, _ = _read_json(Path(out_dir) / name)
+            if isinstance(records, list):
+                combined.extend(records)
+        if combined:
+            combined = deduplicate(combined)
+            assessment = assess_evidence(combined)
+            _write_json_atomic(Path(out_dir) / "live_case_evidence.json", combined)
+            _write_json_atomic(Path(out_dir) / "evidence_assessment.json", assessment)
         # Co-occurrence or a reputation lookup is not confirmation of compromise.
         # Live correlation uses host-scoped GUID links and temporal auth chains.
         portproxy_links = []
@@ -1436,14 +1741,23 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
         if state.get("mode") == "wazuh_live":
             try:
                 from orchestrator.wazuh_api_client import WazuhLiveClient
-                portproxy_links = extract_portproxy_links(
-                    WazuhLiveClient().search_portproxy_events(
-                        time_range=(state.get("wazuh_search") or {}).get("time_range")
-                    ),
-                    victim_ip=state.get("victim_ip"),
-                )
+                client = WazuhLiveClient()
+                client.audit_directory = out_dir
+                pivot_records = client.search_portproxy_events(
+                    time_range=(state.get("wazuh_search") or {}).get("time_range"))
+                portproxy_links = extract_portproxy_links(pivot_records, victim_ip=state.get("victim_ip"))
+                combined = deduplicate(combined + pivot_records)
+                assessment = assess_evidence(combined)
+                _write_json_atomic(Path(out_dir) / "live_case_evidence.json", combined)
             except Exception as exc:
                 portproxy_error = type(exc).__name__
+        leads, agent_findings = [], []
+        if state.get("mode") == "wazuh_live":
+            combined, assessment, leads, agent_findings = _investigate_evidence_leads(state, combined, assessment)
+            assessment["findings"] = aggregate_findings(assessment.get("findings", []) + agent_findings)
+            assessment["requires_investigation"] = assessment.get("requires_investigation") or any(
+                finding.get("status") in ("suspicious", "critical") for finding in agent_findings)
+            _write_json_atomic(Path(out_dir) / "evidence_assessment.json", assessment)
         correlation = {"lineage": assessment.get("lineage", []),
                        "process_network_links": [conn for conn in assessment.get("connections", [])
                                                  if conn.get("process_evidence_ref")],
@@ -1457,7 +1771,11 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
                     "note": "Observed peers remain evidence; no automatic malicious confirmation from co-occurrence."}
         with open(manifest_path, "w", encoding="utf-8") as f:
             json.dump(manifest, f, ensure_ascii=False, indent=2)
+        existing_ids = {q.get("query_id") for q in state.get("queries_history", []) if q.get("query_id")}
+        new_queries = [q for q in _queries(Path(out_dir), {}) if q.get("query_id") and q["query_id"] not in existing_ids]
         return {"correlation_results": correlation, "pivot_manifest": manifest,
+                "evidence_assessment": assessment, "queries_history": new_queries,
+                "leads": leads, "agent_findings": agent_findings,
                 "needs_pivot": False,
                 "verification_chain": [{"phase": "Phase 3 - Source-cited Correlation", "status": "SUCCESS",
                                         "lineage_links": len(correlation["lineage"]),
@@ -1575,10 +1893,11 @@ def _report_live_case(state: CaseState) -> Dict[str, Any]:
     """Source-cited live report; never fill missing kill-chain stages by assumption."""
     out_dir = state.get("output_dir", "./reports")
     ioc = clean_ioc(state["ioc"])
-    assessment = state.get("evidence_assessment") or assess_evidence([])
+    assessment = _current_case_assessment(state)
+    state = {**state, "evidence_assessment": assessment}
     hypothesis = state.get("initial_hypothesis") or {}
     content = ["# Báo cáo điều tra bằng chứng Wazuh", "",
-               f"IOC đầu vào: `{ioc}`. Endpoint liên quan: `{state.get('victim_ip')}`.",
+               f"IOC/seed đang điều tra: `{ioc}`. Endpoint liên quan: `{state.get('victim_ip')}`.",
                f"Nguồn giả thuyết: `{hypothesis.get('llm_provider', 'unknown')}`.",
                f"Giả thuyết cần xác minh: {hypothesis.get('suspected_intent', 'Chưa xác định')}.",
                "Vai trò của peer và ý định tấn công phải được xác minh từ bằng chứng; IP riêng không đồng nghĩa máy nạn nhân.",
@@ -1604,7 +1923,15 @@ def _report_live_case(state: CaseState) -> Dict[str, Any]:
             )
     content.extend(["", "## Các bước điều tra và thẩm định", ""])
     for step in state.get("re_triage_history", []):
+        if state.get("turn_id") and step.get("turn_id") != state["turn_id"]:
+            continue
         content.append(f"- Bước {step['step']}: {step.get('hypothesis')}. Kết quả `{step.get('verdict')}`: {step.get('reasoning')}.")
+    content.extend(["", "## Đầu mối và hướng điều tra", ""])
+    for lead in state.get("leads") or []:
+        if isinstance(lead, dict):
+            content.append(f"- {lead.get('id')}: {lead.get('description')} — {lead.get('status')}. "
+                           f"{lead.get('resolution_reason') or lead.get('reason') or ''} "
+                           f"Nguồn: {json.dumps(lead.get('evidence_refs') or [], ensure_ascii=False)}; queries: {lead.get('query_ids') or []}")
     content.extend(["", "## Trạng thái kết luận", "",
                     "Có hành vi đáng ngờ cần analyst kiểm chứng." if assessment.get("requires_investigation")
                     else "Chưa đủ bằng chứng để xác nhận hay phủ định xâm nhập. Không tự kết luận báo động giả.",
@@ -1613,14 +1940,36 @@ def _report_live_case(state: CaseState) -> Dict[str, Any]:
                     "- Đối chiếu ProcessGuid, ParentProcessGuid, timestamp và tài khoản trong các document ID đã dẫn.",
                     "- Bổ sung mail/application/audit và flow telemetry còn thiếu; xác minh quyền thực thi và hành vi chuyển dữ liệu.",
                     "- Analyst kiểm tra trước khi quyết định ứng phó; agent không thay đổi endpoint hoặc SIEM."])
+    from pathlib import Path
+    from orchestrator.case_store import _read_json, _queries
+    discovery, _ = _read_json(Path(out_dir) / "source_discovery.json")
+    discovery = discovery or {}
+    executions = _queries(Path(out_dir), {})
+    coverage = {"source_discovery": {**discovery, "field_caps": {field: "; ".join(kind + (" searchable" if info.get("searchable") else "") + (" aggregatable" if info.get("aggregatable") else "") for kind, info in types.items()) for field, types in discovery.get("field_caps", {}).items()}}, "entities": assessment.get("entities", []),
+                "queries": [{k: v for k, v in q.items() if k not in ("results", "evidence_refs", "requests", "aggregations")} for q in executions]}
+    assessment["investigation_coverage"] = coverage
+    content.extend(["", "## Phạm vi nguồn, thực thể và truy vấn", "",
+                    "Catalog là dữ liệu có sẵn trong phạm vi, không chứng minh tất cả nguồn đều liên quan hoặc đã được điều tra.",
+                    "Không truy vấn khác với không có dữ liệu. Chi tiết đầy đủ: source_discovery.json và query_execution_*.json."])
+    for entry in (discovery or {}).get("sources", []):
+        content.append("- Source/host available: " + json.dumps(entry["identity"], ensure_ascii=False) + "; documents=" + str(entry["document_count"]))
+    for choice in (discovery or {}).get("source_assessment", []):
+        content.append("- Source selection: " + json.dumps(choice, ensure_ascii=False))
+    for query in executions:
+        content.append(f"- Query {query.get('query_id')}: {query.get('purpose')}; {query.get('index_pattern')}; {query.get('status')}; raw documents={query.get('returned_count')}; normalized={query.get('agent_result_count')}; partial={query.get('partial')}; error={query.get('error')}")
+    content.append("- Observed hosts: " + json.dumps([{**item, "evidence_count": len(item["evidence_refs"]), "evidence_refs": item["evidence_refs"][:3]} for item in assessment.get("entities", []) if item.get("field", "").startswith("agent.")], ensure_ascii=False))
     host_for_llm = dict(state.get("host_evidence") or {})
     host_for_llm["suspicious_processes"] = prioritize_processes(
         assessment.get("processes", []), limit=15
     )
+    triage_for_llm = {**(state.get("triage_context") or {}), "evidence_assessment": assessment,
+                      "objective": state.get("objective"), "continuation_context": state.get("continuation_context"),
+                      "event_scope": (state.get("wazuh_search") or {}).get("time_range"),
+                      "leads": state.get("leads") or [], "correlation_results": state.get("correlation_results") or {}}
     ai_review = generate_ai_analysis(
         ioc=ioc, attacker_ip=state.get("attacker_ip") or "Unknown",
         victim_ip=state.get("victim_ip") or "Unknown", target_timestamp=state.get("target_timestamp") or "Unknown",
-        triage_data=state.get("triage_context") or {}, recon_data=state.get("initial_recon") or {},
+        triage_data=triage_for_llm, recon_data=state.get("initial_recon") or {},
         log_data=host_for_llm, net_data=state.get("network_evidence") or {},
         manifest_data=state.get("pivot_manifest") or {}, pivot_summary=state.get("pivot_summary") or {}
     )
@@ -2001,4 +2350,3 @@ def benchmark_node(state: CaseState) -> Dict[str, Any]:
         "errors": bench_result.get("errors") or [],
         "verification_chain": [audit_entry]
     }
-

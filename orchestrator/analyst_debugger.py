@@ -33,6 +33,25 @@ try:
             kwargs["name"] = "LLMBrain"
             super().__init__(*args, **kwargs)
 
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            started = time.perf_counter()
+            details = {"model": self.model_name, "model_run_id": str(run_manager.run_id) if run_manager else None,
+                       "input_characters": sum(len(str(message.content)) for message in messages),
+                       "retry_attempts": None, "actual_cost": None}
+            try:
+                result = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+                details["provider_usage"] = (result.llm_output or {}).get("token_usage")
+                details["response_model"] = (result.llm_output or {}).get("model_name")
+                details["message_usage"] = [getattr(g.message, "usage_metadata", None) for g in result.generations]
+                debugger.record_timeline_event("model_usage", "LLMBrain", "Model response", "Existing provider invocation",
+                                               duration_ms=(time.perf_counter()-started)*1000, details=details)
+                return result
+            except Exception as exc:
+                details.update(error_type=type(exc).__name__, http_status=getattr(exc, "status_code", None))
+                debugger.record_timeline_event("model_usage", "LLMBrain", "Model error", "Existing provider invocation",
+                                               duration_ms=(time.perf_counter()-started)*1000, status="ERROR", details=details)
+                raise
+
         @property
         def _llm_type(self) -> str:
             return "LLMBrain"

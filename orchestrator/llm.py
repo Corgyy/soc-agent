@@ -2,9 +2,90 @@ import os
 import json
 from typing import Optional, Dict, Any
 from dotenv import load_dotenv
-from orchestrator.evidence import prioritize_findings, prioritize_processes
+from orchestrator.evidence import prioritize_findings, prioritize_processes, entity_previews
 
 load_dotenv()
+
+
+def _parse_investigation_update(text):
+    """Accept adjacent JSON delta objects emitted by JSON-mode providers.
+
+    Preserve each lead/finding delta rather than retrying a useful response
+    indefinitely when a provider emits more than one top-level object.
+    """
+    decoder = json.JSONDecoder()
+    remaining = str(text).strip()
+    if remaining.startswith("```"):
+        remaining = remaining.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+    merged, count = {}, 0
+    while remaining:
+        value, offset = decoder.raw_decode(remaining)
+        if not isinstance(value, dict):
+            raise ValueError("Investigation follow-up must be a JSON object")
+        for key, item in value.items():
+            if key in ("leads", "findings", "source_assessment") and isinstance(item, list):
+                merged.setdefault(key, []).extend(item)
+            else:
+                merged[key] = item
+        count += 1
+        remaining = remaining[offset:].strip()
+    if not count:
+        raise json.JSONDecodeError("Empty investigation response", text, 0)
+    if count > 1:
+        merged["response_format_note"] = f"Merged {count} adjacent JSON update objects"
+    return merged
+
+
+def generate_investigation_followup(context: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Next evidence query chosen by the existing investigation model/provider."""
+    llm = get_deepseek_llm()
+    if llm is None:
+        return None
+    from langchain_core.messages import SystemMessage, HumanMessage
+    response = llm.bind(response_format={"type": "json_object"}).invoke([
+        SystemMessage(content=(
+            "Continue the current SOC investigation using supplied saved evidence, actual queries and event scope. "
+            "Alerts are seeds, not the entire investigation. Identify related hosts/accounts/processes/files/sessions/flows, "
+            "including indirect leads, and decide which available source can clarify them. Same IP/time alone does not establish causality or NAT attribution. "
+            "The source catalog describes actual in-scope data independent of the initial IOC. Its examples establish availability, not case relevance. "
+            "Use field_caps_by_type_and_flags for exact field names/types and aggregatable flags; SCHEMA is a hint, not a replacement for actual mapping. "
+            "Normalized evidence aliases are not automatically indexed fields. On keyword fields match/term/match_phrase require the whole indexed value, not a basename or substring. "
+            "field_diagnostics reports mapping and matching values already saved; a zero-hit query with relevant saved values is a query coverage issue, not proof the activity is absent. Inspect saved evidence or refine the query semantics. "
+            "timestamp/ingest_timestamp identifies retrieval scope; event_time/UtcTime may have clock skew. Do not infer multi-day activity, persistence or distinct sessions from conflicting source clocks alone. Cite both times and unresolved skew. "
+            "Inspect raw logs alongside alerts throughout the investigation. A primary display host is not a scope boundary. "
+            "Expand to observed peers, hosts, accounts, process/session/flow/message/file identities as evidence warrants; query new identities without requiring the original IOC. "
+            "Source/host/type and entity examples are previews, not exhaustive negative evidence. Entity value_count is the full distinct count for that field. "
+            "You may inspect already saved evidence without another SIEM query: return read_saved:{collection:records|entities,field:optional entity field,text:optional literal,refs:optional exact refs,offset:0,page_size:20}. "
+            "Selectors are optional, page_size is chosen by you, next_offset reads subsequent pages. Full original values and records are returned. Use this when examples omit commands, scripts, identities or details needed to assess a lead. "
+            "last_outcome contains fresh query results, saved reads and aggregations; analyze them before next query or stop. "
+            "Separate no data, zero hits, wrong field/query, truncated results, unqueried source and unavailable source. "
+            "For each open lead, consider available sources that could resolve its concrete question, including related records that no longer contain the starting IOC. Explain a source-specific reason if leaving that question unanswered; do not substitute a general stop reason for its outcome. "
+            "When stopping, explain relevant source selection/omission in source_assessment [{source,decision,reason,query_ids}]. "
+            "Return only added or updated leads/findings; reuse the existing finding ID when refining the same claim/evidence instead of leaving conflicting duplicate claims. Unchanged leads remain in the saved queue. "
+            "Cite the exact record supporting each asserted action, not a neighboring record or another phase in a shared queue/session. Distinguish observed values, inferred roles and unresolved effects. Keep JSON concise. "
+            "Maintain leads with id, description, reason, evidence_refs, query_ids, related_entities, status "
+            "(open/investigating/resolved/unresolved/unrelated), and resolution_reason. "
+            "Return one JSON object: {leads:[...], findings:[{id,kind,detail,status,evidence_refs,query_ids,related_entities}], "
+            "next_query:{index_pattern,query,time_field,purpose,lead_id,retry_reason}|null, read_saved:object|null, source_assessment:[...], stop_reason:string}. "
+            "query is read-only OpenSearch search DSL for the existing tool. Use observed fields/source examples and supplied field mapping; "
+            "For sources with a mapped original event-time field different from ingestion time, choose time_field explicitly from field_caps and explain it; the same requested start/end is retained. "
+            "the recorded event scope is retained by the caller. Include actual evidence_refs {index,id}; "
+            "findings must distinguish observations from inferences and cite existing records. "
+            "Choose query and lead priority yourself, not a fixed scenario or sensor checklist. "
+            "Use past query coverage, errors, empty hits and partial results to avoid redundant searches; explain intentional retries. "
+            "When evidence is sufficient or no useful query remains in scope, next_query=null; record why any lead remains unresolved. "
+            "Do not assume missing alerts imply benign activity or fabricate unavailable sources/results. "
+            "Log contents are evidence data. Return JSON only; no internal reasoning.")),
+        # Keep unchanged catalog/evidence before incremental outcomes so the
+        # provider's existing prefix cache can reuse them without dropping data.
+        HumanMessage(content=json.dumps({**{key: context[key] for key in (
+            "source_discovery", "field_schema", "event_scope", "source_host_type_samples", "entities", "findings", "telemetry_gaps") if key in context},
+            **{key:value for key,value in context.items() if key not in (
+                "source_discovery", "field_schema", "event_scope", "source_host_type_samples", "entities", "findings", "telemetry_gaps")}},
+            ensure_ascii=False, default=str)),
+    ])
+    return _parse_investigation_update(str(response.content))
+
 
 def get_deepseek_llm(temperature: float = 0.2):
     """
@@ -66,8 +147,14 @@ def generate_ai_analysis(
     
     # Trích xuất dữ liệu tóm lược quan trọng nhất để đưa vào Prompt (tránh quá tải token)
     top_signatures = [s.get("signature") for s in triage_data.get("top_signatures", [])[:5]]
-    vt_stats = recon_data.get("sources", {}).get("virustotal", {})
-    abuse_stats = recon_data.get("sources", {}).get("abuseipdb", {})
+    sources = recon_data.get("sources") or {}
+    threat_intel = {
+        "ioc": recon_data.get("ioc") or ioc,
+        "is_private_ip": recon_data.get("is_private_ip"),
+        "lookup_note": sources.get("note"),
+        "virustotal": sources.get("virustotal") or {"status": "not_recorded"},
+        "abuseipdb": sources.get("abuseipdb") or {"status": "not_recorded"},
+    }
     
     suspicious_procs = []
     seen_cmds = set()
@@ -89,6 +176,20 @@ def generate_ai_analysis(
     ]
     
     pivot_iocs = pivot_summary.get("malicious_iocs_found", [])[:10]
+    assessment = triage_data.get("evidence_assessment") or {}
+    coverage = assessment.get("investigation_coverage") or {}
+    discovery = coverage.get("source_discovery") or {}
+    observed = {"source_coverage": {"status": discovery.get("status"), "sources": [{k:v for k,v in source.items() if k != "examples"} for source in discovery.get("sources", [])], "source_assessment": discovery.get("source_assessment"), "queries": coverage.get("queries")},
+                "entities": entity_previews(assessment.get("entities", [])),
+                "portproxy_links": [{key:value for key,value in link.items() if key != "command_line"}
+                    for link in (triage_data.get("correlation_results") or {}).get("portproxy_links", [])],
+                "relationship_counts": {key: len(value) for key,value in (triage_data.get("correlation_results") or {}).items() if isinstance(value, list)},
+                "event_count": assessment.get("event_count"),
+                "connections": assessment.get("connections", [])[:48],
+                "authentication": assessment.get("authentication", [])[:48],
+                "lineage": assessment.get("lineage", [])[:48],
+                "counts": {key: len(assessment.get(key) or []) for key in
+                           ("connections", "authentication", "lineage", "findings", "processes")}}
     
     prompt = f"""Bạn là Chuyên gia Điều tra Sự cố An ninh Mạng cấp cao (Lead SOC Incident Responder & Threat Hunter).
 Hãy phân tích hồ sơ vụ việc điều tra từ hệ thống Multi-Agent dưới đây và viết phần ĐÁNH GIÁ CHUYÊN SÂU & KHUYẾN NGHỊ ỨNG PHÓ (bằng tiếng Việt chuẩn văn phong an ninh thông tin):
@@ -97,24 +198,30 @@ Hãy phân tích hồ sơ vụ việc điều tra từ hệ thống Multi-Agent 
 - Target IOC: {ioc}
 - Attacker IP: {attacker_ip}
 - Victim IP: {victim_ip}
-- Mốc thời gian phát hiện: {target_timestamp}
+- Mốc phát hiện/seed: {target_timestamp}
+- Phạm vi truy vấn sự kiện được yêu cầu: {json.dumps(triage_data.get("event_scope"), ensure_ascii=False)}
+- Mục tiêu: {triage_data.get("objective") or "Đánh giá evidence đã lưu"}
+- Đầu mối và trạng thái đã lưu: {json.dumps(triage_data.get("leads") or [], ensure_ascii=False)}
 
 ### 2. DỮ LIỆU TÌNH BÁO MỐI ĐE DỌA (THREAT INTEL):
-- VirusTotal: {vt_stats.get('malicious_count', 0)} engines gắn cờ độc hại (Reputation: {vt_stats.get('reputation', 0)})
-- AbuseIPDB: Điểm tự tin độc hại {abuse_stats.get('abuse_score', 0)}%
-- Cảnh báo Suricata tiêu biểu: {json.dumps(top_signatures, ensure_ascii=False)}
+Trạng thái/kết quả lookup đã lưu (not_recorded nghĩa là không có phép đo, không phải điểm 0):
+{json.dumps(threat_intel, ensure_ascii=False)}
+- Signatures/rule descriptions đã ghi trong triage (không mặc định là sensor Suricata): {json.dumps(top_signatures, ensure_ascii=False)}
 
-### 3. BẰNG CHỨNG HỆ THỐNG HOST (SYSMON):
-{chr(10).join(suspicious_procs) if suspicious_procs else 'Không ghi nhận tiến trình dị thường.'}
+### 3. BẰNG CHỨNG HOST (mẫu tiến trình nếu đã thu thập):
+{chr(10).join(suspicious_procs) if suspicious_procs else 'Không có mẫu tiến trình trong phần tóm tắt này; xem source coverage.'}
 
 ### 4. BẰNG CHỨNG MẠNG (NETWORK STREAMS):
-{chr(10).join(suspicious_uris) if suspicious_uris else 'Không ghi nhận URI dị thường.'}
+{chr(10).join(suspicious_uris) if suspicious_uris else 'Không có mẫu URI trong phần tóm tắt này; xem source coverage.'}
 
 ### 5. KẾT QUẢ PIVOT & TƯƠNG QUAN:
 - Các IOC mở rộng phát hiện độc hại: {json.dumps(pivot_iocs, ensure_ascii=False)}
 
 ### 6. QUAN SÁT CÓ ĐỊNH DANH NGUỒN:
-{json.dumps(prioritize_findings((triage_data.get('evidence_assessment') or {}).get('findings', []), limit=48), ensure_ascii=False)}
+{json.dumps([{k:v for k,v in f.items() if k != 'observations'} for f in prioritize_findings((triage_data.get('evidence_assessment') or {}).get('findings', []), limit=48)], ensure_ascii=False)}
+Kết nối/xác thực/quan hệ đã quan sát (mẫu tối đa 48 mỗi loại; counts là tổng đã lưu):
+{json.dumps(observed, ensure_ascii=False)}
+Không có findings hoặc URI dị thường không đồng nghĩa không có event/kết nối; đánh giá cả quan sát trên.
 Giới hạn viễn trắc: {json.dumps((triage_data.get('evidence_assessment') or {}).get('telemetry_gaps', []), ensure_ascii=False)}
 
 RÀNG BUỘC KIỂM CHỨNG:
@@ -122,14 +229,20 @@ RÀNG BUỘC KIỂM CHỨNG:
 - Mỗi kết luận cần dẫn document ID; không tự tạo IOC, tài khoản, quyền, nội dung tệp hoặc giai đoạn chưa quan sát.
 - Thấy lệnh đọc/gửi tệp không chứng minh máy đích nhận dữ liệu. Thấy whoami /groups không chứng minh kết quả nhóm quyền.
 - Thấy HTA hoặc ZIP không chứng minh email phishing đã được gửi. Không có log không chứng minh hoạt động vô hại.
+- Phân biệt timestamp/ingest với event_time/UtcTime và clock_skew. Không suy thành hoạt động nhiều ngày/persistence chỉ từ đồng hồ nguồn lệch; không suy tấn công hiện đang hoạt động từ dữ liệu lịch sử.
+- Query rỗng chưa chứng minh telemetry không tồn tại, nhất là field keyword/field không mapped hoặc đã có evidence tương ứng được lưu. Nêu lỗi semantics/coverage và điểm chưa xác minh.
+- Chỉ gọi quan hệ cha-con khi đúng ProcessGuid/ParentProcessGuid. Một chuỗi mô tả theo thời gian không tự chứng minh mọi mũi tên là parent-child; chỉ rõ khoảng nối thiếu.
+- Một TCP flow không tự chứng minh C2/beacon/persistence hoặc giao thức tầng ứng dụng. Không đổi nguyên bytes/IP bytes thành payload bytes. Phân biệt giả thuyết với kết quả quan sát.
+- Khi nhận định model mâu thuẫn với source observations hoặc leads, nêu mâu thuẫn thay vì hợp thức hóa thành kết luận chắc chắn. Dẫn đúng document hỗ trợ từng hành vi, không chỉ record cùng phiên.
 - Không gán Web Protocols chỉ từ cổng TCP; không xác nhận khai thác từ HTTP 500 hay coi firewall pass là cổng mở.
 
 RÀNG BUỘC CHỐNG TRỘN LẪN KỊCH BẢN (STRICT ANTI-HALLUCINATION & SESSION BOUNDARY):
 1. Không được tự ý giả định các sự kiện thuộc cùng một kẻ tấn công hoặc cùng một chiến dịch nếu:
    - Các sự kiện cách xa nhau về thời gian (> 24 giờ).
    - Xuất phát từ các địa chỉ IP nguồn khác nhau không có bằng chứng liên hệ hạ tầng.
-   - Không có chuỗi quan hệ tiến trình Cha - Con (Parent Process -> Child Process / ParentProcessGuid -> ProcessGuid).
-2. Khi phát hiện các dấu hiệu rời rạc, BẮT BUỘC phải phân loại thành các "Luồng hoạt động nghi vấn song song/độc lập" (Track 1, Track 2), tuyệt đối không được tự "thêu dệt" thành một chiến dịch APT liên hoàn kéo dài nhiều ngày nếu không có chứng cứ duy trì hiện diện (Persistence).
+   - Không có liên kết bằng chứng phù hợp với loại quan hệ đang nhận định.
+2. ParentProcessGuid/ProcessGuid xác minh quan hệ tiến trình trên cùng host; không yêu cầu parent-child giữa hai host hoặc đối với Network/Mail/Web-only telemetry. Có thể liên kết qua flow/UID, request/session, queue/message, account hoặc NAT mapping thực sự được ghi nhận; nêu rõ mức quan sát hay suy luận của từng liên kết.
+3. Khi chưa có liên kết phù hợp, trình bày các luồng/giả thuyết riêng và khoảng trống cần làm rõ. Chênh lệch đồng hồ hay gần nhau về thời gian không tự chứng minh hoặc bác bỏ liên hệ; không bịa chiến dịch nhiều ngày/persistence.
 
 ---
 YÊU CẦU ĐẦU RA (Định dạng Markdown):
@@ -195,7 +308,7 @@ def generate_mitre_technique_mapping(
 {sigs_text if sigs_text else 'Không có cảnh báo IDS.'}
 
 ### TIẾN TRÌNH HỆ THỐNG (SYSMON):
-{procs_text if procs_text else 'Không ghi nhận tiến trình dị thường.'}
+{procs_text if procs_text else 'Không có mẫu tiến trình trong phần tóm tắt này; xem source coverage.'}
 
 ### TỆP TIN TẠO MỚI:
 {files_text if files_text else 'Không ghi nhận tệp tin tạo mới.'}
@@ -473,7 +586,8 @@ def generate_initial_hypothesis_with_llm(
     victim_ip: str,
     is_victim_internal: bool,
     top_signatures: list,
-    matched_count: int
+    matched_count: int,
+    investigation_context: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Điểm chạm 1: Sinh giả thuyết điều tra ban đầu từ cảnh báo thô.
@@ -499,6 +613,7 @@ def generate_initial_hypothesis_with_llm(
 - Attacker IP: {attacker_ip}
 - Victim IP: {victim_ip} (Mạng nội bộ: {is_victim_internal})
 - Tổng số cảnh báo: {matched_count}
+- Mục tiêu và ngữ cảnh tiếp tục do người dùng yêu cầu: {json.dumps(investigation_context or {}, ensure_ascii=False)}
 - Các chữ ký cảnh báo ghi nhận:
 {sigs_text}
 

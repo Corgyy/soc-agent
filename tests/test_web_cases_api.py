@@ -56,7 +56,7 @@ def test_patch_rejects_invalid_status(client):
 
 def test_ask_returns_case_answer_shape(client, monkeypatch):
     http, identifier = client
-    monkeypatch.setattr(case_qa, "answer_question", lambda directory, question: {
+    monkeypatch.setattr(case_qa, "answer_question", lambda directory, question, **kwargs: {
         "mode": "search", "answerable": False, "answer": "Case chưa có dữ liệu.",
         "citations": [], "missing": ["SSH success"], "suggestedQuery": None,
     })

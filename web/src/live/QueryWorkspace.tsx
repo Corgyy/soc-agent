@@ -85,12 +85,14 @@ export function QueryWorkspace({
   discovery,
   onExplore,
   select,
+  structuredOnly = false,
 }: {
   discovery?: Discovery;
   onExplore: (c: LiveInvestigation) => void;
   select: (e: Evidence) => void;
+  structuredOnly?: boolean;
 }) {
-  const [mode, setMode] = useState("Natural Language"),
+  const [mode, setMode] = useState(structuredOnly ? "Structured" : "Natural Language"),
     [question, setQuestion] = useState(readQueryCache()?.question || ""),
     [range, setRange] = useState("All available data"),
     [start, setStart] = useState(""),
@@ -168,7 +170,7 @@ export function QueryWorkspace({
   return (
     <>
       <section className="panel query-workspace">
-        <div className="toolbar segmented">
+        {!structuredOnly && <div className="toolbar segmented">
           {["Natural Language", "Structured"].map((m) => (
             <button
               key={m}
@@ -178,7 +180,7 @@ export function QueryWorkspace({
               {m}
             </button>
           ))}
-        </div>
+        </div>}
         {mode === "Natural Language" ? (
           <>
             <h3>Ask your evidence</h3>
@@ -203,7 +205,7 @@ export function QueryWorkspace({
         ) : (
           <>
             <h3>Structured evidence query</h3>
-            <details open>
+            <details>
               <summary>
                 Advanced filters · applied to all matching source documents
               </summary>

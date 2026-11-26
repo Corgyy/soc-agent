@@ -1,3 +1,4 @@
+import {ContentText} from "../live/ContentLanguage";
 import { useEffect, useMemo, useState } from "react";
 import {
   ReactFlow,
@@ -713,10 +714,7 @@ export function AttackPath({
                   )}
                   {selection?.kind === "cluster" ? (
                     <>
-                      <p>
-                        These members share a neighbor, relationship, direction,
-                        type, status and host context.
-                      </p>
+                      <p><ContentText text={"These members share a neighbor, relationship, direction, type, status and host context."}/></p>
                       <button
                         onClick={() => {
                           setExpanded([...expanded, selection.id]);
@@ -864,7 +862,7 @@ export function AttackPath({
         </div>
         <small>
           {mode === "network"
-            ? "Observed relationships only; Wazuh is not a packet hop."
+            ? "Connections observed by endpoint telemetry or network sensors; evidence and connection labels identify the source. DNS/HTTP/file evidence without a recorded connection remains in Evidence. Wazuh is not a packet hop."
             : mode === "notes"
               ? "Chronological reading order does not create causal edges."
               : "Layout does not imply chronology or causality. Projected associations retain original endpoints in Details."}{" "}
