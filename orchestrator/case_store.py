@@ -378,9 +378,25 @@ def _summary(directory: Path, root: Path = REPORTS) -> Dict[str, Any]:
         cached = _SUMMARY_CACHE.get(key)
     if cached and cached[0] == signature:
         return deepcopy(cached[1])
+    # Persist only derived summaries, never evidence. Source metadata invalidates
+    # the cache after edits, while restarts avoid parsing large historical JSON.
+    cache_path = Path(root) / ".case-summary-cache" / (hashlib.sha256(str(key).encode()).hexdigest() + ".json")
+    signature_hash = hashlib.sha256(repr(signature).encode()).hexdigest()
+    disk, _ = _read_json(cache_path)
+    if (isinstance(disk, dict) and disk.get("version") == 1
+            and disk.get("signature") == signature_hash and isinstance(disk.get("summary"), dict)):
+        result = disk["summary"]
+        with _STORE_LOCK:
+            _SUMMARY_CACHE[key] = (signature, deepcopy(result))
+        return result
     result = _build_summary(directory, root, directories)
     with _STORE_LOCK:
         _SUMMARY_CACHE[key] = (signature, deepcopy(result))
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        _write_json_atomic(cache_path, {"version": 1, "signature": signature_hash, "summary": result})
+    except OSError:
+        pass  # Read-only/full disks must not make saved evidence unavailable.
     return result
 
 

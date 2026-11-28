@@ -40,6 +40,10 @@ def main():
     patch_starlette_cors()
 
     cmd = ["langgraph", "dev", "--host", "0.0.0.0", "--port", "2024", "--no-browser"]
+    # Mounted reports/checkpoints can be large. Watching them in normal service
+    # operation wastes CPU and can reload the process during an investigation.
+    if os.environ.get("SOC_HOT_RELOAD", "0") != "1":
+        cmd.append("--no-reload")
     if len(sys.argv) > 1:
         cmd.extend(sys.argv[1:])
 

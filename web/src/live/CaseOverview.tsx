@@ -32,7 +32,7 @@ export function CaseOverview() {
     <div className="overview-grid">
       <section className="panel"><h3>Cases by latest recorded run status</h3>{chart(statuses)}{cases.data&&!items.length&&<p><ContentText text={"No saved cases."}/></p>}</section>
       <section className="panel"><h3>Cases by last update · UTC</h3>{chart(activity)}</section>
-      <section className="panel"><h3>Recorded model · Case snapshots</h3>{chart(models)}{!models.size && <p><ContentText text={"Model metadata was not recorded for these historical cases."}/></p>}</section>
+      <section className="panel"><h3>Recorded model · Case snapshots</h3>{chart(models)}{cases.data && !models.size && <p><ContentText text={"Model metadata was not recorded for these historical cases."}/></p>}</section>
     </div>
     <section className="panel"><h3>Recent investigations</h3><div className="live-list">
       {items.slice(0, 8).map(c => <a key={c.id} href={`#cases/${encodeURIComponent(c.id)}`}>

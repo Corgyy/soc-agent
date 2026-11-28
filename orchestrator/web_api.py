@@ -621,15 +621,39 @@ def _project_runtime(item, status):
     return projected
 
 
-async def _projected_cases(search='', analyst_status='', root=None):
-    items = await asyncio.to_thread(case_store.list_cases, search=search, analyst_status=analyst_status, root=case_store.REPORTS if root is None else root)
+_case_catalog_cache = {}
+_case_catalog_lock = asyncio.Lock()
+
+
+async def _saved_case_catalog(search='', analyst_status='', root=None):
+    """Coalesce readers; saved metadata is at most five seconds old."""
+    root = case_store.REPORTS if root is None else root
+    key = (str(Path(root).resolve()), search, analyst_status)
+    async with _case_catalog_lock:
+        cached = _case_catalog_cache.get(key)
+        if cached and time.monotonic() - cached[0] < 5:
+            return cached[1]
+        items = await asyncio.to_thread(case_store.list_cases, search=search, analyst_status=analyst_status, root=root)
+        # Bound memory even when clients send many distinct search strings.
+        if len(_case_catalog_cache) >= 32:
+            _case_catalog_cache.clear()
+        _case_catalog_cache[key] = (time.monotonic(), items)
+        return items
+
+
+async def _projected_cases(search='', analyst_status='', root=None, include_runtime=True):
+    items = await _saved_case_catalog(search, analyst_status, root)
+    if not include_runtime:
+        return [_project_runtime(item, {}) for item in items]
     statuses = await asyncio.gather(*(_recorded_runtime(item.get('identity') or {}) for item in items))
     return [_project_runtime(item, status) for item, status in zip(items, statuses)]
 
 
 async def cases_list(request):
     try:
-        items = await _projected_cases(request.query_params.get('search', ''), request.query_params.get('status', ''))
+        # Overview/history show recorded status. Live checks belong to detail/Q&A,
+        # so a slow runtime cannot hold the entire saved catalog hostage.
+        items = await _projected_cases(request.query_params.get('search', ''), request.query_params.get('status', ''), include_runtime=False)
         return JSONResponse(public({'items': items, 'total': len(items), 'kind': 'case-store'}))
     except Exception as exc:
         return JSONResponse({'error': 'Case Store unavailable', 'reason': type(exc).__name__}, status_code=503)

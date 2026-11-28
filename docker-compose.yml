@@ -6,6 +6,10 @@ services:
       # 3000 nằm trong dải Hyper-V reserve (2931-3030) trên host này.
       - "127.0.0.1:8080:80"
     restart: unless-stopped
+    depends_on:
+      soc-agent:
+        condition: service_healthy
+        restart: true
 
   # Service 1: Máy chủ LangGraph Studio API phục vụ giao diện trực quan
   soc-agent:
