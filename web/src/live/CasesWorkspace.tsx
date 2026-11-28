@@ -72,7 +72,7 @@ export function CasesWorkspace({
       try {
         const result = await listCases(controller.signal);
         if (active) setItems(result.items.map(mapCaseSummary));
-        if (caseId) {
+        if (caseId && detail?.runStatus === "running") {
           const raw = await getCase(caseId, controller.signal);
           if (active) setDetail(mapCaseDetail(raw));
         }
@@ -83,13 +83,14 @@ export function CasesWorkspace({
     }
     timer = setTimeout(refresh, 15000);
     return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [caseId]);
+  }, [caseId, detail?.runStatus]);
 
   useEffect(() => {
     setEvent(undefined);
     let active = true;
+    const controller = new AbortController();
     setListState("loading");
-    listCases()
+    listCases(controller.signal)
       .then((result) => {
         if (!active) return;
         setItems(result.items.map(mapCaseSummary));
@@ -102,6 +103,7 @@ export function CasesWorkspace({
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, []);
 
@@ -112,6 +114,7 @@ export function CasesWorkspace({
       return;
     }
     let active = true;
+    const controller = new AbortController();
     setFindingPage(0);
     setFindingSearch("");
     setTrace(undefined);
@@ -120,7 +123,7 @@ export function CasesWorkspace({
     setDetailState("loading");
     setDetailError("");
     setPlan(undefined);
-    getCase(caseId)
+    getCase(caseId, controller.signal)
       .then((raw) => {
         if (!active) return;
         const mapped = mapCaseDetail(raw);
@@ -141,6 +144,7 @@ export function CasesWorkspace({
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [caseId]);
 

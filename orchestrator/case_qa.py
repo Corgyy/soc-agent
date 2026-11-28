@@ -361,7 +361,16 @@ def read_saved_rows(rows, request):
     if request.get("kinds"):
         selected = [r for r in selected if r["kind"] in request["kinds"]]
     if request.get("refs"):
-        wanted = set(request["refs"])
+        values = request["refs"]
+        if not isinstance(values, list):
+            raise ValueError("refs must be a list of strings or {index,id} objects")
+        wanted = {value.strip() if isinstance(value, str) else
+                  f"{value['index']}/{value['id']}" for value in values
+                  if (isinstance(value, str) and value.strip()) or
+                  (isinstance(value, dict) and isinstance(value.get('index'), str)
+                   and value['index'].strip() and isinstance(value.get('id'), str) and value['id'].strip())}
+        if not wanted:
+            raise ValueError("refs contains no valid source references")
         selected = [r for r in selected if wanted.intersection(r["refs"])]
     if request.get("text") or request.get("text_any"):
         terms = [str(request["text"])] if request.get("text") else request["text_any"]
@@ -706,6 +715,8 @@ def _answer_result(result, text, llm_call=None):
     inventory = {"availableKinds": dict(Counter(row["kind"] for row in available)),
                  "case_ids": sorted({row["case_id"] for row in available if row.get("case_id")})}
     current, reads = result["rows"], list(result.get("initial_reads") or [])
+    seen_reads = set()
+    no_progress = 0
     while True:
         try:
             raw = caller(_prompt(text, current) + "\nSAVED INVENTORY: " + json.dumps(inventory)
@@ -719,9 +730,17 @@ def _answer_result(result, text, llm_call=None):
         if not isinstance(payload.get("read"), list) or not payload["read"]:
             break
         current = []
+        before = json.dumps(known, sort_keys=True, default=str)
         for request in payload["read"]:
             if not isinstance(request, dict):
                 continue
+            signature = json.dumps(request, sort_keys=True, default=str)
+            if signature in seen_reads:
+                result["rows"] = known
+                fallback = _search_answer(result, mode="search")
+                fallback["missing"].append("Saved-evidence read repeated without progress; model answer incomplete.")
+                return fallback
+            seen_reads.add(signature)
             page = result["read_handler"](request) if result.get("read_handler") else read_saved_rows(available, request)
             current.extend(page["rows"])
             reads.append({"request": request, **{k:v for k,v in page.items() if k != "rows"}})
@@ -735,6 +754,12 @@ def _answer_result(result, text, llm_call=None):
             else:
                 known[previous] = row
         current = list(known)
+        no_progress = no_progress + 1 if json.dumps(known, sort_keys=True, default=str) == before else 0
+        if no_progress >= 3:
+            result["rows"] = known
+            fallback = _search_answer(result, mode="search")
+            fallback["missing"].append("Saved-evidence reads made no progress; model answer incomplete.")
+            return fallback
     result["rows"] = known
     citations = _validate_citations(payload.get("citations"), result["rows"])
     missing = [str(item) for item in (payload.get("missing") or []) if str(item).strip()]

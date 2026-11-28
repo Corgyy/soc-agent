@@ -24,6 +24,13 @@ try:
 except ImportError:
     requests = None
 
+def query_coverage_uncertain(diagnostics):
+    """An ambiguous empty query cannot establish absence of saved telemetry."""
+    return any(row.get("mapping_status") == "not_in_discovered_mapping" or
+               (row.get("semantics") and row.get("saved_substring_match_count"))
+               for row in diagnostics or [])
+
+
 def query_field_diagnostics(query, field_caps, records):
     """Explain actual indexed semantics; never rewrite or reject a model query."""
     clauses = []
@@ -260,8 +267,6 @@ class WazuhLiveClient:
                     raise WazuhQueryError("No available index matched the requested source pattern")
                 audit["source_status"] = "available"
                 scroll_id = payload.get("_scroll_id", scroll_id)
-                if payload.get("timed_out") or payload.get("_shards", {}).get("failed", 0):
-                    raise WazuhQueryError("Wazuh Indexer search returned incomplete results")
                 hits = payload["hits"]["hits"]
                 audit["pages"] += 1
                 total = payload["hits"].get("total", {})
@@ -272,6 +277,8 @@ class WazuhLiveClient:
                 audit.update({"returned_count": len(events), "agent_result_count": len(normalized), "results": normalized,
                               "evidence_refs": [ref for e in normalized for ref in e.get("_evidence_sources") or [e.get("_evidence")]]})
                 self._save_query(audit)
+                if payload.get("timed_out") or payload.get("_shards", {}).get("failed", 0):
+                    raise WazuhQueryError("Wazuh Indexer search returned incomplete results")
                 if len(events) >= limit:
                     audit["truncated"] = audit["total_candidates"] > len(events) or (bool(scroll_id) and not total)
                     break

@@ -599,6 +599,9 @@ def _case_directory(identifier):
 
 
 async def _recorded_runtime(identity):
+    # Immutable saved terminal runs do not need a live runtime to be readable.
+    if identity.get('execution_status') in ('completed', 'error', 'failed', 'cancelled', 'canceled', 'interrupted'):
+        return {}
     if not identity.get('thread_id') or not identity.get('run_id'):
         return {}
     try:

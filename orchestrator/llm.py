@@ -42,7 +42,7 @@ def generate_investigation_followup(context: Dict[str, Any]) -> Optional[Dict[st
     if llm is None:
         return None
     from langchain_core.messages import SystemMessage, HumanMessage
-    response = llm.bind(response_format={"type": "json_object"}).invoke([
+    messages = [
         SystemMessage(content=(
             "Continue the current SOC investigation using supplied saved evidence, actual queries and event scope. "
             "Alerts are seeds, not the entire investigation. Identify related hosts/accounts/processes/files/sessions/flows, "
@@ -83,7 +83,29 @@ def generate_investigation_followup(context: Dict[str, Any]) -> Optional[Dict[st
             **{key:value for key,value in context.items() if key not in (
                 "source_discovery", "field_schema", "event_scope", "source_host_type_samples", "entities", "findings", "telemetry_gaps")}},
             ensure_ascii=False, default=str)),
-    ])
+    ]
+    # Receipt of the submitted payload, never a claim that the model analyzed
+    # every record. Store only identities/hash; raw bodies remain in case files.
+    import hashlib
+    from orchestrator.analyst_debugger import debugger
+    refs = set()
+    def collect(value, provenance=False):
+        if isinstance(value, dict):
+            if provenance and isinstance(value.get("index"), str) and isinstance(value.get("id"), str):
+                refs.add((value["index"], value["id"]))
+            for key, item in value.items():
+                collect(item, key in ("_evidence", "_evidence_sources", "evidence_ref", "evidence_refs"))
+        elif isinstance(value, list):
+            for item in value:
+                collect(item, provenance)
+    collect(context)
+    receipt = {"payload_sha256": hashlib.sha256(messages[-1].content.encode("utf-8")).hexdigest(),
+               "submitted_refs": [{"index": index, "id": identifier} for index, identifier in sorted(refs)],
+               "scope": "Reference presence includes previews/citations; it does not prove full-body analysis.",
+               "saved_read": (context.get("last_outcome") or {}).get("status") == "saved_evidence_read"}
+    debugger.record_timeline_event("model_context", "investigation_followup", "Context submitted",
+                                   "Record submitted identities and exact payload hash", details=receipt)
+    response = llm.bind(response_format={"type": "json_object"}).invoke(messages)
     return _parse_investigation_update(str(response.content))
 
 
@@ -190,6 +212,14 @@ def generate_ai_analysis(
                 "lineage": assessment.get("lineage", [])[:48],
                 "counts": {key: len(assessment.get(key) or []) for key in
                            ("connections", "authentication", "lineage", "findings", "processes")}}
+    observed["selected_counts"] = {
+        **{key: len(observed[key]) for key in ("connections", "authentication", "lineage")},
+        "findings": len(prioritize_findings(assessment.get("findings", []), limit=48)),
+        "processes": len(suspicious_procs),
+    }
+    observed["selection_policy"] = (
+        "Narrative preview only: findings/processes use existing prioritization, relationships use saved order. "
+        "Selected counts are not exhaustive analysis; full saved records remain available through saved evidence paging.")
     
     prompt = f"""Bạn là Chuyên gia Điều tra Sự cố An ninh Mạng cấp cao (Lead SOC Incident Responder & Threat Hunter).
 Hãy phân tích hồ sơ vụ việc điều tra từ hệ thống Multi-Agent dưới đây và viết phần ĐÁNH GIÁ CHUYÊN SÂU & KHUYẾN NGHỊ ỨNG PHÓ (bằng tiếng Việt chuẩn văn phong an ninh thông tin):

@@ -315,18 +315,25 @@ export function LiveWorkspace() {
     kind = parts[1],
     identifier = parts[2],
     runId = parts[3] && parts[3] !== "latest" ? parts[3] : undefined;
-  const caps = useResource(discover, 30000),
-    sessions = useResource(listSessions, 15000),
-    artifacts = useResource(listArtifacts, 45000),
-    alerts = useResource(recentAlerts, 60000);
+  // Historical review must not start unrelated live SIEM/runtime reads.
+  const savedView = page === "cases" || (page === "investigation" && kind === "artifact");
+  const loadCaps = useCallback((signal: AbortSignal) => savedView ? Promise.resolve(undefined) : discover(signal), [savedView]);
+  const loadSessions = useCallback((signal: AbortSignal) => savedView ? Promise.resolve(undefined) : listSessions(signal), [savedView]);
+  const loadArtifacts = useCallback((signal: AbortSignal) => savedView ? Promise.resolve(undefined) : listArtifacts(signal), [savedView]);
+  const loadAlerts = useCallback((signal: AbortSignal) => savedView ? Promise.resolve(undefined) : recentAlerts(signal), [savedView]);
+  const caps = useResource(loadCaps, savedView ? 0 : 30000),
+    sessions = useResource(loadSessions, savedView ? 0 : 15000),
+    artifacts = useResource(loadArtifacts, savedView ? 0 : 45000),
+    alerts = useResource(loadAlerts, savedView ? 0 : 60000);
+  const snapshotRunId = kind === "artifact" ? undefined : runId;
   const loadSnapshot = useCallback(
     async (signal: AbortSignal) =>
       identifier && kind !== "retrieval"
-        ? getSnapshot(kind, identifier, runId, signal)
+        ? getSnapshot(kind, identifier, snapshotRunId, signal)
         : undefined,
-    [kind, identifier, runId],
+    [kind, identifier, snapshotRunId],
   );
-  const snapshot = useResource(loadSnapshot, 10000),
+  const snapshot = useResource(loadSnapshot, kind === "artifact" ? 0 : 10000),
     base = kind === "retrieval" ? transient : snapshot.data;
   const rawKey = `${kind}/${identifier}/${runId}`;
   const c = useMemo(

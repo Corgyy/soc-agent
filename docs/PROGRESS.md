@@ -9,6 +9,20 @@ Tài liệu này ghi nhận trạng thái phát triển, tiến độ tính năn
 
 ## 📋 Bảng Theo Dõi Tiến Độ Tính Năng
 
+Remediation 2026-11-28 đang thực hiện: RC01 chuẩn hóa refs tại saved reader;
+RC02 giữ partial khi collector lỗi và giữ hits trong response timeout;
+RC06 dừng parser lỗi/đọc lặp có giới hạn, bảo toàn evidence đã lưu.
+RC04 gắn uncertainty cho query rỗng có mapping/keyword đáng ngờ;
+RC03 ghi hash/ID context đã gửi (không coi reference presence là đã đọc full body);
+RC09 công bố total/selected counts và chính sách chọn mẫu narrative/report.
+RC08 đã kiểm thử hash body/provenance, không đổi dedup.
+Kiểm thử mục tiêu: `tests/test_remediation_reliability.py`; regression reader,
+planner, query audit và Web API. Trạng thái/gate và bằng chứng chính nằm trong
+`D:/D/TLCN/TLCN_INVESTIGATION_REMEDIATION_PROMPT_PACK/02_INVESTIGATION_REMEDIATION_LEDGER.md`.
+Chưa nghiệm thu hoặc đồng bộ runtime; không coi đoạn ghi chú này là hoàn thành.
+P04 đang chờ duyệt contract completeness/input provenance theo ranh giới người dùng;
+P05–P07 và Independent Verification cuối chưa được thực hiện.
+
 | STT | Phân hệ / Module | Tính năng / Công việc | Trạng thái | Ngày cập nhật | Bằng chứng / Test Suite | Tài liệu liên quan |
 | :---: | :--- | :--- | :---: | :---: | :--- | :--- |
 | **01** | **Orchestrator** | Xây dựng LangGraph StateGraph hỗ trợ rẽ nhánh song song và State Machine Re-Triage Loop | **Hoàn thành** | 2026-11-15 | `tests/test_adaptive_graph.py` | [docs/architecture/SOC_AGENT_ADAPTIVE_ARCHITECTURE_GUIDE.md](architecture/SOC_AGENT_ADAPTIVE_ARCHITECTURE_GUIDE.md) |
@@ -298,3 +312,6 @@ Backend394PASS/4skip/19subtests; frontend31PASS; TS/Vite/DockerbuildPASS; docdri
 Root cause session -> safe_file -> resolve/abspath on async loop. Shared exact saved snapshot adapter and worker boundaries; lazy checkpoint retrieval; metadata-only initialquerypayload, oneassessment, source descriptors; exactturn/runselectors, turn-qualifiedrefs andbalanced mixed-kind pagination. Reused existing graph/model/JSONstore/readers/cache/components; no newAgent/service/database/guardrails, no model/config/Wazuhrule changes. No Investigation or liveLLM/Q&A in thisround; no commit/push.
 PayloadSQL70,752,432 ->20,745,266bytes; all14,458rawretained. Catalog36.728scold/12.102swarm in finalsample under concurrent read/testload; not a general performancePASS. Preserve intermediate measurements separately. Actual protocol replay2cases/3turns/24validcitations is injected modelcontract only, not reasoning acceptance.
 Next Action: NONE AUTOMATIC. Owner reviews STAB_FINAL_HANDOFF.md, remaining issues and diff. Any live model validation requires owner's later decision; proposed inputs/criteria in handoff. Do not restart phases or run AI after this checkpoint.
+
+[-] WEB-PERF RC16 2026-11-28: saved terminal Case detail avoids runtime calls; query refs collected in one metadata pass; unused triage copy skipped. Detail polling only for running Cases; stale requests aborted. Saved Case/artifact routes disable unrelated live loaders and artifact polling; stable snapshot identity across tabs. No historical evidence reduced. Backend 23 tests and frontend 31 tests passed; final browser acceptance evidence in D:/D/TLCN/THESIS_EVIDENCE_3_3_2_AND_3_4/performance. P04 contract remains paused.
+WEB-PERF verification 2026-11-28: backend36passed, frontend31passed, builds deployed; four saved Cases preserve complete detail payloads and open successfully in registered trials. RC16 TESTED, not VERIFIED: initial intermittent timeout not reproduced and residual outlier documented. Thesis handoff10/11figures; 3.66 screenshot MISSING. Overall NOT COMPLETE; P04 remains paused.

@@ -202,13 +202,15 @@ def _execution_fields(path: Path, array_fields):
             take(",")
 
 
-def execution_metadata(path: Path, include_aggregations=False):
+def execution_metadata(path: Path, include_aggregations=False, include_refs=False):
     """Read all metadata regardless of position, without retaining result arrays."""
     arrays = {"requests", "results", "evidence_refs"} | (set() if include_aggregations else {"aggregations"})
     try:
         from orchestrator.evidence import source_provenance
-        metadata, sources = {}, {}
+        metadata, sources, refs = {}, {}, []
         for key, value, item in _execution_fields(path, arrays):
+            if include_refs and key == "evidence_refs" and item:
+                refs.append(value)
             if key == "results" and item and isinstance(value, dict):
                 record = value.get("_source", value)
                 descriptor = source_provenance(record) if isinstance(record, dict) else {}
@@ -219,6 +221,8 @@ def execution_metadata(path: Path, include_aggregations=False):
             if key not in arrays:
                 metadata[key] = value
         metadata["result_sources"] = list(sources.values())
+        if include_refs:
+            metadata["evidence_refs"] = refs
         return metadata
     except (OSError, ValueError, UnicodeError):
         return None
@@ -269,10 +273,8 @@ def query_results(case_id: str, query_id: str, offset=0, limit=50, root=REPORTS)
 def _queries(directory: Path, triage: Dict[str, Any], metadata_only: bool = False, include_refs: bool = False) -> List[Dict[str, Any]]:
     executions = []
     for path in sorted(directory.glob("query_execution_*.json")):
-        item = execution_metadata(path) if metadata_only else execution_record(path)
+        item = execution_metadata(path, include_refs=include_refs) if metadata_only else execution_record(path)
         if isinstance(item, dict) and item.get("query_id"):
-            if metadata_only and include_refs:
-                item["evidence_refs"] = list(iter_execution_results(path, "evidence_refs"))
             executions.append(item)
     raw = triage.get("query_history")
     if not isinstance(raw, list) or not raw:
@@ -516,7 +518,7 @@ def get_case(case_id: str, root: Path = REPORTS, include_results: bool = True) -
     analyst, case_error = _analyst(directory)
     queries = []
     for turn in directories:
-        context, _ = _read_json(turn / "triage_context.json")
+        context, _ = _read_json(turn / "triage_context.json") if not any(turn.glob("query_execution_*.json")) else ({}, None)
         queries.extend({**q, "turn_directory": str(turn.relative_to(directory))} for q in _queries(turn, context if isinstance(context, dict) else {}, metadata_only=not include_results, include_refs=not include_results))
     report = _report(latest, html)
     detail = dict(summary)

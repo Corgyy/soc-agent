@@ -35,6 +35,20 @@ from orchestrator.llm import (
     generate_mitre_technique_mapping
 )
 
+def _live_search(client, method, *args, **kwargs):
+    """Keep received evidence on transport failure; query audit stays error/partial."""
+    from orchestrator.wazuh_api_client import WazuhQueryError
+    try:
+        return getattr(client, method)(*args, **kwargs)
+    except WazuhQueryError:
+        partial = client.last_query.get("results") or []
+        if method in ("search_alerts_by_ioc", "search_network_events") and args:
+            partial = [event for event in partial if matches_ioc(event, args[0])]
+        client.last_search.update(status="error", partial=bool(partial),
+                                  query_id=client.last_query.get("query_id"))
+        return partial
+
+
 def clean_ioc(raw_ioc: Any) -> str:
     """
     Chuẩn hóa và làm sạch target IOC.
@@ -205,7 +219,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                     "attempts": [{"returned_count": len(live_hits), "candidates_evaluated": len(live_hits)}]
                 }
             elif document_id:
-                live_hits = client.search_by_document_id(
+                live_hits = _live_search(client, "search_by_document_id",
                     document_id,
                     index_pattern=document_index or "wazuh-alerts-*,wazuh-archives-*",
                 )
@@ -221,7 +235,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                     "selectors": {"document_id": document_id, "document_index": document_index},
                 }
             elif source_ip or dest_ip or structured_port:
-                live_hits = client.search_alerts_by_entities(
+                live_hits = _live_search(client, "search_alerts_by_entities",
                     source_ip=source_ip, dest_ip=dest_ip, port=structured_port,
                     rule_id=rule_id, start_time=start_time, end_time=end_time,
                 )
@@ -239,7 +253,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                 }
             elif rule_id:
                 time_range = {"gte": start_time, "lte": end_time} if start_time and end_time else None
-                live_hits = client.search_alerts_by_rule_id(rule_id, time_range=time_range)
+                live_hits = _live_search(client, "search_alerts_by_rule_id", rule_id, time_range=time_range)
                 if ioc and ioc != "unknown_ioc":
                     live_hits = [event for event in live_hits if matches_ioc(event, ioc)]
                 else:
@@ -252,7 +266,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                     "selectors": {"rule_id": rule_id},
                 }
             elif start_time and end_time:
-                candidate_alerts = client.search_alerts_by_time_window(
+                candidate_alerts = _live_search(client, "search_alerts_by_time_window",
                     start_time, end_time, min_level=min_lvl or 0, ioc=ioc
                 )
                 if ioc and ioc != "unknown_ioc":
@@ -282,7 +296,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                     ts_anchor = datetime.now(timezone.utc)
                 t_start = (ts_anchor - timedelta(minutes=window_min)).isoformat()
                 t_end = (ts_anchor + timedelta(minutes=window_min)).isoformat()
-                candidate_alerts = client.search_alerts_by_time_window(t_start, t_end, min_level=min_lvl)
+                candidate_alerts = _live_search(client, "search_alerts_by_time_window", t_start, t_end, min_level=min_lvl)
                 wazuh_search = {
                     "time_range": {"gte": t_start, "lte": t_end},
                     "status": "matched" if candidate_alerts else "not_found",
@@ -305,33 +319,37 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
             else:
                 if target_ts:
                     try:
-                        live_hits = client.search_alerts_by_ioc(
+                        live_hits = _live_search(client, "search_alerts_by_ioc",
                             ioc, target_timestamp=target_ts,
                             window_minutes=user_window, port=ioc_port,
                         )
                     except TypeError:
-                        live_hits = client.search_alerts_by_ioc(ioc, target_timestamp=target_ts)
+                        live_hits = _live_search(client, "search_alerts_by_ioc", ioc, target_timestamp=target_ts)
                 else:
                     try:
-                        live_hits = client.search_alerts_by_ioc(
+                        live_hits = _live_search(client, "search_alerts_by_ioc",
                             ioc, window_minutes=user_window, port=ioc_port
                         )
                     except TypeError:
-                        live_hits = client.search_alerts_by_ioc(ioc)
+                        live_hits = _live_search(client, "search_alerts_by_ioc", ioc)
                 wazuh_search = client.last_search
 
-            if not live_hits and (wazuh_search or {}).get("time_range"):
+            failed_queries = [q for q in client.query_audit if q.get("status") == "error"]
+            if failed_queries:
+                wazuh_search = {**(wazuh_search or {}), "status": "error", "partial": bool(live_hits),
+                                "failed_query_ids": [q.get("query_id") for q in failed_queries]}
+            if not live_hits and not failed_queries and (wazuh_search or {}).get("time_range"):
                 # A zero-alert result is not a zero-telemetry result. Reuse the
                 # existing Indexer boundary without a rule/severity filter.
                 search_range = wazuh_search["time_range"]
                 if original_ioc not in ("unknown_ioc", "None", ""):
-                    live_hits = client.search_network_events(ioc, time_range=search_range)
+                    live_hits = _live_search(client, "search_network_events", ioc, time_range=search_range)
                 else:
                     query = {"size": 500, "query": {"bool": {"filter": [
                         {"range": {client.time_field: client._time_range(search_range)}}]}},
                         "sort": [{client.time_field: {"order": "desc"}}]}
                     client._apply_replay_filter(query)
-                    live_hits = client._query_indexer(query)
+                    live_hits = _live_search(client, "_query_indexer", query)
                     if live_hits:
                         ioc = _derive_ioc_from_events(live_hits)
                 wazuh_search["seed_source"] = "raw_fallback"
@@ -510,7 +528,14 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
                 "inferred_entities": {"attacker_ip": ioc, "victim_ip": "Unknown"},
                 "timeline": {"first_seen": "Unknown", "duration_minutes": 0, "recommended_window_minutes": 10}
             }
+        if mode == "wazuh_live":
+            failed_queries = [q for q in client.query_audit if q.get("status") == "error"]
+            if failed_queries:
+                wazuh_search = {**(wazuh_search or {}), "status": "error", "partial": bool(live_hits),
+                                "failed_query_ids": [q.get("query_id") for q in failed_queries]}
         result["wazuh_search"] = wazuh_search
+        if (wazuh_search or {}).get("status") == "error":
+            result.setdefault("warnings", []).append("Collection failed or is partial; unavailable evidence is not zero matches.")
         if mode == "wazuh_live":
             query_history = client.query_audit
             result["query_history"] = query_history
@@ -1243,7 +1268,7 @@ def host_node(state: CaseState) -> Dict[str, Any]:
             client = WazuhLiveClient()
             client.audit_directory = out_dir
             search_range = (state.get("wazuh_search") or {}).get("time_range")
-            endpoint_hits = client.enrich_endpoint_telemetry(
+            endpoint_hits = _live_search(client, "enrich_endpoint_telemetry",
                 victim_ip, time_range=search_range, agent_ids=agent_ids
             )
             if endpoint_hits:
@@ -1402,7 +1427,7 @@ def network_node(state: CaseState) -> Dict[str, Any]:
             client = WazuhLiveClient()
             client.audit_directory = out_dir
             search_range = (state.get("wazuh_search") or {}).get("time_range")
-            live_net = deduplicate(live_net + client.search_network_events(attacker_ip, time_range=search_range))
+            live_net = deduplicate(live_net + _live_search(client, "search_network_events", attacker_ip, time_range=search_range))
         temp_net = os.path.join(out_dir, "live_wazuh_network.json")
         with open(temp_net, "w", encoding="utf-8") as f:
             json.dump(live_net, f)
@@ -1550,7 +1575,7 @@ def _investigate_evidence_leads(state, records, assessment):
     from pathlib import Path
     from orchestrator.case_store import _read_json, _write_json_atomic, _queries
     from orchestrator.llm import generate_investigation_followup
-    from orchestrator.wazuh_api_client import WazuhLiveClient, query_field_diagnostics
+    from orchestrator.wazuh_api_client import WazuhLiveClient, query_field_diagnostics, query_coverage_uncertain
     from orchestrator.wazuh_query_generator import SCHEMA_DICT
     from orchestrator.evidence import investigation_entities, aggregate_findings
     from orchestrator.case_qa import _trim
@@ -1562,6 +1587,8 @@ def _investigate_evidence_leads(state, records, assessment):
     leads, agent_findings, outcome = [], [], None
     attempted = set()
     planner_updates = []
+    protocol_failures = 0
+    action_counts = {}
     while True:
         queries = _queries(directory, {})
         samples = {}
@@ -1606,22 +1633,34 @@ def _investigate_evidence_leads(state, records, assessment):
         try:
             plan = generate_investigation_followup(context)
         except json.JSONDecodeError as exc:
+            protocol_failures += 1
             outcome = {"status": "planner_response_error", "error": str(exc),
                        "reason": "Previous response was not valid JSON. Return a concise valid JSON update and next query or explicit stop."}
             _write_json_atomic(directory / "investigation_leads.json", {
                 "leads": leads, "agent_findings": agent_findings, "last_outcome": outcome, "stop_reason": None})
-            continue
+            if protocol_failures < 3:
+                continue
+            plan = None
+            stop_reason = "Planner stopped after 3 consecutive invalid responses; investigation incomplete."
         except Exception as exc:
             if type(exc).__name__ == "LengthFinishReasonError":
+                protocol_failures += 1
                 outcome = {"status": "planner_response_error", "error": "Provider response was truncated",
                            "reason": "Return only incremental business updates and the next query or explicit stop. Do not repeat unchanged evidence, leads or source catalog."}
                 _write_json_atomic(directory / "investigation_leads.json", {
                     "leads": leads, "agent_findings": agent_findings, "last_outcome": outcome, "stop_reason": None})
-                continue
+                if protocol_failures < 3:
+                    continue
             plan = None
             code = getattr(exc, "status_code", None)
             outcome = {"status": "provider_error", "error_type": type(exc).__name__, "http_status": code}
             stop_reason = f"Follow-up planner unavailable: {type(exc).__name__}" + (f" (HTTP {code})" if code else "")
+        if plan is not None:
+            protocol_failures = 0
+            action = json.dumps([len(records), plan.get("read_saved"), plan.get("next_query")], sort_keys=True, default=str)
+            action_counts[action] = action_counts.get(action, 0) + 1
+            if action_counts[action] >= 3:
+                stop_reason = "Planner repeated the same action without progress; investigation incomplete."
         planner_updates.append({"sequence": len(planner_updates)+1, "plan": plan,
                                 "last_outcome_status": (outcome or {}).get("status"),
                                 "event_count": len(records), "query_count": len(queries)})
@@ -1696,6 +1735,9 @@ def _investigate_evidence_leads(state, records, assessment):
                        "result_entities": _planner_entity_preview(investigation_entities(result)),
                        "result_records": [{**_planner_preview(record), "_evidence": record.get("_evidence")} for record in result] if len(result) <= 48 else _source_result_samples(result),
                        "result_records_sampled": True, "saved_result_count": len(result)}
+            if not result and query_coverage_uncertain(diagnostics):
+                outcome.update(status="coverage_uncertain",
+                               reason="Empty result with ambiguous field/mapping semantics does not establish absence. Refine the query or retain the coverage gap.")
         except Exception as exc:
             result = client.last_query.get("results") or []
             outcome = {"status": "error", "query_id": client.last_query.get("query_id"), "error_type": type(exc).__name__, "error": client.last_query.get("error"), "field_diagnostics": diagnostics,
@@ -1950,7 +1992,12 @@ def _report_live_case(state: CaseState) -> Dict[str, Any]:
     assessment["investigation_coverage"] = coverage
     content.extend(["", "## Phạm vi nguồn, thực thể và truy vấn", "",
                     "Catalog là dữ liệu có sẵn trong phạm vi, không chứng minh tất cả nguồn đều liên quan hoặc đã được điều tra.",
-                    "Không truy vấn khác với không có dữ liệu. Chi tiết đầy đủ: source_discovery.json và query_execution_*.json."])
+                    "Không truy vấn khác với không có dữ liệu. Chi tiết đầy đủ: source_discovery.json và query_execution_*.json.",
+                    "Diễn giải LLM là mẫu, không phải phân tích toàn bộ: tối đa 48 finding, 15 tiến trình và 48 quan hệ mỗi loại. "
+                    "Finding/tiến trình dùng thứ tự ưu tiên hiện có; quan hệ dùng thứ tự đã lưu. "
+                    "Tổng đã lưu: " + json.dumps({key: len(assessment.get(key) or []) for key in
+                        ("findings", "processes", "connections", "authentication", "lineage")}, ensure_ascii=False) +
+                    ". Xem toàn bộ record qua saved evidence/pagination, kể cả các record ngoài mẫu."])
     for entry in (discovery or {}).get("sources", []):
         content.append("- Source/host available: " + json.dumps(entry["identity"], ensure_ascii=False) + "; documents=" + str(entry["document_count"]))
     for choice in (discovery or {}).get("source_assessment", []):
