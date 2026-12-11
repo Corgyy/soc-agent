@@ -1,5 +1,5 @@
 import {ContentText} from "./ContentLanguage";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ReactFlow, Background, Controls, MarkerType } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { apiRead } from "../data/live";
@@ -10,16 +10,22 @@ export function WorkflowView({
   runStatus,
   threadId,
   runId,
+  onExecution,
 }: {
   execution: Json[];
   runStatus?: string;
   threadId?: string;
   runId?: string;
+  onExecution?: (steps: Json[]) => void;
 }) {
-  const loadExecution = useCallback((signal: AbortSignal) => threadId && runId
+  const loadExecution = useCallback((signal: AbortSignal) => execution.length ? Promise.resolve({execution}) : threadId && runId
     ? apiRead(`web/sessions/${encodeURIComponent(threadId)}?run_id=${encodeURIComponent(runId)}&include_execution=1`, signal)
-    : Promise.resolve({execution}), [threadId, runId]);
+    : Promise.resolve({execution}), [threadId, runId, execution]);
   const recorded = useResource(loadExecution, 0);
+  useEffect(() => {
+    const steps = (recorded.data as Json | undefined)?.execution;
+    if (steps?.length) onExecution?.(steps);
+  }, [recorded.data, onExecution]);
   const steps = execution.length ? execution : (recorded.data as Json | undefined)?.execution || [];
   const load = useCallback(
       (signal: AbortSignal) => apiRead("web/workflow", signal),

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 export function useResource<T>(
   loader: (signal: AbortSignal) => Promise<T>,
   interval = 30000,
+  shouldPoll?: (data: T) => boolean,
 ) {
   type State = {
     data?: T;
@@ -22,7 +23,8 @@ export function useResource<T>(
       timer: ReturnType<typeof setTimeout>,
       controller: AbortController | undefined,
       failures = 0,
-      version = 0;
+      version = 0,
+      pollAllowed = true;
     async function load() {
       const call = ++version;
       if (!active) return;
@@ -39,6 +41,7 @@ export function useResource<T>(
       );
       try {
         const data = await loader(controller.signal);
+        pollAllowed = shouldPoll ? shouldPoll(data) : true;
         if (active && call === version) {
           setState({
             data,
@@ -62,7 +65,7 @@ export function useResource<T>(
           }));
         }
       }
-      if (active && call === version && interval)
+      if (active && call === version && interval && pollAllowed)
         timer = setTimeout(
           load,
           Math.min(interval * 2 ** Math.min(failures, 3), 180000),
@@ -70,7 +73,7 @@ export function useResource<T>(
     }
     load();
     const visible = () => {
-      if (!document.hidden) {
+      if (!document.hidden && interval && pollAllowed) {
         clearTimeout(timer);
         load();
       }
@@ -83,7 +86,7 @@ export function useResource<T>(
       controller?.abort();
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [loader, interval, revision]);
+  }, [loader, interval, revision, shouldPoll]);
   return {
     ...state,
     data: state.loader === loader ? state.data : undefined,

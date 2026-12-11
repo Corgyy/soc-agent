@@ -88,12 +88,17 @@ def _with_debugger(fn, reset_first: bool = False):
             except Exception:
                 if state.get("output_dir"):
                     record_lifecycle(state, fn.__name__, "failed")
+                    from orchestrator.case_presentation import ensure_run_presentation
+                    ensure_run_presentation(state["output_dir"])
                 raise
             if isinstance(result, dict):
                 merged = {**state, **result}
                 if merged.get("output_dir"):
                     terminal = fn.__name__ in ("report_node", "reject_input_node", "close_benign_node")
                     record_lifecycle(merged, fn.__name__, "completed" if terminal else "running")
+                    if terminal and fn.__name__ != "reject_input_node":
+                        from orchestrator.case_presentation import ensure_run_presentation
+                        ensure_run_presentation(merged["output_dir"])
             return result
     return wrapper
 

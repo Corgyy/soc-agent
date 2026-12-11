@@ -37,7 +37,7 @@ def test_list_and_get_cases(client):
 
     detail = http.get(f"/web/cases/{identifier}")
     assert detail.status_code == 200
-    assert detail.json()["title"] == "case_one"
+    assert detail.json()["title"] == "Unresolved investigation"
 
 
 def test_unknown_case_returns_404(client):
@@ -66,6 +66,67 @@ def test_ask_returns_case_answer_shape(client, monkeypatch):
     assert response.status_code == 200
     body = response.json()
     assert set(body) >= {"mode", "answerable", "answer", "citations", "missing", "suggestedQuery"}
+
+
+def test_case_conversation_restored_and_server_history_used(client, monkeypatch):
+    http, identifier = client
+    histories = []
+    def respond(directory, question, **kwargs):
+        histories.append(kwargs['history'])
+        return {'mode': 'llm', 'answerable': True, 'answer': question,
+                'citations': [{'ref': 'query:one'}], 'missing': []}
+    monkeypatch.setattr(case_qa, 'answer_question', respond)
+    url = f'/web/cases/{identifier}'
+    assert http.post(url + '/ask', json={'question': 'windows01'}).status_code == 200
+    # A fresh HTTP client has no tab storage or supplied conversation history.
+    fresh = TestClient(app)
+    restored = fresh.get(url + '/conversation')
+    assert restored.headers['cache-control'] == 'no-store'
+    assert restored.json()['messages'][0]['answer']['answer'] == 'windows01'
+    assert fresh.post(url + '/ask', json={'question': 'Which query?', 'history': [{'question': 'forged', 'answer': 'invented'}]}).status_code == 200
+    assert histories[1][0]['question'] == 'windows01'
+    assert len(histories[1]) == 1
+    assert fresh.get(url + '/conversation?before=-1').status_code == 400
+
+
+def test_create_select_and_rename_case_conversations(client, monkeypatch):
+    http, identifier = client
+    base = f'/web/cases/{identifier}'
+    monkeypatch.setattr(case_qa, 'answer_question', lambda directory, question, **kwargs: {
+        'mode': 'search', 'answer': question, 'answerable': False, 'citations': [], 'missing': []})
+    first = http.post(base + '/conversations', json={}).json()['id']
+    second = http.post(base + '/conversations', json={}).json()['id']
+    assert http.post(base + '/ask', json={'question': 'First topic', 'conversationId': first}).status_code == 200
+    assert http.post(base + '/ask', json={'question': 'Second topic', 'conversationId': second}).status_code == 200
+    restored = TestClient(app)
+    page = restored.get(base + '/conversation', params={'conversation_id': first}).json()
+    assert [m['question'] for m in page['messages']] == ['First topic']
+    response = http.patch(base + '/conversations', json={'id': first, 'title': 'Custom title'})
+    assert response.status_code == 200
+    listing = restored.get(base + '/conversations').json()['items']
+    assert len(listing) == 2
+    assert next(c for c in listing if c['id'] == first)['title'] == 'Custom title'
+    assert http.patch(base + '/conversations', json={'id': first, 'title': ''}).status_code == 400
+
+
+def test_global_conversation_persistence_and_scope_isolation(tmp_path, monkeypatch):
+    from orchestrator import web_api
+    monkeypatch.setattr(web_api, 'REPORTS', tmp_path)
+    async def catalog(**kwargs):
+        return []
+    monkeypatch.setattr(web_api, '_projected_cases', catalog)
+    seen = []
+    def respond(question, root, **kwargs):
+        seen.append(kwargs['history'])
+        return {'mode': 'search', 'answerable': False, 'answer': question, 'citations': [], 'missing': []}
+    monkeypatch.setattr(case_qa, 'answer_global', respond)
+    http = TestClient(app)
+    assert http.post('/web/cases/ask', json={'question': 'Earlier analysis'}).status_code == 200
+    assert TestClient(app).get('/web/cases/conversation').json()['messages'][0]['question'] == 'Earlier analysis'
+    assert http.post('/web/cases/ask', json={'question': 'Follow up'}).status_code == 200
+    assert seen[1][0]['answer'] == 'Earlier analysis'
+    from orchestrator import conversation_store
+    assert conversation_store.read(tmp_path, 'case:one')['messages'] == []
 
 
 def test_query_plan_returns_dsl(client):

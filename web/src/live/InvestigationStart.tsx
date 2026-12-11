@@ -27,12 +27,11 @@ export function StartPanel({
   return (
     <section className="panel start-panel">
       <div className="section-heading">
-        <h3>{caseId ? "Continue this investigation" : "Start a live investigation"}</h3>
-        <span className="badge">Existing LangGraph agent</span>
+        <h3>{caseId ? "Tiếp tục điều tra" : "Điều tra mới"}</h3>
       </div>
       <p className="muted">
-        Investigate an IOC or hunt within an event time range.
-        Timezone: {Intl.DateTimeFormat().resolvedOptions().timeZone}. The existing Agent saves queries and evidence to the Case Store.
+        Chọn IOC và khoảng thời gian cần kiểm tra.
+        Múi giờ: {Intl.DateTimeFormat().resolvedOptions().timeZone}.
       </p>
       <div className="toolbar">
         <input
@@ -49,7 +48,7 @@ export function StartPanel({
           onChange={(e) => setStart(e.target.value)}
         />
         <input aria-label="Investigation end" type="datetime-local" step="0.001" value={end} onChange={e => setEnd(e.target.value)} />
-        <input aria-label="Investigation objective" placeholder="Investigation objective / follow-up question" value={objective} onChange={e => setObjective(e.target.value)} />
+        <input aria-label="Investigation objective" placeholder="Mục tiêu cần làm rõ" value={objective} onChange={e => setObjective(e.target.value)} />
         <button
           className="primary"
           disabled={busy || !start || !end}
@@ -75,7 +74,7 @@ export function StartPanel({
           }}
         >
           <Play size={15} />
-          {busy ? "Starting…" : "Start investigation"}
+          {busy ? "Đang khởi chạy…" : "Khởi chạy"}
         </button>
       </div>
       {error && <p role="alert" className="inline-error">{error}</p>}

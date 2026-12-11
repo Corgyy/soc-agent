@@ -28,9 +28,16 @@ export interface CaseQuery {
   status?: string | null;
   total_candidates?: number | null;
 }
+export type TitleProvenance = {source?:string;generationStatus?:string;method?:string;model?:string;generated_at?:string;run_id?:string;turn_id?:string;thread_id?:string;source_fingerprint?:string;reviewed?:boolean;field?:string;kinds?:string[];stalePresentation?:boolean};
 export interface CaseSummary {
+  titleProvenance?:TitleProvenance;
+  caseSummary?: string;
+  investigationSummary?: string;
+  category?: string;
   id: string;
   title: string;
+  turnCount: number;
+  resultStatus: string | null;
   mode: string;
   reportMode: string | null;
   ioc: string | null;
@@ -92,6 +99,12 @@ export function mapCaseSummary(raw: unknown): CaseSummary {
   return {
     id: text(r.id),
     title: text(r.title),
+    titleProvenance: r.titleProvenance && typeof r.titleProvenance === "object" ? r.titleProvenance as TitleProvenance : undefined,
+    caseSummary: text(r.caseSummary) || undefined,
+    investigationSummary: text(r.investigationSummary) || undefined,
+    category: text(r.category) || undefined,
+    turnCount: number(r.turnCount),
+    resultStatus: typeof r.resultStatus === "string" ? r.resultStatus : null,
     mode: text(r.mode, "unknown"),
     reportMode: typeof r.reportMode === "string" ? r.reportMode : null,
     ioc: typeof r.ioc === "string" ? r.ioc : null,

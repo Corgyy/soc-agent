@@ -1,6 +1,8 @@
+import {TitleProvenance} from "./TitleProvenance";
 import {sourceName} from "../data/normalize";
 import {ContentText} from "./ContentLanguage";
-import { useEffect, useState } from "react";
+import { formatTimeWindow, formatUtcTimestamp, statusTone } from "./displayFormat";
+import { useEffect, useRef, useState } from "react";
 import { GlobalCaseQuery } from "./GlobalCaseQuery";
 import { SavedQuery } from "./SavedQuery";
 import { GroupedFinding } from "./GroupedFinding";
@@ -36,9 +38,11 @@ type CitationPeek = {
 export function CasesWorkspace({
   caseId,
   onOpenCase,
+  refreshRevision = 0,
 }: {
   caseId?: string;
   onOpenCase: (id: string) => void;
+  refreshRevision?: number;
 }) {
   const [items, setItems] = useState<CaseSummary[]>([]);
   const [listState, setListState] = useState("loading");
@@ -60,9 +64,15 @@ export function CasesWorkspace({
   const [peek, setPeek] = useState<CitationPeek>();
   const [event, setEvent] = useState<Record<string, any>>();
   const [section,setSection]=useState("overview");
+  const [loadedSections,setLoadedSections]=useState<Record<string,boolean>>({});
+  const [sectionLoading,setSectionLoading]=useState(false);
+  const [sectionError,setSectionError]=useState("");
+  const [sectionRetry,setSectionRetry]=useState(0);
   const [findingSearch, setFindingSearch] = useState("");
   const [findingPage, setFindingPage] = useState(0);
   const [trace, setTrace] = useState<Record<string, any>>();
+  const currentCase=useRef(caseId); currentCase.current=caseId;
+  const refreshedList=useRef(refreshRevision);
 
   useEffect(() => {
     let active = true;
@@ -70,11 +80,13 @@ export function CasesWorkspace({
     const controller = new AbortController();
     async function refresh() {
       try {
-        const result = await listCases(controller.signal);
-        if (active) setItems(result.items.map(mapCaseSummary));
+        if (!caseId) {
+          const result = await listCases(controller.signal);
+          if (active) setItems(result.items.map(mapCaseSummary));
+        }
         if (caseId && detail?.runStatus === "running") {
           const raw = await getCase(caseId, controller.signal);
-          if (active) setDetail(mapCaseDetail(raw));
+          if (active) {setDetail(current=>mapCaseDetail({...current,...raw as object}));setLoadedSections({});setSectionRetry(n=>n+1);}
         }
       } catch (e) {
         if (active) setListError((e as Error).message);
@@ -87,10 +99,13 @@ export function CasesWorkspace({
 
   useEffect(() => {
     setEvent(undefined);
+    if (caseId) return;
     let active = true;
     const controller = new AbortController();
     setListState("loading");
-    listCases(controller.signal)
+    const force=refreshedList.current!==refreshRevision;
+    refreshedList.current=refreshRevision;
+    listCases(controller.signal, force)
       .then((result) => {
         if (!active) return;
         setItems(result.items.map(mapCaseSummary));
@@ -105,7 +120,7 @@ export function CasesWorkspace({
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [caseId, refreshRevision]);
 
   useEffect(() => {
     if (!caseId) {
@@ -116,6 +131,8 @@ export function CasesWorkspace({
     let active = true;
     const controller = new AbortController();
     setFindingPage(0);
+    setSection("overview");
+    setLoadedSections({});
     setFindingSearch("");
     setTrace(undefined);
     setPeek(undefined);
@@ -146,7 +163,18 @@ export function CasesWorkspace({
       active = false;
       controller.abort();
     };
-  }, [caseId]);
+  }, [caseId, refreshRevision]);
+
+  useEffect(()=>{
+    if (!caseId || detailState!=="ready" || ["overview","ask"].includes(section) || loadedSections[section]) return;
+    const controller=new AbortController(); let active=true;
+    setSectionLoading(true); setSectionError("");
+    apiRead(`web/cases/${encodeURIComponent(caseId)}?section=${section}`,controller.signal)
+      .then(payload=>{if(active){setDetail(current=>mapCaseDetail({...current,...payload}));setLoadedSections(current=>({...current,[section]:true}));}})
+      .catch(error=>{if(active)setSectionError((error as Error).message);})
+      .finally(()=>{if(active)setSectionLoading(false);});
+    return ()=>{active=false;controller.abort();setSectionLoading(false);};
+  },[caseId,section,detailState,refreshRevision,sectionRetry]);
 
   const visible = items.filter((item) => {
     const text = `${item.title} ${item.ioc || ""} ${item.victimIp || ""} ${item.attackerIp || ""}`.toLowerCase();
@@ -241,14 +269,32 @@ export function CasesWorkspace({
         <div className="case-rows">
           {visible.map((item) => (
             <button className="case-row" key={item.id} onClick={() => onOpenCase(item.id)}>
-              <strong>{item.title}</strong>
-              <span>{item.ioc || "no IOC"} · {item.mode}</span>
-              <span>
-                {item.findingCount} findings · {item.queryCount} queries
-                {item.integrity === "changed" ? " · evidence changed" : ""}
-              </span>
-              <span className="badge">{item.analystStatus}</span>
-              {item.runStatus && <span className="badge">{item.runStatus}</span>}
+              <div className="case-row-head">
+                <strong className="case-row-title">{item.title}</strong>
+                <div className="case-row-badges">
+                  {item.runStatus && (
+                    <span className={`badge badge--${statusTone(item.runStatus)}`}>{item.runStatus}</span>
+                  )}
+                  {item.resultStatus && (
+                    <span className={`badge badge--${statusTone(item.resultStatus)}`}>{item.resultStatus}</span>
+                  )}
+                  <span className={`badge badge--${statusTone(item.analystStatus)}`}>{item.analystStatus}</span>
+                  {item.integrity === "changed" && (
+                    <span className="badge badge--warn">evidence changed</span>
+                  )}
+                </div>
+              </div>
+              {item.caseSummary && (
+                <p className="case-row-summary"><ContentText text={item.caseSummary}/></p>
+              )}
+              {item.category && <div className="case-row-category">{item.category}</div>}
+              <div className="case-row-meta">
+                <span>IOC: {item.ioc || "None"}</span>
+                <span>Mode: {item.mode}</span>
+                <span>{item.findingCount} findings · {item.queryCount} queries · {item.turnCount} turn(s)</span>
+                <span>Window: {formatTimeWindow(item.window)}</span>
+                <span>Updated: {formatUtcTimestamp(item.updatedAt)}</span>
+              </div>
             </button>
           ))}
         </div>
@@ -280,8 +326,12 @@ export function CasesWorkspace({
           <span className="badge">{detail.mode}</span>
           <span className="badge">{detail.integrity}</span>
         </div>
-        <h3>{detail.title}</h3>
+        <h3>{detail.title}</h3><TitleProvenance value={detail.titleProvenance}/>
+        {detail.caseSummary && <p><ContentText text={detail.caseSummary}/></p>}
+        {section === "overview" && detail.investigationSummary && <section className="panel"><h4>Investigation Summary</h4><p><ContentText text={detail.investigationSummary}/></p></section>}
         <nav className="toolbar" aria-label="Case sections">{["overview","queries","findings","leads","ask","report"].map(name=><button key={name} aria-pressed={section===name} onClick={()=>setSection(name)}>{name === "ask" ? "Ask this Case" : name.charAt(0).toUpperCase()+name.slice(1)}</button>)}</nav>
+        {sectionLoading && <p role="status">Đang tải nội dung…</p>}
+        {sectionError && <p className="inline-error">{sectionError} <button onClick={()=>setSectionRetry(n=>n+1)}>Thử lại</button></p>}
         {section === "overview" && <><p><ContentText text={`Assessment: ${detail.assessment.requires_investigation ? "Evidence requires investigation" : "Review saved evidence and unresolved questions"}. Model observations: ${detail.modelObservationCount}.`}/></p>{(detail.assessment.telemetry_gaps||[]).map((gap:string)=><p className="gap" key={gap}><ContentText text={gap}/></p>)}
         <details><summary>Source coverage and selection</summary>{(detail.sourceDiscovery.sources||[]).map((source:any,i:number)=><p key={i}>{sourceName((Object.keys(source.source_descriptor || {}).length ? source.source_descriptor : null) || source.examples?.[0]?._source || source.examples?.[0] || {event:{dataset:source.identity?.["event.dataset"]},decoder:{name:source.identity?.["decoder.name"]}})} · {source.document_count} available documents · {JSON.stringify(source.identity)}</p>)}{(detail.sourceDiscovery.source_assessment||[]).map((choice:any,i:number)=><p key={i}>{choice.source}: {choice.decision} — <ContentText text={choice.reason}/></p>)}</details></>}
         <div className="toolbar"><a href={`#investigation/artifact/${encodeURIComponent(detail.artifactId)}`}>Open investigation result / timeline / relationships</a><a href="#reports">Reports</a></div>
@@ -339,8 +389,9 @@ export function CasesWorkspace({
       </section>
 
       {section === "queries" && <section className="panel"><h3>Executed queries ({detail.queries.length})</h3>
-        {!detail.queries.length && <p className="gap"><ContentText text={"Query history was not recorded for this legacy Case."}/></p>}
-        {detail.queries.map((query,index)=><SavedQuery key={query.query_id || index} caseId={caseId} query={query} onEvent={setEvent}
+        {loadedSections.queries && !detail.queries.length && <p className="gap"><ContentText text={"Query history was not recorded for this legacy Case."}/></p>}
+        {detail.queries.map((query,index)=><SavedQuery key={query.query_id || index} caseId={caseId} query={query} onEvent={setEvent} findingsLoaded={!!loadedSections.findings}
+          onLoadFindings={async()=>{const payload=await apiRead(`web/cases/${encodeURIComponent(caseId)}?section=findings`);if(currentCase.current===caseId){setDetail(current=>mapCaseDetail({...current,...payload}));setLoadedSections(current=>({...current,findings:true}));}}}
           findings={detail.findings.filter(f=>(f.evidence_refs||[]).some((r:any)=>query.evidence_refs?.some(q=>q.id===r.id&&q.index===r.index)))} />)}
       </section>}
       {event && <div className="drawer-backdrop" onClick={()=>setEvent(undefined)}><aside className="inspector" role="dialog" aria-label="Case event details" onClick={e=>e.stopPropagation()}><button onClick={()=>setEvent(undefined)}>Close event</button><EventDetails event={event}/></aside></div>}
@@ -349,7 +400,8 @@ export function CasesWorkspace({
         <p><ContentText text={`${detail.observationCount} observations; ${detail.eventCount ?? "Unknown"} normalized events. Groups are not counts of confirmed threats.`}/></p>
         <div className="toolbar"><input aria-label="Filter findings" placeholder="Search finding or evidence" value={findingSearch} onChange={e=>{setFindingSearch(e.target.value);setFindingPage(0);}} />
         <button disabled={page===0} onClick={()=>setFindingPage(page-1)}>Previous findings</button><span>Page {page+1}/{Math.max(1,Math.ceil(filteredFindings.length/30))}</span><button disabled={(page+1)*30>=filteredFindings.length} onClick={()=>setFindingPage(page+1)}>Next findings</button></div>
-        {filteredFindings.slice(page*30,(page+1)*30).map((f,i)=><GroupedFinding key={page*30+i} finding={f} queries={detail.queries} onCitation={openCitation} />)}
+        {filteredFindings.slice(page*30,(page+1)*30).map((f,i)=><GroupedFinding key={page*30+i} finding={f} queries={detail.queries} onCitation={openCitation} queriesLoaded={!!loadedSections.queries}
+          onLoadQueries={async()=>{const payload=await apiRead(`web/cases/${encodeURIComponent(caseId)}?section=queries`);if(currentCase.current===caseId){setDetail(current=>mapCaseDetail({...current,...payload}));setLoadedSections(current=>({...current,queries:true}));}}} />)}
       </section>}
       <div hidden={section!=="ask"}><GlobalCaseQuery key={caseId} caseId={caseId} onCitation={openCitation}/></div>
       {peek && <div className="drawer-backdrop" onClick={()=>setPeek(undefined)}><aside className="inspector" role="dialog" aria-label="Saved citation details" onClick={e=>e.stopPropagation()}>

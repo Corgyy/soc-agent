@@ -70,7 +70,8 @@ def reports(tmp_path):
 
 
 def test_list_uses_triage_identity_when_html_conflicts(reports):
-    items = {item["title"]: item for item in list_cases(root=reports)}
+    by_id = {item["id"]: item for item in list_cases(root=reports)}
+    items = {name: by_id[case_id_for(reports / name, root=reports)] for name in ("mixed_case", "core_case", "empty_case")}
 
     mixed = items["mixed_case"]
     assert mixed["ioc"] == "10.10.40.10"
@@ -82,20 +83,23 @@ def test_list_uses_triage_identity_when_html_conflicts(reports):
 
 
 def test_finding_count_prefers_standalone_assessment(reports):
-    items = {item["title"]: item for item in list_cases(root=reports)}
+    by_id = {item["id"]: item for item in list_cases(root=reports)}
+    items = {name: by_id[case_id_for(reports / name, root=reports)] for name in ("mixed_case", "core_case", "empty_case")}
 
     assert items["mixed_case"]["findingCount"] == 20
 
 
 def test_query_history_falls_back_to_query_trace(reports):
-    items = {item["title"]: item for item in list_cases(root=reports)}
+    by_id = {item["id"]: item for item in list_cases(root=reports)}
+    items = {name: by_id[case_id_for(reports / name, root=reports)] for name in ("mixed_case", "core_case", "empty_case")}
 
     assert items["core_case"]["queryCount"] == 2
     assert items["empty_case"]["queryCount"] == 0
 
 
 def test_window_uses_findings_not_first_seen(reports):
-    items = {item["title"]: item for item in list_cases(root=reports)}
+    by_id = {item["id"]: item for item in list_cases(root=reports)}
+    items = {name: by_id[case_id_for(reports / name, root=reports)] for name in ("mixed_case", "core_case", "empty_case")}
 
     assert items["core_case"]["window"] == {
         "start": "2026-11-13T07:23:15+00:00",
@@ -104,7 +108,8 @@ def test_window_uses_findings_not_first_seen(reports):
 
 
 def test_partial_case_is_still_listed(reports):
-    items = {item["title"]: item for item in list_cases(root=reports)}
+    by_id = {item["id"]: item for item in list_cases(root=reports)}
+    items = {name: by_id[case_id_for(reports / name, root=reports)] for name in ("mixed_case", "core_case", "empty_case")}
 
     empty = items["empty_case"]
     assert empty["analystStatus"] == "new"

@@ -36,6 +36,29 @@ def test_case_scope_cannot_read_other_case_queries(tmp_path):
     assert 'unique-b' not in prompts[0]
 
 
+def test_historical_answer_does_not_replace_reloaded_query_or_validate_old_refs(tmp_path):
+    directory = make_case(tmp_path, 'a', 'current-query')
+    recorded = directory / 'query_execution_a.json'
+    history = [{'question': 'What happened?', 'answer': 'Old success conclusion',
+                'citations': [{'ref': 'query:deleted-query'}]}]
+    prompts = []
+    def model(prompt):
+        prompts.append(prompt)
+        return json.dumps({'answerable': True, 'answer': 'Old success conclusion',
+                           'citations': ['query:deleted-query']})
+    result = case_qa.answer_question(directory, 'Explain query', llm_call=model, history=history)
+    assert 'current-query' in prompts[0] and 'Old success conclusion' in prompts[0]
+    assert result['answerable'] is False and result['citations'] == []
+    assert result['answer'] != 'Old success conclusion'
+    payload = json.loads(recorded.read_text())
+    payload['query_id'] = 'changed-query'
+    payload['query'] = {'query': {'term': {'user': 'changed-query'}}}
+    recorded.write_text(json.dumps(payload))
+    prompts.clear()
+    case_qa.answer_question(directory, 'Explain query', llm_call=model, history=history)
+    assert 'changed-query' in prompts[0] and 'current-query' not in prompts[0]
+
+
 def test_global_api_uses_store_not_graph_or_siem(tmp_path, monkeypatch):
     make_case(tmp_path, 'a', 'a')
     monkeypatch.setattr(web_api, 'REPORTS', tmp_path)
@@ -71,7 +94,7 @@ def test_global_can_read_specific_case_without_loading_other_evidence(tmp_path):
     case_qa.answer_global('Explain this investigation', root=tmp_path, llm_call=model)
     assert 'private-query-first' in prompts[1]
     assert 'private-query-second' not in prompts[1]
-    assert 'second' in prompts[0]  # complete catalog before model-directed reads
+    assert case_id_for(tmp_path / 'second', root=tmp_path) in prompts[0]  # complete catalog before model-directed reads
 
 
 def test_plural_queries_retrieves_executions_with_lifecycle(tmp_path):

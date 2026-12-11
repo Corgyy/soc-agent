@@ -217,109 +217,159 @@ class WazuhLiveClient:
 
         return res
 
+    def enable_partitioned_scope(self):
+        """Explicit investigation scopes may span multiple bounded searches."""
+        self.cfg['partition_time_ranges'] = True
+        self._time_range = self._scope_range
+
+    @staticmethod
+    def _scope_range(value=None):
+        if value is None:
+            return WazuhLiveClient._time_range(None)
+        start = datetime.fromisoformat(value['gte'].replace('Z', '+00:00'))
+        end = datetime.fromisoformat(value['lte'].replace('Z', '+00:00'))
+        if start.tzinfo is None or end.tzinfo is None or end <= start:
+            raise ValueError('Time scope must be positive and include timezones')
+        return {'gte': start.astimezone(timezone.utc).isoformat(), 'lte': end.astimezone(timezone.utc).isoformat()}
+
+    def _physical_queries(self, query):
+        # Size-zero/aggregation requests retain one whole-scope measurement;
+        # arbitrary aggregations cannot be merged correctly across time slices.
+        if not self.cfg.get('partition_time_ranges') or query.get('aggs') or query.get('aggregations') or query.get('size') == 0:
+            return [deepcopy(query)]
+        ranges = []
+        def walk(node):
+            if isinstance(node, list):
+                for item in node: walk(item)
+            elif isinstance(node, dict):
+                bounds = (node.get('range') or {}).get(self.time_field)
+                if isinstance(bounds, dict) and bounds.get('gte') and (bounds.get('lte') or bounds.get('lt')):
+                    try:
+                        begin = datetime.fromisoformat(bounds['gte'].replace('Z', '+00:00'))
+                        end = datetime.fromisoformat((bounds.get('lte') or bounds['lt']).replace('Z', '+00:00'))
+                        if begin.tzinfo and end.tzinfo: ranges.append((end-begin, bounds, begin, end))
+                    except (ValueError, TypeError, AttributeError): pass
+                for key, child in node.items():
+                    if key not in ("must_not", "should"): walk(child)
+        walk(query.get('query'))
+        if not ranges: return [deepcopy(query)]
+        duration, original, begin, end = max(ranges, key=lambda item: item[0])
+        if duration <= timedelta(days=14): return [deepcopy(query)]
+        spans = []
+        cursor = begin
+        while cursor < end:
+            until = min(cursor + timedelta(days=14), end)
+            spans.append({'gte': cursor.isoformat(), 'lte' if until == end and 'lte' in original else 'lt': until.isoformat()})
+            cursor = until
+        queries = []
+        for span in reversed(spans):
+            physical = deepcopy(query)
+            replaced = False
+            def replace(node):
+                nonlocal replaced
+                if isinstance(node, list):
+                    for item in node: replace(item)
+                elif isinstance(node, dict):
+                    if not replaced and (node.get('range') or {}).get(self.time_field) == original:
+                        node['range'][self.time_field] = span
+                        replaced = True
+                    for key, child in node.items():
+                        if key not in ("must_not", "should"): replace(child)
+            replace(physical.get('query'))
+            queries.append(physical)
+        return queries
+
     def _query_indexer(self, dsl_query: Dict[str, Any], index_pattern: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Read paginated alerts and raw events, preserving index/document IDs."""
-        index_pattern = index_pattern or self.cfg.get("index_pattern", "wazuh-alerts-*,wazuh-archives-*")
-        limit = min(max(1, int(self.cfg.get("max_events", 5000))), 50000)
-        scroll_id = None
+        """Audited, paginated reads; long investigation scopes use disjoint slices."""
+        index_pattern = index_pattern or self.cfg.get('index_pattern', 'wazuh-alerts-*,wazuh-archives-*')
+        limit = min(max(1, int(self.cfg.get('max_events', 5000))), 50000)
         query = deepcopy(dsl_query)
-        query["size"] = min(query.get("size", 500), limit)
-        query["track_total_hits"] = True
-        audit = {"query_id": str(uuid4()), "dedup_policy": "owner-id-time-data-full_log-v2", "tool": "WazuhLiveClient._query_indexer",
-                 "purpose": self.query_context.get("purpose") or "Retrieve SIEM evidence using the recorded DSL", "lead_id": self.query_context.get("lead_id"),
-                 "field_diagnostics": self.query_context.get("field_diagnostics"),
-                 "executed_at": datetime.now(timezone.utc).isoformat(),
-                 "index_pattern": index_pattern, "query": deepcopy(query), "pages": 0,
-                 "returned_count": 0, "truncated": False, "status": "searching",
-                 "requests": [], "results": [], "evidence_refs": []}
+        query['size'] = min(query.get('size', 500), limit)
+        query['track_total_hits'] = True
+        physical_queries = self._physical_queries(query)
+        audit = {'query_id': str(uuid4()), 'dedup_policy': 'owner-id-time-data-full_log-v2', 'tool': 'WazuhLiveClient._query_indexer',
+                 'purpose': self.query_context.get('purpose') or 'Retrieve SIEM evidence using the recorded DSL',
+                 'lead_id': self.query_context.get('lead_id'), 'field_diagnostics': self.query_context.get('field_diagnostics'),
+                 'executed_at': datetime.now(timezone.utc).isoformat(), 'index_pattern': index_pattern,
+                 'query': query, 'pages': 0, 'returned_count': 0, 'truncated': False, 'status': 'searching',
+                 'requests': [], 'results': [], 'evidence_refs': [], 'total_candidates': 0}
+        if len(physical_queries) > 1:
+            audit.update(window_count=len(physical_queries), windows_completed=0,
+                         partition_policy='Disjoint <=14-day windows, newest first; global event cap. query is logical scope; requests contain executed DSL.')
         self.query_audit.append(audit)
         self.last_query = audit
-        events = []
+        events, completed_total, scroll_id = [], 0, None
         try:
-            self._save_query(audit)
-            if requests is None:
-                raise WazuhQueryError("Wazuh search requires the 'requests' package")
-            search_params = {"ignore_unavailable": True}
-            if query["size"] != 0:
-                search_params["scroll"] = "1m"
-            url = f"{self.indexer_url}/{index_pattern}/_search?" + ("scroll=1m&" if query["size"] != 0 else "") + "ignore_unavailable=true"
-            audit["requests"].append({"method": "POST", "path": f"/{index_pattern}/_search",
-                                      "params": search_params,
-                                      "body": deepcopy(query)})
-            self._save_query(audit)
-            r = requests.post(
-                url,
-                auth=self.indexer_auth,
-                headers={"Content-Type": "application/json"},
-                json=query,
-                verify=self.verify_ssl,
-                timeout=self.timeout
-            )
-            while True:
-                if r.status_code != 200:
-                    raise WazuhQueryError(f"Wazuh Indexer search failed: HTTP {r.status_code}")
-                payload = r.json()
-                if "aggregations" in payload:
-                    audit["aggregations"] = payload["aggregations"]
-                audit["shards"] = payload.get("_shards", {})
-                if audit["shards"].get("total") == 0:
-                    audit["source_status"] = "unavailable"
-                    raise WazuhQueryError("No available index matched the requested source pattern")
-                audit["source_status"] = "available"
-                scroll_id = payload.get("_scroll_id", scroll_id)
-                hits = payload["hits"]["hits"]
-                audit["pages"] += 1
-                total = payload["hits"].get("total", {})
-                total = total.get("value", 0) if isinstance(total, dict) else total
-                audit["total_candidates"] = max(audit.get("total_candidates", 0), total)
-                events.extend(normalize_event(h) for h in hits[:limit - len(events)])
-                normalized = deduplicate(events)
-                audit.update({"returned_count": len(events), "agent_result_count": len(normalized), "results": normalized,
-                              "evidence_refs": [ref for e in normalized for ref in e.get("_evidence_sources") or [e.get("_evidence")]]})
+            if requests is None: raise WazuhQueryError("Wazuh search requires the 'requests' package")
+            for number, physical in enumerate(physical_queries):
+                before = len(events)
+                physical['size'] = min(physical['size'], limit - before)
+                params = {'ignore_unavailable': True}
+                if physical['size'] != 0: params['scroll'] = '1m'
+                path = f'/{index_pattern}/_search'
+                audit['requests'].append({'method': 'POST', 'path': path, 'params': params, 'body': deepcopy(physical)})
                 self._save_query(audit)
-                if payload.get("timed_out") or payload.get("_shards", {}).get("failed", 0):
-                    raise WazuhQueryError("Wazuh Indexer search returned incomplete results")
-                if len(events) >= limit:
-                    audit["truncated"] = audit["total_candidates"] > len(events) or (bool(scroll_id) and not total)
-                    break
-                if not hits or not scroll_id or len(events) >= audit["total_candidates"]:
-                    break
-                audit["requests"].append({"method": "POST", "path": "/_search/scroll",
-                                          "body": {"scroll": "1m", "scroll_id": scroll_id}})
-                self._save_query(audit)
-                r = requests.post(f"{self.indexer_url}/_search/scroll",
-                                  auth=self.indexer_auth, verify=self.verify_ssl, timeout=self.timeout,
-                                  json={"scroll": "1m", "scroll_id": scroll_id})
-            audit.update({"returned_count": len(events), "status": "completed"})
-            debugger.record_siem_query(
-                endpoint=url,
-                method="POST",
-                query_filter=str(dsl_query.get("query", ""))[:120],
-                doc_count=len(events),
-                duration_ms=0.0,
-                actor="WazuhLiveClient"
-            )
+                response = requests.post(f"{self.indexer_url}{path}?" + ('scroll=1m&' if physical['size'] != 0 else '') + 'ignore_unavailable=true',
+                    auth=self.indexer_auth, headers={'Content-Type': 'application/json'}, json=physical, verify=self.verify_ssl, timeout=self.timeout)
+                window_total = 0
+                while True:
+                    if response.status_code != 200: raise WazuhQueryError(f'Wazuh Indexer search failed: HTTP {response.status_code}')
+                    payload = response.json()
+                    if 'aggregations' in payload: audit['aggregations'] = payload['aggregations']
+                    audit['shards'] = payload.get('_shards', {})
+                    if audit['shards'].get('total') == 0:
+                        audit['source_status'] = 'unavailable'
+                        raise WazuhQueryError('No available index matched the requested source pattern')
+                    audit['source_status'] = 'available'
+                    scroll_id = payload.get('_scroll_id', scroll_id)
+                    hits = payload['hits']['hits']
+                    audit['pages'] += 1
+                    total = payload['hits'].get('total', {})
+                    total = total.get('value', 0) if isinstance(total, dict) else total
+                    window_total = max(window_total, total)
+                    audit['total_candidates'] = completed_total + window_total
+                    events.extend(normalize_event(hit) for hit in hits[:limit-len(events)])
+                    normalized = deduplicate(events)
+                    audit.update(returned_count=len(events), agent_result_count=len(normalized), results=normalized,
+                                 evidence_refs=[ref for event in normalized for ref in event.get('_evidence_sources') or [event.get('_evidence')]])
+                    self._save_query(audit)
+                    if payload.get('timed_out') or payload.get('_shards', {}).get('failed', 0):
+                        raise WazuhQueryError('Wazuh Indexer search returned incomplete results')
+                    if len(events) >= limit:
+                        audit['truncated'] = window_total > len(events)-before or number+1 < len(physical_queries) or (bool(scroll_id) and not total)
+                        break
+                    if not hits or not scroll_id or len(events)-before >= window_total: break
+                    body = {'scroll': '1m', 'scroll_id': scroll_id}
+                    audit['requests'].append({'method': 'POST', 'path': '/_search/scroll', 'body': body})
+                    self._save_query(audit)
+                    response = requests.post(f'{self.indexer_url}/_search/scroll', auth=self.indexer_auth,
+                                            verify=self.verify_ssl, timeout=self.timeout, json=body)
+                completed_total += window_total
+                if len(physical_queries) > 1: audit['windows_completed'] = number+1
+                if scroll_id:
+                    try: requests.delete(f'{self.indexer_url}/_search/scroll', auth=self.indexer_auth, verify=self.verify_ssl, timeout=self.timeout, json={'scroll_id': [scroll_id]})
+                    except Exception: pass
+                    scroll_id = None
+                if len(events) >= limit: break
+            if len(physical_queries) > 1:
+                audit['total_candidates_exact'] = audit['windows_completed'] == len(physical_queries)
+            audit['status'] = 'completed'
+            debugger.record_siem_query(endpoint=f'{self.indexer_url}/{index_pattern}/_search', method='POST',
+                query_filter=str(dsl_query.get('query', ''))[:120], doc_count=len(events), duration_ms=0.0, actor='WazuhLiveClient')
             return deduplicate(events)
         except WazuhQueryError as exc:
-            audit["status"] = "error"
-            audit["error"] = str(exc)
+            audit.update(status='error', error=str(exc))
             raise
         except Exception as exc:
-            audit["status"] = "error"
-            audit["error"] = type(exc).__name__
-            # Do not include connection details or credentials from the exception.
-            raise WazuhQueryError(f"Wazuh Indexer search failed ({type(exc).__name__})") from None
+            audit.update(status='error', error=type(exc).__name__)
+            raise WazuhQueryError(f'Wazuh Indexer search failed ({type(exc).__name__})') from None
         finally:
-            audit["finished_at"] = datetime.now(timezone.utc).isoformat()
-            audit["partial"] = bool(audit["truncated"] or (events and audit["status"] == "error"))
+            audit['finished_at'] = datetime.now(timezone.utc).isoformat()
+            audit['partial'] = bool(audit['truncated'] or (events and audit['status'] == 'error'))
             self._save_query(audit)
             if scroll_id:
-                try:
-                    requests.delete(f"{self.indexer_url}/_search/scroll", auth=self.indexer_auth,
-                                    verify=self.verify_ssl, timeout=self.timeout,
-                                    json={"scroll_id": [scroll_id]})
-                except Exception:
-                    pass
+                try: requests.delete(f'{self.indexer_url}/_search/scroll', auth=self.indexer_auth, verify=self.verify_ssl, timeout=self.timeout, json={'scroll_id': [scroll_id]})
+                except Exception: pass
 
     def discover_sources(self, time_range=None):
         """Discover actual sensor/host coverage in scope; aggregate pages are audited."""

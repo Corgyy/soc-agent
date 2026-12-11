@@ -87,6 +87,14 @@ def attach_html_output(state, result, llm_review=None, renderer=None):
     render = renderer or render_html_report
     merged = {**state, **result}
     merged["final_report_path"] = result.get("final_report_path") or result.get("scorecard_file")
+    # Reuse metadata supplied by the existing report call; never infer here.
+    presentation = getattr(llm_review, "presentation", None)
+    if presentation and state.get("output_dir"):
+        try:
+            from orchestrator.case_presentation import persist
+            persist(state["output_dir"], presentation, method="report-synthesis", model=getattr(llm_review, "model", None))
+        except (ValueError, TypeError, OSError, AttributeError):
+            result = {**result, "errors": list(result.get("errors") or []) + ["Presentation unavailable; original report remains available."]}
     if merged.get("mode") == "benchmark":
         merged["benchmark_results"] = result.get("details") or state.get("benchmark_results") or {}
     try:

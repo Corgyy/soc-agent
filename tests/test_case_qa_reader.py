@@ -7,6 +7,21 @@ def save(path,value):
     path.write_text(json.dumps(value),encoding='utf-8')
 
 
+def test_final_answer_rechecks_raw_record_when_finding_reuses_its_ref(tmp_path):
+    save(tmp_path/'evidence_assessment.json', {'findings': [{'kind':'process', 'detail':'Derived claim says success', 'evidence_refs':[{'index':'a','id':'one'}]}]})
+    save(tmp_path/'live_case_evidence.json', [{'_evidence':{'index':'a','id':'one'}, 'full_log':'RAW: configuration command only; no exit status'}])
+    prompts = []
+    def model(prompt):
+        prompts.append(prompt)
+        return json.dumps({'answerable': True, 'answer': 'Configuration only' if 'RAW: configuration' in prompt else 'Derived claim says success', 'citations':['a/one']})
+    answer = case_qa.answer_question(tmp_path, 'Did it succeed?', llm_call=model)
+    assert 'RAW: configuration' not in prompts[0]
+    assert 'RAW: configuration' in prompts[-1]
+    assert answer['answer'] == 'Configuration only'
+    assert answer['citations'][0]['kind'] == 'event'
+    assert answer['retrieval']['reads'][0]['total'] == 1
+
+
 def test_same_evidence_in_two_turns_keeps_identity_and_exact_selectors(tmp_path):
     for directory, turn_id, run_id in [(tmp_path, 'first', 'run-first'), (tmp_path/'turns'/'second', 'second', 'run-second')]:
         save(directory/'investigation.json', {'turn_id':turn_id, 'run_id':run_id})

@@ -17,7 +17,8 @@ import httpx
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, StreamingResponse, FileResponse
 from starlette.routing import Route
-from orchestrator import case_qa, case_store
+from orchestrator import case_qa, case_store, conversation_store
+from orchestrator.web_listing_cache import listing, invalidate as invalidate_listing
 from orchestrator.evidence import assess_evidence, matches_ioc, source_provenance
 from orchestrator.wazuh_api_client import WazuhLiveClient
 from orchestrator.wazuh_query_generator import build_wazuh_query, SCHEMA_DICT
@@ -225,15 +226,17 @@ def saved_snapshot(directory):
     triage = {} if any(directory.glob('query_execution_*.json')) else module('triage_context.json', {})
     queries = case_store._queries(directory, triage, metadata_only=True)
     report = case_store._report(directory, context)
+    from orchestrator.case_presentation import load as load_presentation
+    presentation = load_presentation(directory, identity)
     return {'id': artifact_id(directory), 'artifactId': artifact_id(directory), 'mode': 'live',
-        'snapshotType': 'artifact', 'dataOrigin': 'saved', 'title': directory.name, 'state': state,
+        'snapshotType': 'artifact', 'dataOrigin': 'saved', 'title': case_store.display_title(identity, assessment.get('findings') or []), 'state': state,
         'runId': identity.get('run_id'), 'threadId': identity.get('thread_id'), 'identity': identity,
         'runStatus': identity.get('execution_status'), 'assessment': assessment,
         'evidenceSources': evidence_sources, 'events': events, 'queries': queries,
         'recon': module('recon_result.json', {}), 'report': report.get('markdown'),
         'availability': availability,
         'coverage': {'totalRaw': raw_count, 'loadedRaw': len(events), 'complete': raw_count <= 500 and availability.get('live_case_evidence.json') != 'error'},
-        'limitations': limitations + ['Exact saved turn snapshot. Query results and raw evidence remain accessible through existing paginated readers and export.']}
+        'limitations': limitations + ['Exact saved turn snapshot. Query results and raw evidence remain accessible through existing paginated readers and export.'], **presentation}
 
 
 def artifact_sync(request):
@@ -246,9 +249,9 @@ def artifact_sync(request):
         return JSONResponse({'error': 'Invalid or unavailable artifact'}, status_code=400)
 
 
-def _saved_session_response(directory, identifier, run_id, runs=None, runtime_error=None, scoped=None):
+def _saved_session_response(directory, identifier, run_id, runs=None, runtime_error=None, scoped=None, recorded_runs=None):
     result = saved_snapshot(directory)
-    result.update(id=identifier, runId=run_id, snapshotType='session', runs=runs or [], execution=_execution_steps(scoped or []))
+    result.update(id=identifier, runId=run_id, snapshotType='session', runs=runs or recorded_runs or [], execution=_execution_steps(scoped or []))
     actual = next((r for r in runs or [] if r.get('run_id') == run_id), None)
     result['savedRunStatus'] = result['runStatus']
     if actual:
@@ -260,15 +263,35 @@ def _saved_session_response(directory, identifier, run_id, runs=None, runtime_er
     return JSONResponse(public(result))
 
 
+def _saved_runs(identifier):
+    runs = []
+    for directory, _, filenames in os.walk(REPORTS):
+        if 'investigation.json' not in filenames:
+            continue
+        identity, _ = case_store._read_json(Path(directory) / 'investigation.json')
+        if isinstance(identity, dict) and identity.get('thread_id') == identifier and identity.get('run_id'):
+            runs.append({'run_id': identity['run_id'], 'status': identity.get('execution_status'),
+                         'created_at': identity.get('created_at'), 'updated_at': identity.get('updated_at')})
+    return sorted(runs, key=lambda item: item.get('created_at') or '', reverse=True)
+
+
 async def sessions(request):
     try:
-        threads, offset = [], 0
-        while True:
-            batch = await graph_api('/threads/search', 'POST', {'limit': 100, 'offset': offset, 'sort_by': 'created_at', 'sort_order': 'asc', 'metadata': {'graph_id': 'investigation_orchestrator'}})
-            threads.extend(batch)
-            if len(batch) < 100:
-                break
-            offset += len(batch)
+        # Runtime inventory is independent from the saved Case catalog.
+        async def fetch():
+            threads, offset = [], 0
+            while True:
+                batch = await graph_api('/threads/search', 'POST', {'limit': 100, 'offset': offset, 'sort_by': 'created_at', 'sort_order': 'asc', 'metadata': {'graph_id': 'investigation_orchestrator'},
+                    'select': ['thread_id','status','created_at','updated_at'],
+                    'extract': {'ioc':'values.ioc','result_status':'values.status','mode':'values.mode'}})
+                threads.extend(batch)
+                if len(batch) < 100: break
+                offset += len(batch)
+            return [{'thread_id': t['thread_id'], 'status': t.get('status'), 'created_at': t.get('created_at'), 'updated_at': t.get('updated_at'),
+                     'values': {'ioc': (t.get('extracted') or {}).get('ioc', (t.get('values') or {}).get('ioc')),
+                                'status': (t.get('extracted') or {}).get('result_status', (t.get('values') or {}).get('status')),
+                                'mode': (t.get('extracted') or {}).get('mode', (t.get('values') or {}).get('mode'))}} for t in threads]
+        threads = await listing(REPORTS, 'sessions', fetch, force=request.query_params.get('refresh') == '1', ttl=15)
         return JSONResponse(public({'items': [{'id': t['thread_id'], 'status': t.get('status'), 'createdAt': t.get('created_at'), 'updatedAt': t.get('updated_at'),
             'ioc': (t.get('values') or {}).get('ioc'), 'resultStatus': (t.get('values') or {}).get('status'), 'mode': (t.get('values') or {}).get('mode')} for t in threads], 'kind': 'LangGraph sessions'}))
     except Exception as exc:
@@ -311,6 +334,12 @@ async def session(request):
         identifier = str(UUID(request.path_params['identifier']))
         requested = request.query_params.get('run_id')
         saved = await asyncio.to_thread(case_store.recorded_run_directory, identifier, requested, REPORTS) if requested else None
+        if saved and request.query_params.get('include_execution') != '1':
+            identity = await asyncio.to_thread(read_json, saved / 'investigation.json', {})
+            if (identity or {}).get('execution_status') in ('completed', 'failed', 'error', 'interrupted', 'cancelled', 'canceled'):
+                def recorded():
+                    return _saved_session_response(saved, identifier, requested, recorded_runs=_saved_runs(identifier))
+                return await asyncio.to_thread(recorded)
         runs, offset = [], 0
         while True:
             try:
@@ -656,7 +685,10 @@ async def cases_list(request):
     try:
         # Overview/history show recorded status. Live checks belong to detail/Q&A,
         # so a slow runtime cannot hold the entire saved catalog hostage.
-        items = await _projected_cases(request.query_params.get('search', ''), request.query_params.get('status', ''), include_runtime=False)
+        root = case_store.REPORTS
+        items = await listing(root, 'cases', lambda: case_store.list_cases(root=root), force=request.query_params.get('refresh') == '1')
+        text, status = request.query_params.get('search', '').lower(), request.query_params.get('status', '')
+        items = [_project_runtime(item, {}) for item in items if (not text or text in ' '.join(str(item.get(k) or '') for k in ('id','title','ioc','victimIp','attackerIp','mode','runStatus')).lower()) and (not status or item.get('analystStatus') == status)]
         return JSONResponse(public({'items': items, 'total': len(items), 'kind': 'case-store'}))
     except Exception as exc:
         return JSONResponse({'error': 'Case Store unavailable', 'reason': type(exc).__name__}, status_code=503)
@@ -664,13 +696,16 @@ async def cases_list(request):
 
 async def case_detail(request):
     try:
-        detail = await asyncio.to_thread(case_store.get_case,
-                                         request.path_params['identifier'],
-                                         root=case_store.REPORTS, include_results=False)
+        section = request.query_params.get('section')
+        if section:
+            detail = await asyncio.to_thread(case_store.get_case_section, request.path_params['identifier'], section, root=case_store.REPORTS)
+        else:
+            detail = await asyncio.to_thread(case_store.get_case, request.path_params['identifier'], root=case_store.REPORTS, include_results=False)
         async def runtime_status(turn):
             return {**turn, **await _recorded_runtime(turn.get('identity') or {})}
-        detail['turns'] = await asyncio.gather(*(runtime_status(turn) for turn in detail.get('turns', [])))
-        if detail['turns']:
+        if 'turns' in detail:
+            detail['turns'] = await asyncio.gather(*(runtime_status(turn) for turn in detail['turns']))
+        if detail.get('turns'):
             detail = _project_runtime(detail, detail['turns'][-1])
         return await asyncio.to_thread(lambda: JSONResponse(public(detail)))
     except case_store.CaseNotFound:
@@ -715,6 +750,7 @@ async def case_update(request):
                                          analyst_status=body.get('analystStatus'),
                                          note=body.get('note'),
                                          root=case_store.REPORTS)
+        await asyncio.to_thread(invalidate_listing, case_store.REPORTS, 'cases')
         return await asyncio.to_thread(lambda: JSONResponse(public(detail)))
     except case_store.CaseNotFound:
         return JSONResponse({'error': 'Case not found'}, status_code=404)
@@ -733,7 +769,8 @@ async def case_ask(request):
         lifecycle, _ = await asyncio.to_thread(case_store._read_json, turns[-1] / 'investigation.json')
         runtime = {**await _recorded_runtime(lifecycle or {}), 'checked_at': utcnow()}
         answer = await asyncio.wait_for(
-            asyncio.to_thread(case_qa.answer_question, directory, question, history=body.get("history"), runtime_snapshot=runtime), timeout=90)
+            asyncio.to_thread(conversation_store.exchange, case_store.REPORTS, 'case:' + request.path_params['identifier'], question,
+                lambda history: public(case_qa.answer_question(directory, question, history=history, runtime_snapshot=runtime)), body.get('history'), body.get('conversationId')), timeout=90)
         return JSONResponse(public(answer))
     except case_store.CaseNotFound:
         return JSONResponse({'error': 'Case not found'}, status_code=404)
@@ -743,6 +780,48 @@ async def case_ask(request):
         return JSONResponse({'error': 'Case answer timed out'}, status_code=503)
     except Exception as exc:
         return JSONResponse({'error': 'Case answer unavailable', 'reason': type(exc).__name__}, status_code=503)
+
+
+async def conversation_history(request):
+    try:
+        identifier = request.path_params.get('identifier')
+        if identifier:
+            await asyncio.to_thread(_case_directory, identifier)
+        before = request.query_params.get('before')
+        if before is not None and (not before.isdigit() or int(before) < 1 or int(before) > 9223372036854775807):
+            raise ValueError('Invalid history cursor')
+        root = case_store.REPORTS if identifier else REPORTS
+        data = await asyncio.to_thread(conversation_store.read, root, 'case:' + identifier if identifier else 'global', int(before) if before else None, conversation_id=request.query_params.get('conversation_id'))
+        return JSONResponse(public(data), headers={'Cache-Control': 'no-store'})
+    except case_store.CaseNotFound:
+        return JSONResponse({'error': 'Case not found'}, status_code=404)
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({'error': str(exc)}, status_code=400)
+    except Exception:
+        return JSONResponse({'error': 'Conversation history unavailable'}, status_code=503)
+
+
+async def conversations(request):
+    try:
+        identifier = request.path_params.get('identifier')
+        if identifier:
+            await asyncio.to_thread(_case_directory, identifier)
+        root = case_store.REPORTS if identifier else REPORTS
+        scope = 'case:' + identifier if identifier else 'global'
+        if request.method == 'POST':
+            data = await asyncio.to_thread(conversation_store.create, root, scope)
+        elif request.method == 'PATCH':
+            body = await request.json()
+            data = await asyncio.to_thread(conversation_store.rename, root, scope, body.get('id'), body.get('title'))
+        else:
+            data = await asyncio.to_thread(conversation_store.list_conversations, root, scope, request.query_params.get("q", ""))
+        return JSONResponse(public(data), headers={'Cache-Control': 'no-store'})
+    except case_store.CaseNotFound:
+        return JSONResponse({'error': 'Case not found'}, status_code=404)
+    except (ValueError, TypeError) as exc:
+        return JSONResponse({'error': str(exc)}, status_code=400)
+    except Exception:
+        return JSONResponse({'error': 'Conversations unavailable'}, status_code=503)
 
 
 async def content_language(request):
@@ -762,7 +841,8 @@ async def global_ask(request):
         body = await request.json()
         catalog = await _projected_cases(root=REPORTS)
         answer = await asyncio.wait_for(asyncio.to_thread(
-            case_qa.answer_global, str(body.get('question') or ''), REPORTS, history=body.get('history'), catalog=catalog), timeout=90)
+            conversation_store.exchange, REPORTS, 'global', str(body.get('question') or ''),
+            lambda history: public(case_qa.answer_global(str(body.get('question') or ''), REPORTS, history=history, catalog=catalog)), body.get('history'), body.get('conversationId')), timeout=90)
         return JSONResponse(public(answer))
     except (ValueError, TypeError) as exc:
         return JSONResponse({'error': str(exc)}, status_code=400)
@@ -782,22 +862,24 @@ async def case_trace(request):
 def reports_sync():
     items = []
     if REPORTS.is_dir():
-        for path in REPORTS.rglob('*'):
-            if not path.is_file() or path.suffix not in ('.md', '.html'):
-                continue
-            if not (path.stem.startswith('IR_REPORT_') or path.stem == 'benign_case_summary'):
-                continue
-            lifecycle = read_json(path.parent / 'investigation.json', {}) or {}
-            items.append({'id': artifact_id(path), 'caseId': lifecycle.get('case_id') or artifact_id(path.parent),
-                          'identity': {k: lifecycle.get(k) for k in ('thread_id', 'turn_id', 'run_id', 'trace_id')},
-                          'title': path.name, 'format': path.suffix[1:],
-                          'generatedAt': datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(),
-                          'caseTitle': path.parent.name})
+        for folder, _, names in os.walk(REPORTS):
+            names = [name for name in names if Path(name).suffix in ('.md','.html') and (Path(name).stem.startswith('IR_REPORT_') or Path(name).stem == 'benign_case_summary')]
+            if not names: continue
+            directory = Path(folder)
+            lifecycle = read_json(directory / 'investigation.json', {}) or {}
+            case_id = lifecycle.get('case_id') or artifact_id(directory)
+            for name in names:
+                path = directory / name
+                items.append({'id': artifact_id(path), 'caseId': case_id,
+                              'identity': {k: lifecycle.get(k) for k in ('thread_id', 'turn_id', 'run_id', 'trace_id')},
+                              'title': path.name, 'format': path.suffix[1:],
+                              'generatedAt': datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(),
+                              'caseTitle': directory.name})
     return sorted(items, key=lambda item: item['generatedAt'], reverse=True)
 
 
 async def reports_list(request):
-    return JSONResponse({'items': await asyncio.to_thread(reports_sync)})
+    return JSONResponse({'items': await listing(REPORTS, 'reports', reports_sync, force=request.query_params.get('refresh') == '1')})
 
 
 def report_file_sync(request):
@@ -837,7 +919,7 @@ async def case_query_plan(request):
         return JSONResponse({'error': 'Query plan unavailable', 'reason': type(exc).__name__}, status_code=503)
 
 
-app = Starlette(routes=[Route('/web/content-language', content_language, methods=['POST']), Route('/web/cases/{identifier}/citation', case_citation), Route('/web/cases/{identifier}/queries/{query_id}/results', case_query_results), Route('/web/cases/ask', global_ask, methods=['POST']),
+app = Starlette(routes=[Route('/web/cases/conversations', conversations, methods=['GET', 'POST', 'PATCH']), Route('/web/cases/{identifier}/conversations', conversations, methods=['GET', 'POST', 'PATCH']), Route('/web/cases/conversation', conversation_history), Route('/web/cases/{identifier}/conversation', conversation_history), Route('/web/content-language', content_language, methods=['POST']), Route('/web/cases/{identifier}/citation', case_citation), Route('/web/cases/{identifier}/queries/{query_id}/results', case_query_results), Route('/web/cases/ask', global_ask, methods=['POST']),
     Route('/web/cases/{identifier}/trace', case_trace),
     Route('/web/reports', reports_list), Route('/web/reports/{identifier}', report_file),
     Route('/web/cases', cases_list), Route('/web/cases/{identifier}', case_detail),

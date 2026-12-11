@@ -9,6 +9,55 @@ Tài liệu này ghi nhận trạng thái phát triển, tiến độ tính năn
 
 ## 📋 Bảng Theo Dõi Tiến Độ Tính Năng
 
+### WEB-LOAD-05 — 2026-12-11 — [x] Hoàn thành
+
+- Tối ưu riêng tải History/Cases/Reports: danh mục nhỏ lưu trên đĩa, cache 30 giây (sessions 15 giây), hết hạn trả danh sách hiện có và refresh nền, coalesce request đồng thời; danh mục quá 5 phút phải đọc lại. Refresh tường minh đọc nguồn mới; analyst update vô hiệu hóa danh mục Case.
+- History mở card chỉ tải turns. Case mở overview nhỏ, tải queries/findings/leads/report theo tab; API chi tiết cũ vẫn đầy đủ. Không sửa cap query, timeout Wazuh hay logic điều tra.
+- Runtime inventory chỉ lấy select/extract thay vì graph state đầy đủ; Reports lọc filename trước stat, dùng chung lifecycle theo folder. Cross-links findings/query tải theo yêu cầu; không báo zero khi chưa tải.
+- Kiểm thử: 34 backend tests hiệu năng/catalog/Case API/store đạt, 35 frontend tests đạt, TypeScript/Vite và Docker web build đạt. Browser kiểm tra History/card,15 query/28 findings, report, chuyển tab và thư viện Reports. Đối chiếu JSON từng module giống API đầy đủ.
+- Đo cuối: Case overview0,100s/27,6KB (trước5,77MB), History card0,017s/1,3KB, sessions đọc mới0,043s, Reports đọc mới0,546s; danh sách Cases đọc mới1,20–1,42s và cached0,008s. Xem [Biên bản hiệu năng](WEB_LOAD_PERFORMANCE_20261211.md) cho điều kiện và giới hạn.
+- Doc drift sau cập nhật: 6 tests đạt; git diff --check không có lỗi whitespace. Browser bundle cuối kiểm chứng mở Findings trước rồi tải Source queries vẫn nhận đúng2 query liên quan, không lỗi console.
+
+### LIVE-VERIFY-04 / UI-BRAND-01 — 2026-12-11 — [x] Hoàn thành
+
+- Kiểm chứng bằng điều tra mới cho IOC 10.10.50.25, 30/10/2026 00:00 Asia/Saigon đến 11/12/2026 09:13:15; hồ sơ kiểm tra nằm trong `logs/live-validation-20261211/`.
+- Lần đầu phát hiện giới hạn 14 ngày tại triage; giữ hồ sơ lỗi, sửa bằng opt-in partitioned scope cho investigation clients. Truy vấn bản ghi chia cửa sổ không chồng lấn <=14 ngày, mới nhất trước, giữ cap tổng và partial/unvisited coverage. Audit giữ logical query cùng từng DSL request thực thi; aggregation giữ đo lường toàn phạm vi, không cộng sai cardinality/composite buckets. Client mặc định vẫn giữ giới hạn 14 ngày.
+- Thay logo khiên chung bằng vector mạng chứng cứ + kính quan sát; thương hiệu SOC Trace. Bỏ LIVE WORKSPACE/Existing agents, LIVE REAL SOURCES, footer kỹ thuật, nhãn nguồn tên trên danh sách, tên trợ lý/biểu tượng lấp lánh và hướng dẫn phím trong chat. Thông tin tiêu đề vẫn trong details.
+- Kiểm thử: `tests/test_investigation_long_scope.py`, `tests/test_wazuh_time_ranges.py`, `tests/test_time_field_selection.py`, `tests/test_remediation_reliability.py`, `tests/test_remediation_query_evidence.py`, `tests/test_doc_drift.py`; Node/build và browser smoke.
+- Điều tra mới kết thúc; tên cuối do model đọc nội dung tạo, không chứa seed IP/ID. Đóng/mở tab và restart backend vẫn giữ 3 trao đổi, hỏi tiếp hiểu chủ đề. Sửa Q&A bắt buộc đọc nguồn event/query đã viện dẫn trước khi chốt; lượt cuối đọc 5 event + 5 query đầy đủ. 67 tests Q&A/presentation/conversation/API đạt, 56 tests + 19 subtests thời gian/client/store đạt, 35 frontend tests/build đạt. Xem [Biên bản kiểm chứng](LIVE_VERIFICATION_20261211.md) cho ID, audit và giới hạn partial.
+- Doc drift sau cập nhật: 6 tests đạt; browser đã hiển thị đủ 3 câu trả lời sau reload/restart và kiểm chứng lượt cuối dùng primary citations.
+
+
+### CHAT-UX-03 / AUTO-TITLE-02 — 2026-12-11 — [x] Hoàn thành
+
+- Chat-first: nhập ngay trên màn hình mới, chỉ tạo hội thoại khi gửi câu đầu; sidebar tên ngắn + tìm toàn bộ câu hỏi/câu trả lời; ô nhập cố định dưới transcript; Enter gửi, Shift+Enter xuống dòng; đổi tên qua menu phụ. Ẩn các conversation rỗng khỏi Recents, không xóa dữ liệu.
+- Có thể lấy conversation_title ngắn từ cùng response Q&A, không gọi model thêm; tên do analyst đặt không bị ghi đè.
+- Mọi terminal route của investigation graph (report/benign closure và failure có dữ liệu) kiểm tra presentation theo run: dùng metadata report hợp lệ, thiếu thì đọc saved report/Findings/leads/query metadata và gọi model đặt tên một lần. Không có allowlist Run/IP/kịch bản. Thiếu dữ liệu/model lỗi ghi trạng thái rõ, không tạo tên giả; không tự retry cùng source signature.
+- Script chung `scripts/refresh_investigation_titles.py` áp dụng cùng hook cho các hồ sơ đã kết thúc, bỏ qua snapshot còn running/không có lifecycle terminal, không tạo investigation/query SIEM mới. Đã refresh thành công 23 hồ sơ terminal: giữ 4 presentation đã hiệu đính hợp lệ, model tạo mới 19 tên theo nội dung; 9 hồ sơ không đủ trạng thái terminal được bỏ qua. Kết quả runtime lưu tại `logs/title-refresh/result.json`.
+- Kiểm thử: `tests/test_case_presentation.py`, `tests/test_conversation_store.py`, `tests/test_web_cases_api.py`, `tests/test_case_lifecycle_reports.py`, `tests/test_adaptive_graph.py`, `tests/test_doc_drift.py`; build/Node regression và browser smoke.
+- Kết quả: 82 backend tests đạt (61 presentation/conversation/API/QA/lifecycle/graph + 21 doc drift/translation/case store); 35 frontend tests đạt; TypeScript/Vite và Docker web build đạt. Browser smoke: nhập ngay, tìm theo từ chỉ có trong answer, không có kết quả, mở transcript có 15 nguồn, New không tạo row trống, Shift+Enter xuống dòng, Enter gửi đúng một câu; câu trả lời mới hoàn tất và lưu server. Model tạo tên hội thoại ngắn từ cùng response.
+
+
+### WEB-MEM-02 / TITLE-AUDIT-01 — 2026-12-11 — [x] Hoàn thành
+
+- Hội thoại chung và từng Case có nhiều cuộc trò chuyện: danh sách ô chọn, tạo mới, tiếp tục, đổi tên; DB tự chuyển lịch sử cũ sang `default` theo scope, giữ nguyên message ID/câu trả lời/nguồn. Ngữ cảnh ưu tiên hội thoại đang mở và đánh dấu phân tích liên quan từ hội thoại khác trong cùng scope.
+- Tên hội thoại lấy từ câu hỏi đầu (cắt 80 ký tự), hoặc do người dùng sửa; không tuyên bố đây là tên AI phân tích.
+- History có ô riêng và nguồn đặt tên: metadata model/report, bản nháp đã hiệu đính, tên ghép loại Finding, tên có sẵn không rõ cách tạo, hoặc placeholder. Chi tiết có method/model/run/thời gian khi đã được lưu; không suy đoán provenance bị thiếu.
+- Đối chiếu bốn bản nháp pilot với tên đã lưu: xem [Kiểm tra nguồn tên](TITLE_PROVENANCE_AUDIT_20261211.md). Không có lookup IP/kịch bản trong hàm đặt tên; bốn tiêu đề Việt đã được hiệu đính sau đầu ra model, không phải sinh lại khi GET.
+- Kiểm thử: `tests/test_conversation_store.py`, `tests/test_web_cases_api.py`, `tests/test_case_presentation.py`, `tests/test_doc_drift.py`; TypeScript/Vite và kiểm tra giao diện Docker.
+- Kết quả: 44 backend tests đạt (38 conversation/API/presentation/QA + 6 doc drift), 35 frontend tests đạt; Docker web build đạt. Smoke Docker: tạo ô mới, đổi tên lưu qua reload, chuyển ô giữ transcript cũ, History mở method/model/run/fingerprint. Hai ô trống tạo khi kiểm tra đã dọn riêng; có SQLite backup trước migration và trước dọn smoke.
+
+
+### WEB-MEM-01 / WEB-LANG-02 — 2026-12-11 — [x] Hoàn thành
+
+- Lưu hội thoại chung và từng Case vào `reports/.conversations.sqlite3` (SQLite, bind mount `./reports:/app/reports`), tải lại trên trình duyệt mới, phân trang lịch sử và giữ câu hỏi khi model lỗi.
+- Context gồm 8 lượt hoàn tất gần nhất và tối đa 6 phân tích cũ khớp từ khóa; giữ nguồn/thời gian, giới hạn độ dài gửi model. Toàn bộ câu trả lời gốc vẫn ở DB. Context cũ không phải bằng chứng; mỗi lần hỏi đọc lại saved queries/results/artifacts, không tự tạo Investigation hay live query.
+- Nút EN/VI cố định góc dưới phải, ghi nhớ lựa chọn và tự dịch phần giải thích mới tải; raw log/DSL không đổi.
+- Kết quả: 42 backend tests đạt (conversation/case QA/global QA/Web API/doc drift/translation/compose persistence), 35 frontend tests đạt; TypeScript/Vite và Docker web build thành công. Smoke trên Docker: EN/VI nhớ sau reload, câu hỏi windows01 có câu trả lời 15 sources và được tải lại ở tab mới.
+- Kiểm thử: `tests/test_conversation_store.py`, `tests/test_web_cases_api.py`, `tests/test_global_case_qa.py`, `tests/test_doc_drift.py`; Web build và Node regression suite.
+- Phạm vi: một workspace SOC local dùng chung lịch sử; chưa có phân quyền theo người dùng. Legacy sessionStorage chỉ nhập một lần khi gửi câu hỏi tiếp theo và server chưa có lịch sử; dữ liệu tab đã mất không thể phục hồi.
+
+
 Remediation 2026-11-28 đang thực hiện: RC01 chuẩn hóa refs tại saved reader;
 RC02 giữ partial khi collector lỗi và giữ hits trong response timeout;
 RC06 dừng parser lỗi/đọc lặp có giới hạn, bảo toàn evidence đã lưu.
@@ -315,3 +364,6 @@ Next Action: NONE AUTOMATIC. Owner reviews STAB_FINAL_HANDOFF.md, remaining issu
 
 [-] WEB-PERF RC16 2026-11-28: saved terminal Case detail avoids runtime calls; query refs collected in one metadata pass; unused triage copy skipped. Detail polling only for running Cases; stale requests aborted. Saved Case/artifact routes disable unrelated live loaders and artifact polling; stable snapshot identity across tabs. No historical evidence reduced. Backend 23 tests and frontend 31 tests passed; final browser acceptance evidence in D:/D/TLCN/THESIS_EVIDENCE_3_3_2_AND_3_4/performance. P04 contract remains paused.
 WEB-PERF verification 2026-11-28: backend36passed, frontend31passed, builds deployed; four saved Cases preserve complete detail payloads and open successfully in registered trials. RC16 TESTED, not VERIFIED: initial intermittent timeout not reproduced and residual outlier documented. Thesis handoff10/11figures; 3.66 screenshot MISSING. Overall NOT COMPLETE; P04 remains paused.
+
+[-] WEB-V2 2026-11-28: RC17 recorded terminal run bypasses unnecessary runtime list; RC18 incremental graph reference membership preserves ordering/data and reduces SQL snapshot normalization from ~4.2s to ~64ms in fixture benchmark; RC19 route-scoped global loaders remove automatic SIEM search and stop terminal snapshot polling while running sessions keep polling; RC20 neutral saved-Finding display title reuses existing title contract, identities/reports untouched. Summary/category optional API/persistence and real Query Agent inference require user approval and are not deployed. Evidence D:/D/TLCN/WEB_PERFORMANCE_V2. Full browser matrix/runtime acceptance in progress; prior thesis completion paused.
+[-] V2.1 approved presentation checkpoint: run-scoped JSON metadata/API/Web implemented; four historical pilot provider responses preserved, evidence-reviewed corrections persisted. Existing Report synthesis emits presentation in same call; offline adapter→report hook→store/API verified. 96 backend +35 frontend PASS, Docker web build/nginx PASS, same backend restarted after checkpoint backup. 714 historical files unchanged,4case.json added. Final browser unavailable; Catalog1.752s and SQLi recorded median5.060s miss targets. Unexpected background POST /web/query observed (source unverified), no zero-live-traffic claim. NOT COMPLETE. Evidence D:/D/TLCN/WEB_PERFORMANCE_V2; central Ledger RC20–24 governs acceptance. No new inference budget remains; do not rerun pilot without further approval.

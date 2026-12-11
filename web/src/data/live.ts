@@ -61,10 +61,10 @@ export const cancelRun = (id: string, runId: string) =>
     {},
   );
 
-export const listCases = (signal?: AbortSignal) =>
-  request<{ items: unknown[] }>("web/cases", undefined, signal);
+export const listCases = (signal?: AbortSignal, refresh = false) =>
+  request<{ items: unknown[] }>(`web/cases${refresh ? "?refresh=1" : ""}`, undefined, signal);
 export const getCase = (id: string, signal?: AbortSignal) =>
-  request<unknown>(`web/cases/${encodeURIComponent(id)}`, undefined, signal);
+  request<unknown>(`web/cases/${encodeURIComponent(id)}?section=overview`, undefined, signal);
 export const updateCase = (id: string, body: unknown) =>
   request<unknown>(`web/cases/${encodeURIComponent(id)}`, body, undefined, "PATCH");
 export const askCase = (id: string, question: string) =>

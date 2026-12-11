@@ -206,6 +206,7 @@ def triage_node(state: CaseState) -> Dict[str, Any]:
         if mode == "wazuh_live":
             from orchestrator.wazuh_api_client import WazuhLiveClient
             client = WazuhLiveClient()
+            if hasattr(client, "enable_partitioned_scope"): client.enable_partitioned_scope()
             client.audit_directory = out_dir
             case_data = state.get("case_data")
             if case_data:
@@ -1266,6 +1267,7 @@ def host_node(state: CaseState) -> Dict[str, Any]:
         if state.get("mode") == "wazuh_live":
             from orchestrator.wazuh_api_client import WazuhLiveClient
             client = WazuhLiveClient()
+            if hasattr(client, "enable_partitioned_scope"): client.enable_partitioned_scope()
             client.audit_directory = out_dir
             search_range = (state.get("wazuh_search") or {}).get("time_range")
             endpoint_hits = _live_search(client, "enrich_endpoint_telemetry",
@@ -1425,6 +1427,7 @@ def network_node(state: CaseState) -> Dict[str, Any]:
         if state.get("mode") == "wazuh_live":
             from orchestrator.wazuh_api_client import WazuhLiveClient
             client = WazuhLiveClient()
+            if hasattr(client, "enable_partitioned_scope"): client.enable_partitioned_scope()
             client.audit_directory = out_dir
             search_range = (state.get("wazuh_search") or {}).get("time_range")
             live_net = deduplicate(live_net + _live_search(client, "search_network_events", attacker_ip, time_range=search_range))
@@ -1581,6 +1584,7 @@ def _investigate_evidence_leads(state, records, assessment):
     from orchestrator.case_qa import _trim
     directory = Path(state["output_dir"])
     client = WazuhLiveClient()
+    if hasattr(client, "enable_partitioned_scope"): client.enable_partitioned_scope()
     client.audit_directory = str(directory)
     discovery = client.discover_sources((state.get("wazuh_search") or {}).get("time_range"))
     _write_json_atomic(directory / "source_discovery.json", discovery)
@@ -1784,6 +1788,7 @@ def correlation_node(state: CaseState) -> Dict[str, Any]:
             try:
                 from orchestrator.wazuh_api_client import WazuhLiveClient
                 client = WazuhLiveClient()
+                if hasattr(client, "enable_partitioned_scope"): client.enable_partitioned_scope()
                 client.audit_directory = out_dir
                 pivot_records = client.search_portproxy_events(
                     time_range=(state.get("wazuh_search") or {}).get("time_range"))

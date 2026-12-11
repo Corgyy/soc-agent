@@ -5,10 +5,10 @@ type LanguageState={language:"original"|"vi";translations:Record<string,string>;
 const LanguageContext=createContext<LanguageState>({language:"original",translations:{},register:()=>()=>{}});
 
 export function ContentLanguageProvider({children}:{children:ReactNode}){
-  const [language,setLanguage]=useState<"original"|"vi">("original");
+  const [language,setLanguage]=useState<"original"|"vi">(()=>{try{return localStorage.getItem("soc-content-language")==="vi"?"vi":"original";}catch{return "original";}});
   const [translations,setTranslations]=useState<Record<string,string>>({});
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
-  const [,setRevision]=useState(0);
+  const [revision,setRevision]=useState(0);
   const texts=useRef(new Map<string,number>());
   const register=useRef((text:string)=>{texts.current.set(text,(texts.current.get(text)||0)+1);setRevision(value=>value+1);return()=>{const count=(texts.current.get(text)||1)-1;if(count)texts.current.set(text,count);else texts.current.delete(text);setRevision(value=>value+1);};}).current;
   async function vietnamese(){
@@ -21,21 +21,31 @@ export function ContentLanguageProvider({children}:{children:ReactNode}){
       setTranslations(old=>({...old,...Object.fromEntries(missing.map((text,index)=>[text,result.translations[index]]))}));
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
+  useEffect(()=>{try{localStorage.setItem("soc-content-language",language);}catch{}},[language]);
+  useEffect(()=>{
+    if(language!=="vi"||busy||error)return;
+    const timer=setTimeout(()=>void vietnamese(),500);
+    return()=>clearTimeout(timer);
+  },[language,revision,busy,error]);
   return <LanguageContext.Provider value={{language,translations,register}}>
-    <div className="panel" style={{margin:"12px 20px"}} aria-label="Content language">
-      <div className="toolbar"><strong>Content language</strong><button aria-pressed={language==="original"} onClick={()=>setLanguage("original")}>Original</button><button aria-pressed={language==="vi"} disabled={busy} onClick={()=>void vietnamese()}>Tiếng Việt</button></div>
-      <small>Giữ nguyên tiêu đề, tên nguồn, raw log, DSL và dữ liệu gốc. Nút Tiếng Việt dịch nội dung giải thích đã tải bằng model đã cấu hình; bấm lại khi mở nội dung mới. Không tạo Investigation hoặc ghi đè report.</small>
-      {language==="vi"&&!busy&&<small>{[...texts.current.keys()].filter(text=>text.trim()&&!translations[text]).length} đoạn chưa dịch đang giữ bản gốc; bấm Tiếng Việt để dịch nội dung mới.</small>}
-      {busy&&<p role="status">Đang dịch nội dung giải thích; dữ liệu gốc vẫn được giữ nguyên…</p>}
-      {error&&<p role="alert">Chưa dịch được, đang hiển thị bản gốc: {error}</p>}
+    <div className="content-language-switch" role="group" aria-label="Content language" title="Đổi ngôn ngữ phần giải thích; giữ nguyên raw log, DSL và dữ liệu gốc">
+      <button aria-label="Original content (EN)" aria-pressed={language==="original"} onClick={()=>setLanguage("original")}>EN</button>
+      <button aria-label="Nội dung tiếng Việt" aria-pressed={language==="vi"} disabled={busy} onClick={()=>void vietnamese()}>VI</button>
+      {language==="vi"&&busy&&<small role="status">Đang dịch…</small>}
+      {language==="vi"&&error&&<small role="alert" title={error}>Chưa dịch được · bấm VI để thử lại</small>}
     </div>
     {children}
   </LanguageContext.Provider>;
 }
 
-export function ContentText({text,vi}:{text:unknown;vi?:string}){
+export function useContentText(text:unknown,vi?:string){
   const value=typeof text==="string"?text:"";
   const {language,translations,register}=useContext(LanguageContext);
   useEffect(()=>value&&!vi?register(value):undefined,[value,vi,register]);
-  return <span lang={language==="vi"&&(vi||translations[value])?"vi":undefined}>{language==="vi"?(vi||translations[value]||value):value}</span>;
+  const translated=language==="vi"&&(vi||translations[value]);
+  return {value:translated||value,lang:translated?"vi":undefined};
+}
+export function ContentText({text,vi}:{text:unknown;vi?:string}){
+  const {value,lang}=useContentText(text,vi);
+  return <span lang={lang}>{value}</span>;
 }

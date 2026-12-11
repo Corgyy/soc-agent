@@ -109,7 +109,7 @@ def generate_investigation_followup(context: Dict[str, Any]) -> Optional[Dict[st
     return _parse_investigation_update(str(response.content))
 
 
-def get_deepseek_llm(temperature: float = 0.2):
+def get_deepseek_llm(temperature: float = 0.2, max_retries: Optional[int] = None):
     """
     Khởi tạo LLMBrain client kết nối tới API DeepSeek (tương thích OpenAI SDK).
     Tự động chuẩn hóa tên hiển thị thành 'LLMBrain' trung lập trên Trace / Run Tree / Studio.
@@ -139,6 +139,8 @@ def get_deepseek_llm(temperature: float = 0.2):
         }
         if base_url:
             kwargs["openai_api_base"] = base_url
+        if max_retries is not None:
+            kwargs["max_retries"] = max_retries
         return LLMBrain(**kwargs)
     except Exception as e:
         print(f"[LLMBrain] Không thể khởi tạo LLMBrain cho DeepSeek: {e}")
@@ -276,7 +278,18 @@ RÀNG BUỘC CHỐNG TRỘN LẪN KỊCH BẢN (STRICT ANTI-HALLUCINATION & SESS
 
 ---
 YÊU CẦU ĐẦU RA (Định dạng Markdown):
-1. **NHẬN ĐỊNH CỦA CHUYÊN GIA AI (AI EXECUTIVE ASSESSMENT)**: Tóm tắt kịch bản tấn công, mức độ nghiêm trọng và đánh giá mục đích của đối thủ (Impact & Attacker Intent).
+Trước các phần phân tích, viết mục `## Investigation summary`: một đoạn văn khoảng 80–150 từ
+tổng hợp hoạt động đang điều tra, hành vi quan trọng, thực thể liên quan, liên kết thực sự có bằng chứng,
+kết quả hiện tại và điều chưa kiểm chứng. Dữ liệu ít thì viết ngắn hơn. Không sao chép danh sách Findings,
+không dùng đánh giá triage thay kết quả điều tra và không mặc định đây là tấn công. Citation không tự
+xác minh mọi claim: khi Finding mâu thuẫn với quan sát gốc hoặc chưa đủ bằng chứng, phải nêu giới hạn.
+HTTP 200, kích thước response hoặc lệnh gửi dữ liệu không xác nhận khai thác hay exfiltration thành công.
+Mục này là một phần của chính báo cáo đang tổng hợp, không yêu cầu thêm lần gọi model.
+Trong cùng response, thêm đúng một block <case-presentation>JSON</case-presentation> chứa
+title (tiêu đề nghiệp vụ ngắn, không lấy IOC/Thread ID làm tên), case_summary (2–3 câu),
+investigation_summary (cùng nội dung tổng hợp ở trên), category tùy chọn. Không tạo thêm Finding.
+Đây là metadata được tách trước khi lưu report; không viết JSON này vào đoạn diễn giải nghiệp vụ.
+1. **NHẬN ĐỊNH CỦA CHUYÊN GIA AI (AI EXECUTIVE ASSESSMENT)**: Phân biệt quan sát, giả thuyết, mức độ nghiêm trọng và kết luận chưa đủ bằng chứng; không ép hồ sơ thành một cuộc tấn công.
 2. **CHIẾN THUẬT & KỸ THUẬT MITRE ATT&CK (EVIDENCE MAPPING)**: Bảng đối chiếu Tactic -> Technique ID -> Tên kỹ thuật -> Bằng chứng cụ thể tìm thấy trong log.
 3. **KẾ HOẠCH KHẮC PHỤC & ỨNG PHÓ KHẨN CẤP (REMEDIATION & CONTAINMENT SOP)**:
    - Cách ly tức thời (Immediate Containment): Chặn IP/Port, cô lập Host.
@@ -292,7 +305,8 @@ Hãy trình bày súc tích, chuyên nghiệp và có căn cứ trực tiếp t�
             HumanMessage(content=prompt)
         ]
         response = llm.invoke(messages)
-        return response.content
+        from orchestrator.case_presentation import report_analysis
+        return report_analysis(response)
     except Exception as e:
         print(f"[LLM] Lỗi khi gọi DeepSeek API: {e}")
         return None

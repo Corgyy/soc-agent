@@ -1,3 +1,4 @@
+import {BrandMark} from "../components/BrandMark";
 import {ContentText} from "./ContentLanguage";
 import { StartPanel } from "./InvestigationStart";
 import {readQueryCache} from "./queryCache";
@@ -10,6 +11,7 @@ import { CasesWorkspace } from "./CasesWorkspace";
 import { GlobalCaseQuery } from "./GlobalCaseQuery";
 import { CaseOverview } from "./CaseOverview";
 import { ReportsWorkspace } from "./ReportsWorkspace";
+import {ReportViewer} from "./ReportViewer";
 import { EventDetails } from "./EventDetails";
 import { HistoryWorkspace } from "./HistoryWorkspace";
 import { PanelBoundary } from "../components/PanelBoundary";
@@ -22,7 +24,6 @@ import {
   Suspense,
 } from "react";
 import {
-  Shield,
   LayoutDashboard,
   Search,
   FolderOpen,
@@ -30,14 +31,12 @@ import {
   Info,
   RefreshCw,
   X,
-  Activity,
   Play,
   FileText,
 } from "lucide-react";
 import {
   discover,
   listSessions,
-  listArtifacts,
   getSnapshot,
   retrieve,
   startInvestigation,
@@ -55,7 +54,7 @@ const Chronology = lazy(() =>
 );
 const navigation = [
   ["overview", "Overview", LayoutDashboard],
-  ["query", "AI Agent", Search],
+  ["query", "Tra cứu", Search],
   ["history", "Investigation History", FolderOpen],
   ["reports", "Reports", FileText],
   ["cases", "Cases", FolderOpen],
@@ -69,8 +68,6 @@ const tabNames = [
   "Report",
   "Evidence",
 ];
-const recentAlerts = (signal: AbortSignal) =>
-  retrieve({ operation: "alerts", limit: 8 }, signal);
 function download(c: LiveInvestigation, note: string) {
   const blob = new Blob([reportSnapshot(c, note, false)], {
       type: "text/markdown;charset=utf-8",
@@ -307,6 +304,9 @@ export function LiveWorkspace() {
   const [inspectionPage, setInspectionPage] = useState(0);
   useEffect(() => setInspectionPage(0), [selection]);
   const [queryEvidence, setQueryEvidence] = useState<Evidence>();
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  const [recordedExecution, setRecordedExecution] = useState<{key: string; steps: Json[]}>();
+  const [sessionPickerActive, setSessionPickerActive] = useState(false);
   const [originals, setOriginals] = useState<Record<string, Evidence>>({});
   const [documentError, setDocumentError] = useState("");
   const [documentLoading, setDocumentLoading] = useState("");
@@ -316,24 +316,23 @@ export function LiveWorkspace() {
     identifier = parts[2],
     runId = parts[3] && parts[3] !== "latest" ? parts[3] : undefined;
   // Historical review must not start unrelated live SIEM/runtime reads.
-  const savedView = page === "cases" || (page === "investigation" && kind === "artifact");
-  const loadCaps = useCallback((signal: AbortSignal) => savedView ? Promise.resolve(undefined) : discover(signal), [savedView]);
-  const loadSessions = useCallback((signal: AbortSignal) => savedView ? Promise.resolve(undefined) : listSessions(signal), [savedView]);
-  const loadArtifacts = useCallback((signal: AbortSignal) => savedView ? Promise.resolve(undefined) : listArtifacts(signal), [savedView]);
-  const loadAlerts = useCallback((signal: AbortSignal) => savedView ? Promise.resolve(undefined) : recentAlerts(signal), [savedView]);
-  const caps = useResource(loadCaps, savedView ? 0 : 30000),
-    sessions = useResource(loadSessions, savedView ? 0 : 15000),
-    artifacts = useResource(loadArtifacts, savedView ? 0 : 45000),
-    alerts = useResource(loadAlerts, savedView ? 0 : 60000);
+  const needsCaps = page === "system" || (page === "query" && aiTab === "Structured");
+  const liveSessions = page === "history" || (page === "investigation" && (!identifier || (kind === "session" && !runId)));
+  const needsSessions = liveSessions || (page === "investigation" && sessionPickerActive);
+  const loadCaps = useCallback((signal: AbortSignal) => needsCaps ? discover(signal) : Promise.resolve(undefined), [needsCaps]);
+  const loadSessions = useCallback((signal: AbortSignal) => needsSessions ? listSessions(signal) : Promise.resolve(undefined), [needsSessions]);
+  const caps = useResource(loadCaps, needsCaps ? 30000 : 0),
+    sessions = useResource(loadSessions, liveSessions ? 15000 : 0);
   const snapshotRunId = kind === "artifact" ? undefined : runId;
   const loadSnapshot = useCallback(
     async (signal: AbortSignal) =>
-      identifier && kind !== "retrieval"
+      page === "investigation" && identifier && kind !== "retrieval"
         ? getSnapshot(kind, identifier, snapshotRunId, signal)
         : undefined,
-    [kind, identifier, snapshotRunId],
+    [page, kind, identifier, snapshotRunId],
   );
-  const snapshot = useResource(loadSnapshot, kind === "artifact" ? 0 : 10000),
+  const pollSnapshot = useCallback((value: LiveInvestigation | undefined) => kind === "session" && !["success","completed","failed","error","interrupted","cancelled","canceled","timeout"].includes(value?.runStatus || ""), [kind]);
+  const snapshot = useResource(loadSnapshot, kind === "artifact" ? 0 : 10000, pollSnapshot),
     base = kind === "retrieval" ? transient : snapshot.data;
   const rawKey = `${kind}/${identifier}/${runId}`;
   const c = useMemo(
@@ -362,6 +361,10 @@ export function LiveWorkspace() {
         f.evidenceIds.some((id) => evidenceFocus.includes(id)),
       )
     : c?.findings || [];
+  const retainExecution = useCallback((steps: Json[]) => {
+    if (!["success","completed","failed","error","interrupted","cancelled","canceled","timeout"].includes(c?.runStatus || "")) return;
+    setRecordedExecution(old => old?.key === rawKey && old.steps === steps ? old : {key: rawKey, steps});
+  }, [rawKey, c?.runStatus]);
   function go(path: string) {
     location.hash = path;
   }
@@ -407,9 +410,6 @@ export function LiveWorkspace() {
     `${t.id} ${t.ioc} ${t.resultStatus}`
       .toLowerCase()
       .includes(search.toLowerCase()),
-  );
-  const visibleArtifacts = (artifacts.data?.items || []).filter((t) =>
-    `${t.id} ${t.ioc} ${t.title}`.toLowerCase().includes(search.toLowerCase()),
   );
   function list(items: Json[], type: string) {
     const paged = ["history", "reports"].includes(page),
@@ -489,18 +489,17 @@ export function LiveWorkspace() {
   const sourceSnapshot = selection?.ids.length
     ? c?.evidence.some((e) => e.id === selection.ids[0])
       ? c
-      : alerts.data
+      : undefined
     : undefined;
   return (
     <div className="app live-workspace">
       <aside className="sidebar">
         <a className="brand" href="#overview">
-          <Shield />
+          <BrandMark />
           <div>
-            Sentinel<span>INVESTIGATION STUDIO</span>
+            SOC Trace<span>ĐIỀU TRA SỰ CỐ</span>
           </div>
         </a>
-        <div className="nav-label">WORKSPACE</div>
         <nav>
           {navigation.map(([id, label, Icon]) => (
             <button
@@ -517,17 +516,12 @@ export function LiveWorkspace() {
           <button onClick={() => go("system")}>
             <Info size={18} /> System Status
           </button>
-          <p>
-            LIVE WORKSPACE
-            <br />
-            <small><ContentText text={"Existing agents & evidence"}/></small>
-          </p>
+
         </div>
       </aside>
       <main>
         <header>
           <span>
-            Workspace /{" "}
             <b>
               {page === "system"
                 ? "System Info"
@@ -537,13 +531,11 @@ export function LiveWorkspace() {
             </b>
           </span>
           <div>
-            <span className="badge live">LIVE · REAL SOURCES</span>
             <button
               onClick={() => {
+                setRefreshRevision(value => value + 1);
                 caps.refresh();
                 sessions.refresh();
-                artifacts.refresh();
-                alerts.refresh();
                 snapshot.refresh();
               }}
               title="Refresh live modules"
@@ -552,8 +544,8 @@ export function LiveWorkspace() {
             </button>
           </div>
         </header>
-        <div className="workspace">
-          <div className="page-heading">
+        <div className={`workspace ${page==="query"&&aiTab==="Natural Language"?"chat-workspace":""}`}>
+          <div className="page-heading" hidden={page==="query"&&aiTab==="Natural Language"}>
             <div>
               <span className="eyebrow">SOC / LIVE OPERATIONS</span>
               <h1>
@@ -573,17 +565,13 @@ export function LiveWorkspace() {
                               ? c?.title || "Investigation workspace"
                               : "System capabilities"}
               </h1>
-              <p className="muted">
-                {c && page === "investigation"
-                  ? `${c.sourceType} · ${c.runId || "No LangGraph run ID"} · ${c.status}`
-                  : <ContentText text="Partial availability is supported. Each module refreshes independently." vi="Các phần khả dụng được hiển thị độc lập; mỗi phần tự cập nhật dữ liệu."/>}
-              </p>
+              {c && page === "investigation" && <p className="muted">{`${c.sourceType} · ${c.runId || "No LangGraph run ID"} · ${c.status}`}</p>}
             </div>
           </div>
           {page === "overview" && <CaseOverview />}
           <div style={{ display: page === "query" ? "block" : "none" }}>
             <div className="toolbar segmented">{["Natural Language", "Structured", "New Investigation"].map(t =>
-              <button key={t} className={aiTab === t ? "active" : ""} onClick={() => setAiTab(t)}>{t}</button>)}</div>
+              <button key={t} className={aiTab === t ? "active" : ""} onClick={() => setAiTab(t)}>{{"Natural Language":"Hội thoại","Structured":"Truy vấn","New Investigation":"Điều tra mới"}[t]}</button>)}</div>
             <div hidden={aiTab !== "Natural Language"}><GlobalCaseQuery /></div>
             <div hidden={aiTab !== "New Investigation"}><StartPanel onStarted={openSession} /></div>
             <div hidden={aiTab !== "Structured"}>
@@ -606,11 +594,12 @@ export function LiveWorkspace() {
           {page === "cases" && (
             <CasesWorkspace
               caseId={parts[1]}
+              refreshRevision={refreshRevision}
               onOpenCase={(id) => go(`cases/${id}`)}
             />
           )}
-          {page === "history" && <HistoryWorkspace sessions={sessions.data?.items || []} error={sessions.error} />}
-          {page === "reports" && <ReportsWorkspace />}
+          {page === "history" && <HistoryWorkspace sessions={sessions.data?.items || []} error={sessions.error} refreshRevision={refreshRevision} />}
+          {page === "reports" && <ReportsWorkspace refreshRevision={refreshRevision} />}
           {page === "investigation" && (
             <>
               {!identifier && (
@@ -666,6 +655,7 @@ export function LiveWorkspace() {
                   </details>
                   <select
                     aria-label="Switch session"
+                    onFocus={() => setSessionPickerActive(true)}
                     value={kind === "session" ? identifier : ""}
                     onChange={(e) => openSession(e.target.value)}
                   >
@@ -750,6 +740,7 @@ export function LiveWorkspace() {
                 <>
                   {tab === 0 && (
                     <>
+                      {c.metadata.caseSummary && <section className="panel"><h3>Case Summary</h3><p><ContentText text={c.metadata.caseSummary}/></p>{c.metadata.category && <span className="badge">{c.metadata.category}</span>}</section>}
                       <div className="overview-grid">
                         <section className="panel">
                           <h3>Investigation summary</h3>
@@ -757,7 +748,7 @@ export function LiveWorkspace() {
                           <small>
                             {c.sourceType === "retrieval"
                               ? "Existing Python assessment; no AI inference in this retrieval."
-                              : `Backend interpretation — analyst verification required. Hypothesis provider: ${c.metadata.state?.initial_hypothesis?.llm_provider || "not supplied"}`}
+                              : c.metadata.summarySource}
                           </small>
                           <div className="toolbar">
                             <span className="badge">{c.dataMode}</span>
@@ -769,11 +760,17 @@ export function LiveWorkspace() {
                               {c.findings.length} findings
                             </span>
                           </div>
-                          <p className="muted"><ContentText text={c.hypothesis}/></p>
+                          <h4>Initial Triage Assessment</h4>
+                          <p><ContentText text={c.metadata.initialTriageAssessment || "Not supplied in this snapshot; original saved metadata remains available."}/></p>
+                          {c.hypothesis!==c.metadata.initialTriageAssessment && c.hypothesis!=="No hypothesis supplied." && <><h4>Initial investigation hypothesis</h4><p className="muted"><ContentText text={c.hypothesis}/></p></>}
+                          <h4>Investigation Verdict</h4>
+                          <p><ContentText text={c.metadata.investigationVerdict}/></p>
+                          <h4>Key Findings</h4>
+                          <p>{c.findings.length} saved findings · references alone do not validate every claim. Review Findings &amp; Review for all findings and their source evidence.</p>
                           <p><strong>Evidence sources:</strong> {[...new Set(c.evidence.map(e => e.source))].sort().join(" · ") || "No source-cited evidence yet"}</p>
                           <small><ContentText text={"Sources in the current evidence projection; available SIEM sources are not counted as investigated evidence."}/></small>
                           <p>
-                            MITRE:{" "}
+                            MITRE ATT&amp;CK:{" "}
                             {c.techniques.join(", ") || "No mapping supplied"}
                           </p>
                         </section>
@@ -995,7 +992,8 @@ export function LiveWorkspace() {
                     <section className="panel">
                       <h3>Agent execution · actual checkpoints</h3>
                       <WorkflowView
-                        execution={c.execution}
+                        execution={recordedExecution?.key === rawKey ? recordedExecution.steps : c.execution}
+                        onExecution={retainExecution}
                         runStatus={c.runStatus}
                         threadId={kind === 'session' ? identifier : c.metadata.snapshot?.threadId}
                         runId={c.runId}
@@ -1043,9 +1041,7 @@ export function LiveWorkspace() {
                           <FileText size={15} /> Export Markdown
                         </button>
                       </div>
-                      <pre className="report">
-                        <ContentText text={reportSnapshot(c, note, false)}/>
-                      </pre>
+                      <ReportViewer investigation={c} note={note}/>
                     </section>
                   )}
                 </>
@@ -1100,14 +1096,7 @@ export function LiveWorkspace() {
               <section className="panel"><h3>AI model configuration</h3><p>{caps.data?.model.provider || "Unavailable"} · {caps.data?.model.model || "Model unavailable"}</p><p>{caps.data?.model.status || "Configuration has not been read"}. Configured credentials do not verify provider balance or successful inference.</p></section>
             </>
           )}
-          <footer className="workspace-footer">
-            <Activity size={14} /> Live sources · no demo substitution ·{" "}
-            {snapshot.error
-              ? "snapshot refresh error"
-              : snapshot.refreshing
-                ? "refreshing snapshot"
-                : "independent module refresh"}
-          </footer>
+
         </div>
       </main>
       {selection && (

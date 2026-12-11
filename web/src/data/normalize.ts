@@ -6,6 +6,28 @@ import type {
   Finding,
 } from "./types";
 export type Json = Record<string, any>;
+
+// Reuse only a named narrative section, never an initial triage or generic AI verdict.
+export function savedInvestigationSummary(report:string):string {
+  const lines=report.split(/\r?\n/);
+  for(let i=0;i<lines.length;i++){
+    const heading=lines[i].match(/^#{1,6}\s+(.+)$/)?.[1]
+      .replace(/^\d+(?:\.\d+)*[.)]?\s*/,"").replace(/[*_]/g,"").trim().toLowerCase();
+    if(!heading || !["investigation summary","executive summary","tóm tắt điều tra","tổng quan điều tra","tóm tắt kịch bản quan sát được"].includes(heading))continue;
+    const paragraphs:string[]=[];let paragraph:string[]=[];
+    for(let j=i+1;j<=lines.length;j++){
+      const line=lines[j] || "";
+      if(/^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)/.test(line))break;
+      if(!line.trim()){
+        if(paragraph.length){paragraphs.push(paragraph.join(" "));paragraph=[];}
+        if(paragraphs.join(" ").split(/\s+/).length>=80)break;
+      }else paragraph.push(line.trim());
+    }
+    if(paragraph.length)paragraphs.push(paragraph.join(" "));
+    if(paragraphs.length)return paragraphs.join("\n\n");
+  }
+  return "";
+}
 export interface Capability {
   id: string;
   name: string;
@@ -29,6 +51,10 @@ export interface Discovery {
   querySchema: Record<string, Record<string, string>>;
 }
 export interface Snapshot {
+  caseSummary?: string;
+  investigationSummary?: string;
+  category?: string;
+  presentationProvenance?: Json;
   artifactId?: string;
   dataOrigin?: string;
   coverage?: Json;
@@ -206,6 +232,10 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
   });
   const nodes = new Map<string, GraphNode>(),
     edges: GraphEdge[] = [];
+  const nodeRefs = new Map<string, Set<string>>();
+  const edgeIndex = new Map<string, GraphEdge>();
+  const edgeRefs = new Map<string, Set<string>>();
+  const linkedEvidence = new Set<string>();
   function node(
     id: string,
     label: string,
@@ -215,13 +245,17 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
   ) {
     if (!id) return;
     const old = nodes.get(id);
+    const seen = nodeRefs.get(id) || new Set<string>();
+    const evidenceIds = old?.evidenceIds || [];
+    for (const ref of refs) if (!seen.has(ref)) { seen.add(ref); evidenceIds.push(ref); }
+    nodeRefs.set(id, seen);
     nodes.set(id, {
       id,
       label: label.length > 70 ? label.slice(0, 67) + "…" : label,
       subtitle,
       kind,
       status: "observed",
-      evidenceIds: [...new Set([...(old?.evidenceIds || []), ...refs])],
+      evidenceIds,
       metadata: { label },
     });
   }
@@ -241,18 +275,26 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
   ) {
     if (source && target && source !== target) {
       const id = `${source}:${relation}:${target}`;
-      const old = edges.find((e) => e.id === id);
-      if (old) old.evidenceIds = [...new Set([...old.evidenceIds, ...refs])];
-      else
-        edges.push({
+      const old = edgeIndex.get(id);
+      for (const ref of refs) linkedEvidence.add(ref);
+      if (old) {
+        const seen = edgeRefs.get(id)!;
+        if (old.evidenceIds.length !== seen.size) old.evidenceIds = [...seen];
+        for (const ref of refs) if (!seen.has(ref)) {seen.add(ref);old.evidenceIds.push(ref);}
+      } else {
+        const created: GraphEdge = {
           id,
           source,
           target,
           relation,
           status,
-          evidenceIds: refs,
+          evidenceIds: [...refs],
           kind,
-        });
+        };
+        edges.push(created);
+        edgeIndex.set(id, created);
+        edgeRefs.set(id, new Set(refs));
+      }
     }
   }
   for (const p of a.processes || []) {
@@ -315,7 +357,7 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
   }
   // Group identical isolated observations for readability, preserving every source ref. No causal edges.
   for (const e of evidence.values())
-    if (!nodes.has(e.id) && !edges.some((x) => x.evidenceIds.includes(e.id)))
+    if (!nodes.has(e.id) && !linkedEvidence.has(e.id))
       node(
         "observation:" + e.source + ":" + e.title,
         e.title,
@@ -331,6 +373,8 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
     : [...evidence.values()].map(e => e.source);
   for (const label of sourceLabels) sourceCoverage[label] = (sourceCoverage[label] || 0) + 1;
   const hypothesis = state.initial_hypothesis || {};
+  const savedNarrative=savedInvestigationSummary(s.report || state.final_report_md || "");
+  const triageAssessment=state.triage_context?.summary || state.initial_hypothesis?.triage_assessment || hypothesis.suspected_intent || "";
   return {
     id: s.id,
     runId: s.runId || "",
@@ -344,10 +388,12 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
     runStatus: s.runStatus,
     severity: hypothesis.threat_level || "Unrated",
     summary:
-      s.answer ||
-      state.re_triage_reasoning ||
-      state.triage_context?.summary ||
-      `${evidence.size} source-cited records · ${findings.length} findings. ${s.snapshotType === "retrieval" ? "Structured retrieval and existing Python evidence assessment; no LLM was invoked." : ""}`,
+      s.investigationSummary || s.answer ||
+      savedNarrative ||
+      (s.snapshotType === "retrieval" ? "Structured retrieval; no investigation narrative was generated. No LLM was invoked." :
+       /failed|error|interrupted|cancelled/i.test(s.runStatus || state.status || "")
+        ? "The saved run did not complete successfully. No dedicated investigation summary is available; inspect recorded errors and limitations before drawing a conclusion."
+        : "No dedicated investigation summary is saved for this run. Review the saved report, key findings and limitations; initial triage is shown separately and does not establish the investigation outcome."),
     hypothesis: hypothesis.suspected_intent || "No hypothesis supplied.",
     missingEvidence: [...new Set(limitations)],
     evidence: [...evidence.values()].sort(
@@ -362,6 +408,12 @@ export function normalizeSnapshot(s: Snapshot): LiveInvestigation {
     techniques: a.techniques || [],
     enrichment: s.recon || state.initial_recon || {},
     metadata: {
+      caseSummary:s.caseSummary,
+      category:s.category,
+      presentationProvenance:s.presentationProvenance,
+      summarySource:s.investigationSummary?"Saved presentation for this exact Run; no model called on load":s.answer?"Saved query answer":savedNarrative?"Extract from a labeled section of the saved final report; analyst verification required":"Dedicated summary unavailable; no model called",
+      initialTriageAssessment:triageAssessment,
+      investigationVerdict:state.re_triage_reasoning || "No final investigation verdict supplied in this snapshot.",
       sourceCoverage,
       sourceCoverageScope: s.evidenceSources && Object.keys(s.evidenceSources).length ? "saved evidence references" : "current evidence projection",
       evidenceSources: s.evidenceSources,

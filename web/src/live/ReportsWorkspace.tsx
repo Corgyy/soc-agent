@@ -1,11 +1,13 @@
 import {ContentText} from "./ContentLanguage";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { request } from "../data/live";
 import { useResource } from "./useResource";
 import type { Json } from "../data/normalize";
-const load = (signal: AbortSignal) => request<{items: Json[]}>("web/reports", undefined, signal);
-export function ReportsWorkspace() {
-  const reports = useResource(load, 15000);
+import {PagedReportText} from "./ReportViewer";
+export function ReportsWorkspace({refreshRevision=0}:{refreshRevision?:number}) {
+  const refreshed=useRef(refreshRevision);
+  const load = useCallback((signal:AbortSignal)=>{const force=refreshed.current!==refreshRevision;refreshed.current=refreshRevision;return request<{items:Json[]}>(`web/reports${force ? '?refresh=1' : ''}`,undefined,signal);},[refreshRevision]);
+  const reports = useResource(load, 30000);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Json>();
   const [error, setError] = useState("");
@@ -25,7 +27,7 @@ export function ReportsWorkspace() {
     {pending && <p><ContentText text={"Opening saved artifact…"}/></p>}
     {selected && <section><h3>{selected.name}</h3>
       <a href={`/api/web/reports/${encodeURIComponent(selected.id)}?download=1`} download>Download original</a>
-      {selected.format === "html" ? <iframe title="Saved HTML report" sandbox="" srcDoc={selected.content} style={{width: "100%", height: "70vh", border: 0}} /> : <pre style={{whiteSpace: "pre-wrap"}}><ContentText text={selected.content}/></pre>}
+      {selected.format === "html" ? <iframe title="Saved HTML report" sandbox="" srcDoc={selected.content} style={{width: "100%", height: "70vh", border: 0}} /> : <PagedReportText key={selected.id} text={selected.content || ""}/>}
     </section>}
   </section>;
 }
